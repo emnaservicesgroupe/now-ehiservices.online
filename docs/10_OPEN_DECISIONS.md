@@ -1,19 +1,19 @@
 # 10 — Open Decisions & Required Owner Inputs
 
-Every item has a **proposed default** so work is never blocked: the default is what the team will build unless the owner answers otherwise. 🔴 = blocks a phase gate, 🟡 = needed before launch, 🟢 = can change later.
+Every item has a **proposed default** so work is never blocked: the default is what the team will build unless the owner answers otherwise. 🔴 = blocks a phase gate, 🟡 = needed before launch, 🟢 = can change later, ✅ = decided by the owner.
 
 ## A. Architecture & hosting
 
 | ID | Question | Proposed default | Blocks |
 |---|---|---|---|
-| D-01 🔴 | Confirm architecture ADR-001/002 (NestJS API + 2 Next.js apps + worker) vs Next.js-only | NestJS + 2 Next apps | G0 |
+| D-01 ✅ | Confirm architecture ADR-001/002 (NestJS API + 2 Next.js apps + worker) vs Next.js-only | **Decided 2026-12-09:** NestJS API + 2 Next.js apps + worker | G0 |
 | D-02 🔴 | Team size / who builds, expected users, candidates per year, video volume, concurrent visitors | 30 staff · 5 000 candidates/yr · 200 MB videos | sizing, calendar |
 | D-03 🔴 | **Is the existing KVM 2 VPS free to use, or does it host the legacy CRM / other sites?** | Treat as occupied until inspected | any deploy |
-| D-04 🔴 | Production sizing: stay on KVM 2, upgrade to KVM 4, or app VPS + data VPS? | **KVM 4 (16 GB)** for prod; KVM 2 for staging | G9 |
-| D-05 🔴 | Staging environment: second small VPS (recommended) or local-only until pre-launch rehearsal? | second VPS | G1 e2e on staging |
-| D-06 🔴 | Off-site backup / object storage provider & budget | any S3-compatible (e.g. Backblaze B2 / Cloudflare R2 / Hetzner) | G9 |
-| D-07 🟡 | Container registry (GHCR vs Hostinger-hosted) | GitHub Container Registry | CI |
-| D-08 🟢 | Hosted vs self-hosted monitoring | Grafana Cloud free tier to save RAM | G9 |
+| D-04 ✅ | Production sizing: stay on KVM 2, upgrade to KVM 4, or app VPS + data VPS? | **Decided 2026-12-09:** KVM 4 (16 GB) for production (purchase still needs explicit approval, §E) | G9 |
+| D-05 ✅ | Staging environment: second small VPS (recommended) or local-only until pre-launch rehearsal? | **Decided 2026-12-09:** separate staging VPS; reuse the existing KVM 2 if D-03 finds it free, otherwise a second small VPS | G1 e2e on staging |
+| D-06 ✅ | Off-site backup / object storage provider & budget | **Decided 2026-12-09:** Cloudflare R2 (no egress fees); Backblaze B2 as fallback | G9 |
+| D-07 ✅ | Container registry (GHCR vs Hostinger-hosted) | **Decided 2026-12-09:** GitHub Container Registry | CI |
+| D-08 ✅ | Hosted vs self-hosted monitoring | **Decided 2026-12-09:** Grafana Cloud free tier | G9 |
 
 ## B. Business rules
 
