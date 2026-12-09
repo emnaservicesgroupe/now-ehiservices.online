@@ -1,0 +1,172 @@
+import { randomUUID } from "node:crypto";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import cookie from "@fastify/cookie";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import type { Pool } from "pg";
+import { z } from "zod";
+import { AuthService, type AuthContext, type AuthDeps } from "./auth";
+import { registerCandidateRoutes } from "./candidates";
+import { HttpError, forbidden, parse, unauthorized } from "./errors";
+
+export type AppDeps = AuthDeps & Readonly<{
+  appPool: Pool; // connects as gb_app — subject to row-level security
+  allowedOrigins: readonly string[];
+  cookieSecure: boolean;
+  trustProxy: boolean;
+  rateLimit: { global: number; login: number };
+  logger: boolean;
+}>;
+
+declare module "fastify" {
+  interface FastifyRequest { auth?: AuthContext }
+}
+
+const REFRESH_COOKIE = "gb_refresh";
+const AUTH_PATH = "/api/v1/auth";
+
+const loginBody = z.strictObject({
+  email: z.string().trim().max(254).pipe(z.email()),
+  password: z.string().min(1).max(256),
+  totp: z.string().max(10).optional(),
+});
+const codeBody = z.strictObject({ code: z.string().regex(/^\d{6}$/, "must be 6 digits") });
+const userIdParam = z.strictObject({ id: z.uuid() });
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({
+    trustProxy: deps.trustProxy,
+    genReqId: () => randomUUID(),
+    bodyLimit: 1_048_576,
+    logger: deps.logger
+      ? { level: "info", redact: ["req.headers.authorization", "req.headers.cookie", "res.headers['set-cookie']"] }
+      : false,
+  });
+  const auth = new AuthService(deps);
+
+  await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
+  await app.register(cookie);
+  await app.register(rateLimit, { global: true, max: deps.rateLimit.global, timeWindow: "1 minute" });
+
+  app.addHook("onSend", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    reply.header("x-request-id", req.id);
+  });
+
+  // ---- errors: stable codes, no internals, no echo of submitted values -------------------------------------------
+  app.setErrorHandler((err: any, req, reply) => {
+    const requestId = req.id;
+    const send = (status: number, code: string, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
+      reply.code(status).headers(headers).send({ error: { code, message, requestId, ...extra } });
+
+    if (err instanceof HttpError) return send(err.status, err.code, err.message, err.extra, err.headers);
+    if (err.statusCode === 429) return send(429, "rate_limited", "Too many requests. Please slow down.", {}, { "Retry-After": "60" });
+    switch (err.code) { // PostgreSQL SQLSTATEs
+      case "42501": return send(403, "auth.forbidden", "You do not have permission to do this.");
+      case "23505": return send(409, "conflict.duplicate", "A record with these details already exists.");
+      case "23503": return send(422, "validation.reference", "A referenced record does not exist.");
+      case "23514": case "22P02": return send(422, "validation.failed", "The request is invalid.");
+      case "40001": case "40P01": return send(409, "conflict.retry", "The operation conflicted with another change; retry.");
+    }
+    if (typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 500) {
+      return send(err.statusCode, "request.invalid", "The request could not be processed.");
+    }
+    req.log.error({ err }, "unhandled error"); // the logger redacts credentials; the client sees nothing internal
+    return send(500, "internal", "Something went wrong.");
+  });
+
+  // ---- helpers ---------------------------------------------------------------------------------------------------
+  /** Cookie-authenticated or credential-posting routes must come from our own pages (custom header + Origin allow-list). */
+  const assertBrowserRequest = (req: FastifyRequest) => {
+    if (req.headers["x-gb-csrf"] !== "1") throw forbidden("csrf.missing", "Missing CSRF header.");
+    const origin = req.headers.origin;
+    if (origin && !deps.allowedOrigins.includes(origin)) throw forbidden("csrf.origin", "Origin not allowed.");
+  };
+  const setRefreshCookie = (reply: any, token: string, maxAgeSec: number) =>
+    reply.setCookie(REFRESH_COOKIE, token, { httpOnly: true, secure: deps.cookieSecure, sameSite: "strict", path: AUTH_PATH, maxAge: maxAgeSec });
+  const clearRefreshCookie = (reply: any) =>
+    reply.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure: deps.cookieSecure, sameSite: "strict", path: AUTH_PATH });
+  const ip = (req: FastifyRequest) => req.ip ?? null;
+  const ua = (req: FastifyRequest) => (typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : null);
+
+  /** Authenticates and attaches the context. `allowPendingMfa` is only for the MFA enrollment endpoints. */
+  const authenticate = async (req: FastifyRequest, allowPendingMfa = false): Promise<AuthContext> => {
+    const h = req.headers.authorization;
+    if (typeof h !== "string" || !h.startsWith("Bearer ")) throw unauthorized();
+    const ctx = await auth.authenticate(h.slice(7));
+    if (ctx.mfaRequired && !ctx.mfaPassed && !allowPendingMfa) {
+      throw forbidden("auth.mfa_enrollment_required", "Two-factor authentication must be set up before using the system.");
+    }
+    req.auth = ctx;
+    return ctx;
+  };
+  // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
+  app.addHook("preHandler", async (req) => {
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users")) await authenticate(req);
+  });
+  const guard = (req: FastifyRequest): AuthContext => {
+    if (!req.auth) throw unauthorized();
+    return req.auth;
+  };
+
+  // ---- health ----------------------------------------------------------------------------------------------------
+  app.get("/healthz", { config: { rateLimit: false } }, async () => ({ status: "ok" })); // liveness: no dependencies
+  app.get("/readyz", { config: { rateLimit: false } }, async (_req, reply) => {
+    try {
+      await Promise.all([deps.appPool.query("SELECT 1"), deps.authPool.query("SELECT 1")]);
+      return { status: "ready" };
+    } catch {
+      return reply.code(503).send({ status: "unavailable" });
+    }
+  });
+
+  // ---- auth ------------------------------------------------------------------------------------------------------
+  app.post(`${AUTH_PATH}/login`, { config: { rateLimit: { max: deps.rateLimit.login, timeWindow: "1 minute" } } }, async (req, reply) => {
+    assertBrowserRequest(req);
+    const b = parse(loginBody, req.body);
+    const r = await auth.login({ email: b.email, password: b.password, totp: b.totp, ip: ip(req), ua: ua(req) });
+    setRefreshCookie(reply, r.refreshToken, r.refreshMaxAgeSec);
+    return { accessToken: r.accessToken, expiresIn: r.expiresIn, user: r.user, mfa: r.mfa };
+  });
+
+  app.post(`${AUTH_PATH}/refresh`, { config: { rateLimit: { max: deps.rateLimit.login * 6, timeWindow: "1 minute" } } }, async (req, reply) => {
+    assertBrowserRequest(req);
+    const token = req.cookies[REFRESH_COOKIE];
+    if (!token) throw unauthorized("auth.invalid_refresh", "Session expired. Please sign in again.");
+    try {
+      const r = await auth.refresh({ refreshToken: token, ip: ip(req), ua: ua(req) });
+      setRefreshCookie(reply, r.refreshToken, r.refreshMaxAgeSec);
+      return { accessToken: r.accessToken, expiresIn: r.expiresIn, user: r.user };
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 401) clearRefreshCookie(reply);
+      throw e;
+    }
+  });
+
+  app.post(`${AUTH_PATH}/logout`, async (req, reply) => {
+    assertBrowserRequest(req);
+    await auth.logout(req.cookies[REFRESH_COOKIE]);
+    clearRefreshCookie(reply);
+    return reply.code(204).send();
+  });
+
+  app.get(`${AUTH_PATH}/me`, async (req) => auth.me(await authenticate(req, true)));
+
+  app.post(`${AUTH_PATH}/mfa/enroll`, async (req) => auth.enrollMfa(await authenticate(req, true)));
+  app.post(`${AUTH_PATH}/mfa/confirm`, async (req, reply) => {
+    const ctx = await authenticate(req, true);
+    await auth.confirmMfa(ctx, parse(codeBody, req.body).code);
+    return reply.code(204).send();
+  });
+
+  // ---- administration (owner-only until the delegable `user:manage` permission lands) ----------------------------------
+  app.post("/api/v1/users/:id/revoke-sessions", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(userIdParam, req.params);
+    if (id !== ctx.userId && !ctx.isOwner) throw forbidden();
+    return { revoked: await auth.revokeAllSessions(id, ctx.userId, id === ctx.userId ? "self_revoke_all" : "admin_revoke") };
+  });
+
+  registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
+  return app;
+}

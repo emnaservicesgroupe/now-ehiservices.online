@@ -10,10 +10,10 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | FND-01 | Clean-checkout bootstrap (fresh DB + synthetic seed) | S1§12 | P1 | CI `bootstrap` job | **In Progress** — migrations + checksummed runner (`pnpm db:migrate`) done and tested; synthetic seed, Docker dev stack, app scaffolds pending |
 | FND-02 | Docker dev/prod stacks, health checks, non-root | S1§3 | P1 | compose smoke | Not Started |
 | FND-03 | CI: lint, types, tests, SCA, secret scan | S1§3 | P1 | pipeline green | Not Started |
-| IAM-01 | Argon2id, invitations, OTP (expiry/reuse/limit/resend) | S1§3,S2§23-17 | P1 | T-AUTH-04 | Not Started |
-| IAM-02 | Admin MFA (TOTP/WebAuthn) + step-up | S1§3 | P1 | T-AUTH-01 | Not Started |
-| IAM-03 | Rotating refresh, reuse detection, revocable sessions | S1§3,S5§3 | P1 | T-AUTH-02 | Not Started |
-| IAM-04 | JWT EdDSA short-lived, iss/aud/exp/sig, immediate privileged revoke | S1§3 | P1 | T-AUTH-03 | Not Started |
+| IAM-01 | Argon2id, invitations, OTP (expiry/reuse/limit/resend) | S1§3,S2§23-17 | P1 | T-AUTH-04 | **In Progress** — Argon2id hashing, generic-error login (no account enumeration), lockout after 5 failures: **implemented + tested** (API suite, real Postgres). Invitations and email OTP: not started (need the mail provider, D-xx) |
+| IAM-02 | Admin MFA (TOTP/WebAuthn) + step-up | S1§3 | P1 | T-AUTH-01 | **In Progress** — TOTP (RFC 6238 vectors verified), encrypted-at-rest secret, single-use time-steps (replay refused), enforcement for `mfa_required` users (blocked from every business route until enrolled): **implemented + tested**. WebAuthn, step-up for sensitive actions, recovery codes, disabling MFA: not started |
+| IAM-03 | Rotating refresh, reuse detection, revocable sessions | S1§3,S5§3 | P1 | T-AUTH-02 | **Implemented + tested** — opaque 256-bit token stored only as SHA-256, HttpOnly/Secure/SameSite=Strict cookie scoped to `/api/v1/auth`, atomic one-time rotation, 10 s concurrent-tab grace, reuse after grace burns the whole family (mutation-checked), logout and admin revoke take effect on already-issued access tokens immediately. Device/session list UI: not started |
+| IAM-04 | JWT EdDSA short-lived, iss/aud/exp/sig, immediate privileged revoke | S1§3 | P1 | T-AUTH-03 | **Implemented + tested** — Ed25519, 10 min, iss/aud/exp/signature enforced (forged-key and expired tokens rejected), every request re-checks session + `token_version` in the DB so revocation is instant. Key rotation (`kid`) and production key custody: not started |
 | IAM-05 | Registration → OTP → **owner approval** for agency/employer portals | S1§3 | P2 | A1/A3 | Not Started |
 | AZ-01 | Deny-by-default RBAC with action/record/dept/branch/field scope | S1§3 | P1 | T-RBAC-01..06 | **Policy engine implemented + unit-tested** (`packages/permissions`, 21 tests); SQL scope predicates, RLS and API guards not started |
 | AZ-02 | Scope predicate in list/search/count/export/nested/storage/chat/AI | S1§3 | P1–P3 | A3 | Not Started |
@@ -45,8 +45,8 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 ## Candidates, cases, workflow, visa
 | ID | Requirement | Src | Phase | Acceptance test | Status |
 |---|---|---|---|---|---|
-| CAN-01 | One identity/file no., aliases, many service cases | S1§5 | P2 | A1/A2 | Not Started |
-| CAN-02 | Table+card, configurable cols, saved views, filters, counts, pagination, export | S1§5 | P2–P3 | A11 | Not Started |
+| CAN-01 | One identity/file no., aliases, many service cases | S1§5 | P2 | A1/A2 | **In Progress** — API: create (race-safe sequential file no. `GB-YYYY-NNNNNN`, creator/owner/assignee taken from the session, mass-assignment rejected, `Idempotency-Key` required and concurrency-tested), get, patch with optimistic locking (409 + current version), audit record per write: **implemented + tested**. Aliases, service cases, passport/personal fields: not started |
+| CAN-02 | Table+card, configurable cols, saved views, filters, counts, pagination, export | S1§5 | P2–P3 | A11 | **In Progress** — API list: keyset pagination (no duplicates/gaps), sex filter, name/file-no search with LIKE wildcards escaped, exact scope-respecting `total`: **implemented + tested**. UI table/cards, saved views, export: not started |
 | CAN-03 | All/Male/Female with verified gender; Unknown under All | S1§5 | P2 | A11 | Not Started |
 | CAN-04 | Thumbnails 44–48 px, preview, fallback, refresh after upload | S4§10 | P2 | photo e2e | Not Started |
 | CAN-05 | Family (4 parent fields, spouse, children), visa history, Albania entries | S1§6,F | P3 | A2 | Not Started |
