@@ -1,6 +1,6 @@
 # 11 — Requirements-to-Test Matrix & Implementation Status
 
-**Honest baseline (Phase 0 complete): 0 features implemented. Every row is `Not Started`.**
+**Status: Phase 0 complete; Phase 1 begun.** Delivered and tested so far: two pure-logic packages — `packages/money` and `packages/permissions` (42 unit/property tests, strict typecheck). Nothing is wired to a database, API or UI yet, so no feature is **verified** end-to-end; rows below say exactly what exists.
 Labels allowed per feature (S1 §12): **verified** · **implemented but unverified** · **blocked** (exact dependency). Lifecycle: Not Started → In Progress → Implemented → Tested → Verified → Ready for Production.
 `Src` = source (S1 master prompt §, S2 Arabic doc §, S3 workflow add-on, S4 finance add-on, S5 V3 spec §, F form). Gate = phase exit gate in `07`.
 
@@ -15,11 +15,11 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | IAM-03 | Rotating refresh, reuse detection, revocable sessions | S1§3,S5§3 | P1 | T-AUTH-02 | Not Started |
 | IAM-04 | JWT EdDSA short-lived, iss/aud/exp/sig, immediate privileged revoke | S1§3 | P1 | T-AUTH-03 | Not Started |
 | IAM-05 | Registration → OTP → **owner approval** for agency/employer portals | S1§3 | P2 | A1/A3 | Not Started |
-| AZ-01 | Deny-by-default RBAC with action/record/dept/branch/field scope | S1§3 | P1 | T-RBAC-01..06 | Not Started |
+| AZ-01 | Deny-by-default RBAC with action/record/dept/branch/field scope | S1§3 | P1 | T-RBAC-01..06 | **Policy engine implemented + unit-tested** (`packages/permissions`, 21 tests); SQL scope predicates, RLS and API guards not started |
 | AZ-02 | Scope predicate in list/search/count/export/nested/storage/chat/AI | S1§3 | P1–P3 | A3 | Not Started |
 | AZ-03 | RLS defence-in-depth, app role non-bypass | S5§33 | P1 | RLS suite | Not Started |
-| AZ-04 | Delegation ⊆ delegator, revocation, ownership history | S1§3 | P1 | T-RBAC-05 | Not Started |
-| AZ-05 | Owner-only: assignment, shared views, final reservation, pricing, protected disclosure | S1§3 | P2–P6 | T-RBAC-06 | Not Started |
+| AZ-04 | Delegation ⊆ delegator, revocation, ownership history | S1§3 | P1 | T-RBAC-05 | **Delegation + live re-validation implemented + unit-tested**; ownership history (DB) not started |
+| AZ-05 | Owner-only: assignment, shared views, final reservation, pricing, protected disclosure | S1§3 | P2–P6 | T-RBAC-06 | **Reservation/disclosure/permission-manage owner-only rule implemented + tested** (non-delegable); rest not started |
 | AZ-06 | Per-user workspace + explicit Shared workspace | user, S5§19 | P3 | A3 | Not Started |
 | AUD-01 | Append-only audit; no secrets/PII in logs | S1§3 | P1 | log redaction test | Not Started |
 | SEC-01 | Upload validation + malware scan + versions + signed short URLs | S1§6 | P1 | EICAR, IDOR tests | Not Started |
@@ -67,7 +67,7 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 ## Partners, selection, reservation
 | ID | Requirement | Src | Phase | Acceptance test | Status |
 |---|---|---|---|---|---|
-| ORG-01 | Agency tree, delegated scopes, no sibling, no cycles, creator-assigned | S1§3,S2§4 | P3 | T-RBAC-02/03 | Not Started |
+| ORG-01 | Agency tree, delegated scopes, no sibling, no cycles, creator-assigned | S1§3,S2§4 | P3 | T-RBAC-02/03 | **Access + cycle rules implemented + unit-tested** (pure functions); closure table/DB triggers, creator-assignment not started |
 | ORG-02 | Agency official contacts locked; recipient override audited | S1§9,S2§8 | P3/P7 | T-COMM-01, A10 | Not Started |
 | EMP-01 | Worker requests (orders, profession lines, counters) → openings; Offer Desk lifecycle | S1§7 | P2–P3 | A4 | Not Started |
 | SEL-01 | Guest link: verified contact, job+line, expiry, revoke, delivery states | S1§8 | P2 | A5 | Not Started |
@@ -79,14 +79,14 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 ## Finance & documents
 | ID | Requirement | Src | Phase | Acceptance test | Status |
 |---|---|---|---|---|---|
-| FIN-01 | Money in minor units; per-currency scale (TND 3); FX snapshot | S1§10 | P6 | property tests | Not Started |
+| FIN-01 | Money in minor units; per-currency scale (TND 3); FX snapshot | S1§10 | P6 | property tests | **Implemented + unit/property-tested** (`packages/money`, 21 tests); not yet wired to DB/ledger |
 | FIN-02 | Four independent price components; free ≠ unset | S1§10 | P6 | A7 | Not Started |
 | FIN-03 | Rate resolution order; overrides with reason; snapshots/amendments | S1§10 | P6 | A7 | Not Started |
 | FIN-04 | Idempotent transactions; confirmed immutable; reversals/refunds/credits | S1§10 | P2/P6 | A7 | Not Started |
 | FIN-05 | Milestone makes instalment **due**, never paid; notify accountant once | S3§12 | P6 | A6/A7 | Not Started |
 | FIN-06 | Receipt only for confirmed money, sequential numbers | S1§10 | P2/P6 | A7 | Not Started |
 | FIN-07 | Double-entry ledger, reconciliation, per-currency reports | S2§10 | P6 | A7 | Not Started |
-| FIN-08 | Expected margin vs contracted vs cash (regression example) | S1§10 | P6 | A7 | Not Started |
+| FIN-08 | Expected margin vs contracted vs cash (regression example) | S1§10 | P6 | A7 | **Calculation implemented + tested** (`summarizeDeal`: €2,500/1,500/1,000/500 ⇒ 1,500/1,000/1,000/500; free employer; TND; overpayment credit); persistence/UI not started |
 | FIN-09 | Legal-fee guard per country/programme | S2§7 | P6 | A7 #10 | Not Started (needs D-22) |
 | AGR-01 | Agreement templates/versions, A4 PDF AR/EN/SQ, signed copies immutable | S1§10 | P6 | A7 | **Blocked** (D-20 texts) |
 | FORM-01 | Albania I-Form from official template, verified fields only | S1§10,F | P6 | A7 | **Blocked** (D-23 file) |
