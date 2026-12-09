@@ -1,0 +1,36 @@
+# dependencies / build
+node_modules/
+.pnpm-store/
+.next/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# secrets & local configuration — never commit
+.env
+.env.*
+!.env.example
+*.secrets
+secrets/
+secrets-not-in-git/
+*.pem
+*.key
+*.age
+acme.json
+
+# data / backups / uploads
+*.sql.gz
+*.dump
+backups/
+.data/
+uploads/
+minio-data/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.log
