@@ -9,6 +9,7 @@ import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
 import { registerEmployerRoutes } from "./employers";
+import { registerJobRoutes } from "./jobs";
 import { pgRateLimitStore } from "./rate-store";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
 
@@ -35,6 +36,14 @@ const loginBody = z.strictObject({
 });
 const codeBody = z.strictObject({ code: z.string().regex(/^\d{6}$/, "must be 6 digits") });
 const userIdParam = z.strictObject({ id: z.uuid() });
+
+/** Business rules enforced in PostgreSQL triggers (RAISE ... HINT = '<key>') and their API messages. */
+const RULE_MESSAGES: Record<string, string> = {
+  job_closed: "This job is filled or expired; candidates can no longer be added.",
+  job_not_open: "This job is not open: it must be published and its deadline not passed before an application is submitted.",
+  invalid_transition: "This status change is not allowed.",
+  not_submitted: "The employer's answer can only be recorded on a submitted application.",
+};
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
@@ -68,6 +77,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (err.statusCode === 429) return send(429, "rate_limited", "Too many requests. Please slow down.", {}, { "Retry-After": "60" });
     switch (err.code) { // PostgreSQL SQLSTATEs
       case "42501": return send(403, "auth.forbidden", "You do not have permission to do this.");
+      case "P0001": { // business rules raised by database triggers, named by their HINT
+        const rule = RULE_MESSAGES[err.hint as string];
+        if (rule) return send(409, `rule.${err.hint}`, rule);
+        break;
+      }
       case "23505": return send(409, "conflict.duplicate", "A record with these details already exists.");
       case "23503": return send(422, "validation.reference", "A referenced record does not exist.");
       case "23514": case "22P02": return send(422, "validation.failed", "The request is invalid.");
@@ -107,7 +121,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/applications")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -181,6 +195,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
   registerEmployerRoutes(app, { appPool: deps.appPool }, guard);
+  registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   return app;
 }

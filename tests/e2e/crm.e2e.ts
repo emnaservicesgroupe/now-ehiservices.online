@@ -421,6 +421,80 @@ try {
   await ep.getByText("No employers yet").waitFor();
   ok("archiving removes the employer from the list (kept in the database, never deleted)");
 
+  // ------------------------------------------------------------------ 10. JOBS + APPLICATIONS: job order, put a candidate forward, submit, employer answer
+  await ep.goto(`${BASE}/employers/new`);
+  await ep.getByLabel(/^Company name/).fill("Balkan Logistics GmbH");
+  await ep.getByLabel(/^Country/).selectOption("DE");
+  await ep.getByRole("button", { name: "Create employer" }).click();
+  await ep.getByText("Employer created.").waitFor();
+  const emp2Url = ep.url().replace(/\?.*$/, "");
+  await ep.getByText("No jobs for this employer yet").waitFor();
+  await ep.getByRole("link", { name: "Add job" }).click();
+  await ep.getByLabel(/^Job title(?! in)/).fill("Forklift driver");
+  await ep.getByLabel(/^Positions/).fill("3");
+  await ep.getByLabel(/^Salary from/).fill("2400");
+  await ep.getByLabel(/^Salary to/).fill("1800");
+  await ep.getByLabel(/^Publication/).selectOption("published");
+  await ep.getByRole("button", { name: "Create job" }).click();
+  await ep.getByText("Please check the highlighted fields.").waitFor(); // minimum above maximum
+  await ep.getByLabel(/^Salary to/).fill("2800");
+  await ep.getByRole("button", { name: "Create job" }).dblclick();
+  await ep.getByText("Job created.").waitFor();
+  const jobUrl = ep.url().replace(/\?.*$/, "");
+  assert.equal(await ep.getByLabel(/^Work country/).inputValue(), "DE", "job country defaults to the employer's");
+  await a11y(ep, "job detail (EN)");
+  ok("job order created from the employer page (salary range validated, country from the employer)");
+
+  await ep.getByRole("button", { name: "Add candidate" }).click();
+  await ep.getByLabel(/^Find a candidate/).fill("Ben Ali");
+  await ep.getByRole("button", { name: "Search" }).last().click();
+  const pick = ep.getByRole("button", { name: /^Add: Ahmed/ });
+  await pick.dblclick(); // a double click must not put the candidate forward twice
+  await ep.getByText("Application added as a draft.").waitFor();
+  await ep.getByTestId("application").first().getByText("Draft", { exact: true }).waitFor();
+  assert.equal(await ep.getByTestId("application").count(), 1);
+  ok("a candidate is added to the job as a draft (double-click safe)");
+
+  await ep.getByRole("button", { name: "Submit to employer" }).click();
+  await ep.getByRole("group").getByRole("button", { name: "Submit to employer" }).click();
+  await ep.getByText("Awaiting employer").waitFor();
+  await ep.getByTestId("application").getByText("Submitted", { exact: true }).waitFor();
+  await ep.getByRole("button", { name: "Employer rejected" }).click();
+  await ep.getByLabel(/^Reason for the rejection/).fill("Needs a German forklift licence");
+  await ep.getByRole("button", { name: "Record rejection" }).click();
+  await ep.getByText("Rejected by employer").waitFor();
+  await ep.reload();
+  await ep.getByText("Needs a German forklift licence").waitFor();
+  await ep.screenshot({ path: `${shotDir}/18-job-applications.png`, fullPage: true });
+  ok("submitting is a separate confirmed step; the employer's rejection is recorded with its reason and persists");
+
+  await ep.getByTestId("application").getByRole("link").first().click(); // to the candidate
+  await ep.waitForURL(/\/candidates\//);
+  await ep.getByRole("link", { name: "Forklift driver" }).waitFor();
+  await ep.getByText("Balkan Logistics GmbH").waitFor();
+  await ep.goto(`${BASE}/jobs`);
+  await ep.getByText("Showing 1 of 1").waitFor();
+  await ep.getByText("1 submitted").first().waitFor();
+  await a11y(ep, "jobs list (EN)");
+  await ep.goto(emp2Url);
+  await ep.getByRole("link", { name: "Forklift driver" }).waitFor();
+  ok("the application shows on the candidate, the job list and the employer page");
+
+  await b3.goto(`${BASE}/jobs`);
+  await b3.getByText("No jobs yet").waitFor();
+  await b3.goto(jobUrl);
+  await b3.getByText("does not exist or you do not have access").waitFor();
+  assert.equal(await b3.getByText("Ben Ali").count(), 0);
+  ok("STAFF ISOLATION: Bob sees neither Alice's job nor who was put forward for it, even by URL");
+
+  await m.goto(jobUrl); // mobile, Arabic
+  await m.getByText("رفضته الشركة").first().waitFor();
+  const ovJob = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovJob <= 1, `no horizontal scroll on job detail (mobile AR), overflow ${ovJob}px`);
+  await m.screenshot({ path: `${shotDir}/19-job-mobile-ar.png`, fullPage: true });
+  await a11y(m, "job detail (mobile, AR RTL)");
+  ok("job and applications in Arabic on mobile with no overflow");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

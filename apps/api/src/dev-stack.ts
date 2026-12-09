@@ -54,7 +54,8 @@ for (const [k, u] of Object.entries(users)) {
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'*:*','all')", [users.owner.id]);
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'inquiry:view','all'), ($1,'inquiry:update','all')", [users.alice.id]); // Alice triages website leads; Bob cannot
 for (const u of [users.alice, users.bob]) {
-  for (const p of ["candidate:view", "candidate:create", "candidate:update", "employer:view", "employer:create", "employer:update"]) {
+  for (const p of ["candidate:view", "candidate:create", "candidate:update", "employer:view", "employer:create", "employer:update",
+    "job:view", "job:create", "job:update", "application:view", "application:create", "application:update", "application:submit"]) {
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created')", [u.id, p]);
   }
 }

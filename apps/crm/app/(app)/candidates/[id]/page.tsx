@@ -10,6 +10,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { CandidateFields, type Draft } from "@/components/candidate-fields";
 import type { Candidate } from "@/lib/candidates";
+import { ApplicationsPanel } from "@/components/applications-panel";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -75,6 +76,7 @@ function Detail() {
           {canEdit && <div className="flex justify-end pt-2"><Button type="submit" loading={busy}>{t.common.save}</Button></div>}
         </form>
       </Card>
+      {can("application:view") && <ApplicationsPanel mode="candidate" id={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
     </div>
   );

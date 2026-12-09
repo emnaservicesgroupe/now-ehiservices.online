@@ -85,11 +85,11 @@ export const toContact = (r: Row) => ({
   updatedAt: r.updated_at, version: r.version,
 });
 
-const audit = (db: PoolClient, actor: string, action: string, type: string, subjectId: string, detail: Record<string, unknown>, requestId: string) =>
+export const audit = (db: PoolClient, actor: string, action: string, type: string, subjectId: string, detail: Record<string, unknown>, requestId: string) =>
   db.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail, request_id) VALUES ($1,$2,$3,$4,$5,$6)",
     [actor, action, type, subjectId, JSON.stringify(detail), requestId]);
 
-const requireIdemKey = (h: unknown): string => {
+export const requireIdemKey = (h: unknown): string => {
   if (typeof h !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(h)) {
     throw new HttpError(422, "idempotency.key_required", "An Idempotency-Key header (8-128 URL-safe characters) is required.");
   }
@@ -97,7 +97,7 @@ const requireIdemKey = (h: unknown): string => {
 };
 
 /** Builds "col = $n" pairs for the fields present in a PATCH body. */
-function setClause(changes: Record<string, unknown>, map: Record<string, string>, params: unknown[]) {
+export function setClause(changes: Record<string, unknown>, map: Record<string, string>, params: unknown[]) {
   const sets: string[] = [];
   for (const [k, v] of Object.entries(changes)) {
     if (v === undefined || !(k in map)) continue;

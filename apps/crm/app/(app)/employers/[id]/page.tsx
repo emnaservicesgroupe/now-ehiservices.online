@@ -9,26 +9,14 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { EmployerFields, type EmployerDraft } from "@/components/employer-fields";
+import { ConfirmButton } from "@/components/confirm-button";
+import { EmployerJobs } from "@/components/employer-jobs";
 import { countryName, statusTone, type Contact, type EmployerDetail } from "@/lib/employers";
 
 const toDraft = (e: EmployerDetail): EmployerDraft => ({
   name: e.name, country: e.country, city: e.city ?? "", industry: e.industry ?? "", website: e.website ?? "",
   registrationNo: e.registrationNo ?? "", notes: e.notes ?? "", status: e.status,
 });
-
-/** A destructive action asks once more inline (no browser dialog), then runs. */
-function ConfirmButton({ label, confirm, onConfirm, busy }: { label: string; confirm: string; onConfirm: () => void; busy?: boolean }) {
-  const { t } = useI18n();
-  const [asking, setAsking] = useState(false);
-  if (!asking) return <Button type="button" variant="ghost" onClick={() => setAsking(true)}>{label}</Button>;
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2" role="group" aria-label={confirm}>
-      <span className="text-sm text-slate-700">{confirm}</span>
-      <Button type="button" variant="danger" loading={busy} onClick={onConfirm}>{label}</Button>
-      <Button type="button" variant="ghost" onClick={() => setAsking(false)}>{t.common.cancel}</Button>
-    </span>
-  );
-}
 
 type ContactDraft = { fullName: string; roleTitle: string; email: string; phone: string; isPrimary: boolean };
 const blankContact: ContactDraft = { fullName: "", roleTitle: "", email: "", phone: "", isPrimary: false };
@@ -236,6 +224,8 @@ function Detail() {
           </ul>
         )}
       </Card>
+
+      <EmployerJobs employerId={e.id} canAdd={!e.archivedAt} />
     </div>
   );
 }
