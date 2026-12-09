@@ -1,13 +1,13 @@
 # 11 — Requirements-to-Test Matrix & Implementation Status
 
-**Status: Phase 0 complete; Phase 1 begun.** Delivered and tested so far: two pure-logic packages — `packages/money` and `packages/permissions` (42 unit/property tests, strict typecheck). Nothing is wired to a database, API or UI yet, so no feature is **verified** end-to-end; rows below say exactly what exists.
+**Status: Phase 0 complete; Phase 1 begun.** Delivered and tested so far: `packages/money` and `packages/permissions` (42 unit/property tests), and `packages/database` (migration runner + foundation migration with row-level security; 22 integration tests on real PostgreSQL). Strict typecheck clean. No API or UI yet, so no feature is **verified** end-to-end; rows below say exactly what exists.
 Labels allowed per feature (S1 §12): **verified** · **implemented but unverified** · **blocked** (exact dependency). Lifecycle: Not Started → In Progress → Implemented → Tested → Verified → Ready for Production.
 `Src` = source (S1 master prompt §, S2 Arabic doc §, S3 workflow add-on, S4 finance add-on, S5 V3 spec §, F form). Gate = phase exit gate in `07`.
 
 ## Foundation & security
 | ID | Requirement | Src | Phase | Acceptance test | Status |
 |---|---|---|---|---|---|
-| FND-01 | Clean-checkout bootstrap (fresh DB + synthetic seed) | S1§12 | P1 | CI `bootstrap` job | Not Started |
+| FND-01 | Clean-checkout bootstrap (fresh DB + synthetic seed) | S1§12 | P1 | CI `bootstrap` job | **In Progress** — migrations + checksummed runner (`pnpm db:migrate`) done and tested; synthetic seed, Docker dev stack, app scaffolds pending |
 | FND-02 | Docker dev/prod stacks, health checks, non-root | S1§3 | P1 | compose smoke | Not Started |
 | FND-03 | CI: lint, types, tests, SCA, secret scan | S1§3 | P1 | pipeline green | Not Started |
 | IAM-01 | Argon2id, invitations, OTP (expiry/reuse/limit/resend) | S1§3,S2§23-17 | P1 | T-AUTH-04 | Not Started |
@@ -17,11 +17,11 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | IAM-05 | Registration → OTP → **owner approval** for agency/employer portals | S1§3 | P2 | A1/A3 | Not Started |
 | AZ-01 | Deny-by-default RBAC with action/record/dept/branch/field scope | S1§3 | P1 | T-RBAC-01..06 | **Policy engine implemented + unit-tested** (`packages/permissions`, 21 tests); SQL scope predicates, RLS and API guards not started |
 | AZ-02 | Scope predicate in list/search/count/export/nested/storage/chat/AI | S1§3 | P1–P3 | A3 | Not Started |
-| AZ-03 | RLS defence-in-depth, app role non-bypass | S5§33 | P1 | RLS suite | Not Started |
+| AZ-03 | RLS defence-in-depth, app role non-bypass | S5§33 | P1 | RLS suite | **Implemented + integration-tested on real Postgres 16** (22 tests: isolation, fail-closed, disabled/expired/revoked, shared, delegation live-validation, insert-forgery, no DELETE, SQL≡TS parity; mutation-checked). CI uses Postgres 17 — first CI run pending. Policy covers `candidates` only; other tables follow the same pattern as modules land. Known perf TODO: per-row SECURITY DEFINER call → precompute actor scope set before list endpoints ship |
 | AZ-04 | Delegation ⊆ delegator, revocation, ownership history | S1§3 | P1 | T-RBAC-05 | **Delegation + live re-validation implemented + unit-tested**; ownership history (DB) not started |
 | AZ-05 | Owner-only: assignment, shared views, final reservation, pricing, protected disclosure | S1§3 | P2–P6 | T-RBAC-06 | **Reservation/disclosure/permission-manage owner-only rule implemented + tested** (non-delegable); rest not started |
 | AZ-06 | Per-user workspace + explicit Shared workspace | user, S5§19 | P3 | A3 | Not Started |
-| AUD-01 | Append-only audit; no secrets/PII in logs | S1§3 | P1 | log redaction test | Not Started |
+| AUD-01 | Append-only audit; no secrets/PII in logs | S1§3 | P1 | log redaction test | **Append-only table implemented + tested** (UPDATE/DELETE/TRUNCATE blocked even for owner role; app role insert-only). Hash chain, audit writer service, log redaction: not started |
 | SEC-01 | Upload validation + malware scan + versions + signed short URLs | S1§6 | P1 | EICAR, IDOR tests | Not Started |
 | SEC-02 | Defensive review programme + findings register | S1§11 | P1–P9 | `05` §9 | Not Started |
 
