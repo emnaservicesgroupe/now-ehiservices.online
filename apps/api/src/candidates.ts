@@ -52,7 +52,7 @@ const audit = (db: PoolClient, actor: string, action: string, subjectId: string,
  * Idempotent write (docs/03 §idempotency). The key row is inserted in the SAME transaction as the work, so a
  * crash never leaves a key without its effect; two concurrent identical requests serialize on the unique index.
  */
-async function idempotent(
+export async function idempotent(
   db: PoolClient, actorId: string, route: string, key: string, requestHash: string,
   run: () => Promise<{ status: number; body: unknown }>,
 ): Promise<{ status: number; body: unknown; replayed: boolean }> {
@@ -73,7 +73,7 @@ async function idempotent(
   return { ...prev.response, replayed: true };
 }
 
-const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
+export const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 
 export function registerCandidateRoutes(
   app: FastifyInstance,

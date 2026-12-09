@@ -329,9 +329,106 @@ try {
   await a11y(mp, "website contact (mobile, AR RTL)");
   ok("website mobile + Arabic: menu works and no page overflows horizontally");
 
+  // ------------------------------------------------------------------ 9. EMPLOYERS: create, duplicate guard, contacts, isolation, archive
+  const empCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ep = await empCtx.newPage();
+  await signIn(ep, seed.users.alice.email);
+  await ep.waitForURL(`${BASE}/`);
+  await ep.getByRole("link", { name: "Employers" }).click();
+  await ep.getByText("No employers yet").waitFor();
+  await a11y(ep, "employers (empty, EN)");
+  await ep.getByRole("link", { name: "Add employer" }).click();
+  await ep.getByLabel(/^Company name/).fill("Adriatic Builders sh.p.k.");
+  await ep.getByLabel(/^Country/).selectOption("AL");
+  await ep.getByLabel(/^City/).fill("Tirana");
+  await ep.getByLabel(/^Website/).fill("not a url");
+  await ep.getByRole("button", { name: "Create employer" }).dblclick(); // double-click must not create two
+  await ep.getByText("Please check the highlighted fields.").waitFor();
+  ok("employer form shows field errors from the server (invalid website)");
+  await ep.getByLabel(/^Website/).fill("https://adriatic.example");
+  await ep.getByRole("button", { name: "Create employer" }).dblclick();
+  await ep.getByText("Employer created.").waitFor();
+  const employerUrl = ep.url().replace(/\?.*$/, "");
+  await a11y(ep, "employer detail (EN)");
+  ok("employer created from the CRM; lands on its page");
+
+  await ep.goto(`${BASE}/employers/new`);
+  await ep.getByLabel(/^Company name/).fill("  adriatic builders SH.P.K. ");
+  await ep.getByLabel(/^Country/).selectOption("AL");
+  await ep.getByRole("button", { name: "Create employer" }).click();
+  await ep.getByText("An employer with this name already exists in this country.").waitFor();
+  await ep.goto(`${BASE}/employers`);
+  await ep.getByText("Showing 1 of 1").waitFor();
+  ok("duplicate company (any case/spacing) is refused with a clear message; the double-click created one record");
+
+  await ep.goto(employerUrl);
+  await ep.getByText("No contacts yet").waitFor();
+  await ep.getByRole("button", { name: "Add contact" }).click();
+  await ep.getByLabel(/^Full name/).fill("Elira Hoxha");
+  await ep.getByLabel(/^Role/).fill("HR manager");
+  await ep.getByRole("button", { name: "Add contact" }).last().click();
+  await ep.getByText("Please check the highlighted fields.").waitFor(); // neither email nor phone
+  await ep.getByLabel(/^Email/).fill("elira@adriatic.example");
+  await ep.getByRole("button", { name: "Add contact" }).last().click();
+  await ep.getByText("Contact added.").waitFor();
+  await ep.getByRole("button", { name: "Add contact" }).click();
+  await ep.getByLabel(/^Full name/).fill("Arben Shehu");
+  await ep.getByLabel(/^Phone/).fill("+355 69 123 4567");
+  await ep.getByRole("button", { name: "Add contact" }).last().click();
+  await ep.getByText("Contact added.").waitFor();
+  await ep.getByRole("listitem").filter({ hasText: "Arben Shehu" }).getByRole("button", { name: "Make primary" }).click();
+  await ep.getByText("Contact updated.").waitFor();
+  await ep.reload();
+  await ep.getByRole("listitem").filter({ hasText: "Arben Shehu" }).locator(".gb-tone-info", { hasText: "Primary contact" }).waitFor();
+  assert.equal(await ep.locator(".gb-tone-info", { hasText: "Primary contact" }).count(), 1);
+  await ep.screenshot({ path: `${shotDir}/16-employer-detail.png`, fullPage: true });
+  ok("contacts: reachable contact required, added, exactly one primary, persists after reload");
+
+  const ep2 = await empCtx.newPage(); // optimistic locking between two editors of the same employer
+  await ep2.goto(employerUrl);
+  await ep.getByLabel(/^Industry/).fill("Construction");
+  await ep.getByRole("button", { name: "Save changes" }).click();
+  await ep.getByText("Changes saved.").waitFor();
+  await ep2.getByLabel(/^Industry/).fill("Hospitality");
+  await ep2.getByRole("button", { name: "Save changes" }).click();
+  await ep2.getByRole("alert").filter({ hasText: "Someone else changed this record" }).waitFor();
+  await ep2.close();
+  ok("employer edit conflict is refused, not silently overwritten");
+
+  const b3 = await bobCtx.newPage(); // Bob holds employer rights only for what he creates
+  await b3.goto(`${BASE}/employers`);
+  await b3.getByText("No employers yet").waitFor();
+  await b3.goto(employerUrl);
+  await b3.getByText("does not exist or you do not have access").waitFor();
+  assert.equal(await b3.getByText("Elira").count(), 0);
+  ok("STAFF ISOLATION: Bob sees neither Alice's employer nor its contacts, even by URL");
+
+  await m.goto(`${BASE}/employers`); // mobile, Arabic (set in section 7)
+  await m.getByText("عرض 1 من 1").waitFor();
+  const ovEmp = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovEmp <= 1, `no horizontal scroll on employers (mobile AR), overflow ${ovEmp}px`);
+  await m.getByRole("link", { name: /Adriatic/ }).click();
+  await m.getByText("الأشخاص المسؤولون").waitFor();
+  const ovDet = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovDet <= 1, `no horizontal scroll on employer detail (mobile AR), overflow ${ovDet}px`);
+  await m.screenshot({ path: `${shotDir}/17-employer-mobile-ar.png`, fullPage: true });
+  await a11y(m, "employer detail (mobile, AR RTL)");
+  ok("employers in Arabic on mobile: cards, detail and contacts with no overflow");
+
+  await ep.getByRole("button", { name: "Archive employer" }).click();
+  await ep.getByRole("group").getByRole("button", { name: "Archive employer" }).click();
+  await ep.waitForURL(`${BASE}/employers`);
+  await ep.getByText("No employers yet").waitFor();
+  ok("archiving removes the employer from the list (kept in the database, never deleted)");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
+  // Evidence for the failure: a screenshot and the URL of every open page.
+  for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) {
+    console.error(`  page ${i}: ${pg.url()}`);
+    await pg.screenshot({ path: `${shotDir}/zz-failure-${i}.png`, fullPage: true }).catch(() => undefined);
+  }
   process.exitCode = 1;
 } finally {
   await browser.close();

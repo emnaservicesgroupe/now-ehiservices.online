@@ -114,6 +114,9 @@ const control = "block w-full min-h-11 rounded-md border border-slate-300 bg-whi
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
   return <input ref={ref} className={cn(control, className)} {...p} />;
 });
+export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...p }, ref) {
+  return <textarea ref={ref} className={cn(control, "py-2", className)} {...p} />;
+});
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...p }, ref) {
   return <select ref={ref} className={cn(control, className)} {...p} />;
 });
