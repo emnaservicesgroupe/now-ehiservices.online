@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
+import { pgRateLimitStore } from "./rate-store";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
 
 export type AppDeps = AuthDeps & Readonly<{
@@ -47,7 +48,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
   await app.register(cookie);
-  await app.register(rateLimit, { global: true, max: deps.rateLimit.global, timeWindow: "1 minute" });
+  // Per-route limits (login, refresh, public form) are counted in PostgreSQL so every replica shares them;
+  // the global limit is a coarse per-replica guard kept in memory (see rate-store.ts).
+  await app.register(rateLimit, { global: true, max: deps.rateLimit.global, timeWindow: "1 minute", store: pgRateLimitStore(deps.authPool) });
 
   app.addHook("onSend", async (req, reply) => {
     reply.header("Cache-Control", "no-store");

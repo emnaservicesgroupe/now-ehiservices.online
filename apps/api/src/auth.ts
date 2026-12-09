@@ -17,7 +17,11 @@ export type AuthDeps = Readonly<{
   accessTtlSec: number;
   refreshIdleSec: number;
   refreshAbsoluteSec: number;
+  /** Failures from ONE client IP before that (account, IP) pair is locked. */
   maxFailedAttempts: number;
+  /** Failures from ALL IPs together before the whole account is locked: a backstop against distributed guessing,
+   *  set high so that nobody can lock a colleague out just by knowing their e-mail. */
+  accountMaxFailedAttempts: number;
   lockoutSec: number;
 }>;
 
@@ -102,10 +106,21 @@ export class AuthService {
     );
     const u = rows[0];
 
+    // Throttling is per (account, client IP): failures from one address lock only that address out of this account.
+    const ipKey = i.ip ?? "";
+    const pairLock = u
+      ? (await pool.query("SELECT locked_until FROM login_throttle WHERE user_id=$1 AND ip=$2", [u.id, ipKey])).rows[0]?.locked_until
+      : null;
+    const blocked = !u ? null
+      : u.status !== "active" ? "disabled"
+      : u.locked_until && new Date(u.locked_until) > now ? "account_locked"
+      : pairLock && new Date(pairLock) > now ? "ip_locked"
+      : null;
+
     // Unknown, disabled or locked accounts all cost one Argon2 verification and return the SAME error.
-    if (!u || u.status !== "active" || (u.locked_until && new Date(u.locked_until) > now)) {
+    if (!u || blocked) {
       await verifyPassword(await dummyHash(), i.password);
-      if (u) await this.audit(pool, "auth.login_blocked", u.id, { reason: u.status !== "active" ? "disabled" : "locked", ip: i.ip });
+      if (u) await this.audit(pool, "auth.login_blocked", u.id, { reason: blocked, ip: i.ip });
       throw invalid();
     }
 
@@ -128,18 +143,34 @@ export class AuthService {
     }
 
     if (failure) {
-      const r = await pool.query(
-        `UPDATE user_credentials SET failed_attempts = failed_attempts + 1,
-                locked_until = CASE WHEN failed_attempts + 1 >= $2 THEN $3::timestamptz ELSE locked_until END
-          WHERE user_id = $1 RETURNING failed_attempts`,
-        [u.id, this.d.maxFailedAttempts, new Date(now.getTime() + this.d.lockoutSec * 1000)],
+      const until = new Date(now.getTime() + this.d.lockoutSec * 1000);
+      // Once a lock has expired the count starts again at 1, instead of re-locking on the very next mistake.
+      const pair = await pool.query(
+        `INSERT INTO login_throttle AS t (user_id, ip, failures, locked_until, updated_at)
+         VALUES ($1, $2, 1, CASE WHEN 1 >= $3 THEN $4::timestamptz END, $5)
+         ON CONFLICT (user_id, ip) DO UPDATE SET
+           failures     = CASE WHEN t.locked_until <= $5 THEN 1 ELSE t.failures + 1 END,
+           locked_until = CASE WHEN (CASE WHEN t.locked_until <= $5 THEN 1 ELSE t.failures + 1 END) >= $3 THEN $4::timestamptz END,
+           updated_at   = $5
+         RETURNING failures`,
+        [u.id, ipKey, this.d.maxFailedAttempts, until, now],
       );
-      await this.audit(pool, "auth.login_failed", u.id, { factor: failure, attempts: r.rows[0].failed_attempts, ip: i.ip });
+      const acct = await pool.query(
+        `UPDATE user_credentials SET
+           failed_attempts = CASE WHEN locked_until <= $4 THEN 1 ELSE failed_attempts + 1 END,
+           locked_until    = CASE WHEN (CASE WHEN locked_until <= $4 THEN 1 ELSE failed_attempts + 1 END) >= $2 THEN $3::timestamptz END
+          WHERE user_id = $1 RETURNING failed_attempts`,
+        [u.id, this.d.accountMaxFailedAttempts, until, now],
+      );
+      await this.audit(pool, "auth.login_failed", u.id, {
+        factor: failure, attempts: pair.rows[0].failures, accountAttempts: acct.rows[0].failed_attempts, ip: i.ip,
+      });
       throw failure === "password" ? invalid() : new HttpError(401, "auth.invalid_code", "The verification code is incorrect.");
     }
 
     const out = await tx(pool, async (db) => {
       await db.query("UPDATE user_credentials SET failed_attempts=0, locked_until=NULL WHERE user_id=$1", [u.id]);
+      await db.query("DELETE FROM login_throttle WHERE user_id=$1 AND ip=$2", [u.id, ipKey]);
       const tokens = await this.openSession(db, { userId: u.id, familyId: randomUUID(), mfaPassed, tokenVersion: u.token_version, ip: i.ip, ua: i.ua });
       await this.audit(db, "auth.login", u.id, { ip: i.ip, mfa: mfaPassed });
       return tokens;

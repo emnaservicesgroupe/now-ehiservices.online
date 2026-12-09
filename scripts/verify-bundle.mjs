@@ -51,12 +51,12 @@ try {
   const env = { ...process.env, ...files, MIGRATIONS_DIR: "dist/api/migrations" };
   const m1 = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env, encoding: "utf8" });
   assert.equal(m1.status, 0, m1.stderr);
-  assert.match(m1.stdout, /applied: 0001_foundation\.sql, 0002_auth\.sql, 0003_inquiries\.sql/);
+  assert.match(m1.stdout, /applied: 0001_foundation\.sql, 0002_auth\.sql, 0003_inquiries\.sql, 0004_login_throttle\.sql/);
   assert.match(m1.stdout, /login enabled for role gb_app/);
   assert.match(m1.stdout, /login enabled for role gb_auth/);
   const m2 = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env, encoding: "utf8" });
   assert.equal(m2.status, 0);
-  assert.match(m2.stdout, /applied: none; already applied: 3/);
+  assert.match(m2.stdout, /applied: none; already applied: 4/);
   ok("migrator bundle applies all migrations, enables the DB role logins from files, and is idempotent");
   const noUrl = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env: { PATH: process.env.PATH }, encoding: "utf8" });
   assert.notEqual(noUrl.status, 0);

@@ -66,7 +66,7 @@ const app = await buildApp({
   jwt: await generateKeyPair("EdDSA", { crv: "Ed25519" }),
   mfaKey: randomBytes(32),
   now: () => new Date(),
-  accessTtlSec: 600, refreshIdleSec: 7 * 86_400, refreshAbsoluteSec: 30 * 86_400, maxFailedAttempts: 5, lockoutSec: 900,
+  accessTtlSec: 600, refreshIdleSec: 7 * 86_400, refreshAbsoluteSec: 30 * 86_400, maxFailedAttempts: 5, accountMaxFailedAttempts: 50, lockoutSec: 900,
   allowedOrigins: ["http://localhost:3000", "http://localhost:3001"], cookieSecure: false, trustProxy: false,
   rateLimit: { global: 100_000, login: 100_000, public: 100_000 }, logger: false,
 });
