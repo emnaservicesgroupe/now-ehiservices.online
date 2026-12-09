@@ -1,0 +1,338 @@
+/**
+ * End-to-end check of the CRM in a REAL browser against the REAL API + PostgreSQL (synthetic data from dev-stack).
+ *   tsx tests/e2e/crm.e2e.ts <login-file.json> <screenshots-dir>
+ * Exits non-zero on the first failed assertion. Not part of `pnpm test` (needs the stack running); CI runs it in a job.
+ */
+import { createRequire } from "node:module";
+import { readFile, mkdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { base32Decode, hotp } from "../../apps/api/src/security";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright") as typeof import("playwright");
+const { AxeBuilder } = require("@axe-core/playwright") as typeof import("@axe-core/playwright");
+
+const [loginFile, shotDir] = process.argv.slice(2);
+if (!loginFile || !shotDir) throw new Error("usage: crm.e2e <login-file.json> <screenshots-dir>");
+await mkdir(shotDir, { recursive: true });
+const seed = JSON.parse(await readFile(loginFile, "utf8")) as { userLogin: string; users: Record<"owner" | "alice" | "bob", { email: string }> };
+
+const BASE = "http://localhost:3000";
+const browser = await chromium.launch();
+const results: string[] = [];
+const ok = (name: string) => { results.push(name); console.log("  ✓", name); };
+
+async function signIn(page: import("playwright").Page, email: string, totp?: string) {
+  await page.goto(`${BASE}/login`);
+  await page.getByLabel(/^Email$/).fill(email);
+  await page.getByLabel(/^Password$/).fill(seed.userLogin);
+  if (totp) {
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByLabel("Verification code").fill(totp);
+  }
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+async function a11y(page: import("playwright").Page, label: string) {
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  assert.equal(bad.length, 0, `axe (${label}): ${bad.map((v) => `${v.id} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`).join("; ")}`);
+  ok(`accessibility: no serious/critical violations — ${label}`);
+}
+
+try {
+  // ------------------------------------------------------------------ 1. unauthenticated
+  const anon = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p0 = await anon.newPage();
+  await p0.goto(`${BASE}/candidates`);
+  await p0.waitForURL(/\/login$/);
+  ok("unauthenticated visit to a protected page redirects to /login");
+  await p0.screenshot({ path: `${shotDir}/01-login-desktop-en.png` });
+  await a11y(p0, "login (EN, desktop)");
+
+  await p0.getByLabel(/^Email$/).fill(seed.users.alice.email);
+  await p0.getByLabel(/^Password$/).fill("definitely-wrong");
+  await p0.getByRole("button", { name: "Sign in" }).click();
+  await p0.getByRole("alert").filter({ hasText: "Email or password is incorrect." }).waitFor();
+  ok("wrong sign-in shows a generic, translated error");
+
+  // Arabic + RTL
+  await p0.getByRole("button", { name: "العربية" }).first().click();
+  await p0.waitForLoadState("load");
+  assert.equal(await p0.locator("html").getAttribute("dir"), "rtl");
+  assert.equal(await p0.locator("html").getAttribute("lang"), "ar");
+  await p0.screenshot({ path: `${shotDir}/02-login-desktop-ar-rtl.png` });
+  await a11y(p0, "login (AR, RTL)");
+  ok("Arabic switches the document to RTL");
+  await anon.close();
+
+  // ------------------------------------------------------------------ 2. owner: forced MFA enrollment
+  const ownerCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const owner = await ownerCtx.newPage();
+  await signIn(owner, seed.users.owner.email);
+  await owner.waitForURL(/\/security\/mfa$/);
+  ok("owner (MFA required) is forced to set up two-factor before anything else");
+  await owner.goto(`${BASE}/candidates`);
+  await owner.waitForURL(/\/security\/mfa$/);
+  ok("owner cannot reach business pages until MFA is confirmed");
+
+  await owner.getByRole("button", { name: "Start setup" }).click();
+  await owner.getByText("Can't scan? Enter this key manually").click();
+  const key = (await owner.locator("details p").innerText()).trim();
+  assert.match(key, /^[A-Z2-7]{32}$/);
+  await owner.locator("img[alt='QR']").waitFor();
+  await owner.screenshot({ path: `${shotDir}/03-mfa-setup.png` });
+  await a11y(owner, "MFA setup");
+  let clock = Date.now();
+  await owner.getByLabel("6-digit code").fill("000000");
+  await owner.getByRole("button", { name: "Confirm and continue" }).click();
+  await owner.getByRole("alert").filter({ hasText: "incorrect" }).waitFor();
+  ok("a wrong TOTP code is rejected");
+  await owner.getByLabel("6-digit code").fill(hotp(base32Decode(key), BigInt(Math.floor(clock / 1000 / 30))));
+  await owner.getByRole("button", { name: "Confirm and continue" }).click();
+  await owner.getByText("Two-factor authentication is on.").waitFor();
+  await owner.waitForURL(`${BASE}/`);
+  ok("a correct TOTP code completes enrollment and unlocks the app");
+
+  // ------------------------------------------------------------------ 3. alice: create / list / edit
+  const aliceCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const alice = await aliceCtx.newPage();
+  await signIn(alice, seed.users.alice.email);
+  await alice.waitForURL(`${BASE}/`);
+  await alice.getByRole("heading", { name: "Dashboard" }).waitFor();
+  await alice.getByText("No candidates yet").first().waitFor();
+  await alice.screenshot({ path: `${shotDir}/04-dashboard-empty.png` });
+  await a11y(alice, "dashboard (empty)");
+  ok("staff sign in; dashboard shows an honest empty state");
+
+  await alice.getByRole("link", { name: "Candidates" }).first().click();
+  await alice.getByText("No candidates yet").waitFor();
+  await alice.getByRole("link", { name: "Add candidate" }).click();
+  await alice.getByRole("heading", { name: "New candidate" }).waitFor();
+  await alice.getByRole("button", { name: "Create candidate" }).click();
+  await alice.getByRole("alert").first().waitFor();
+  ok("submitting an empty form shows validation errors, nothing is created");
+  await alice.getByLabel(/Given names/).fill("Ahmed");
+  await alice.getByLabel(/Family name/).fill("Ben Ali");
+  await alice.getByLabel("Sex").selectOption("male");
+  await alice.screenshot({ path: `${shotDir}/05-new-candidate.png` });
+  await a11y(alice, "new candidate form");
+  await alice.getByRole("button", { name: "Create candidate" }).dblclick(); // double-click must not create two
+  await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}\?created=1$/);
+  const detailUrl = alice.url().split("?")[0]!;
+  const fileNo = (await alice.locator("p span.font-mono").first().innerText()).trim();
+  assert.match(fileNo, /^GB-\d{4}-\d{6}$/);
+  await alice.getByText(`Candidate ${fileNo} created.`).waitFor();
+  ok(`candidate created (double-click safe), file number ${fileNo}`);
+
+  for (const [g, f, s] of [["Fatma", "Trabelsi", "female"], ["Karim", "Haddad", "male"]] as const) {
+    await alice.goto(`${BASE}/candidates/new`);
+    await alice.getByLabel(/Given names/).fill(g);
+    await alice.getByLabel(/Family name/).fill(f);
+    await alice.getByLabel("Sex").selectOption(s);
+    await alice.getByRole("button", { name: "Create candidate" }).click();
+    await alice.waitForURL(/created=1$/);
+  }
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByText("Showing 3 of 3").waitFor();
+  assert.equal(await alice.locator("tbody tr").count(), 3);
+  await alice.screenshot({ path: `${shotDir}/06-candidates-desktop.png` });
+  await a11y(alice, "candidates list (desktop)");
+  ok("list shows exactly the 3 candidates created (no duplicate from the double-click)");
+
+  await alice.getByLabel("Sex").selectOption("female");
+  await alice.getByText("Showing 1 of 1").waitFor();
+  ok("sex filter updates the list and the exact count");
+  await alice.getByLabel("Sex").selectOption("");
+  await alice.getByPlaceholder("Search name or file number").fill("haddad");
+  await alice.getByRole("button", { name: "Search" }).click();
+  await alice.getByText("Showing 1 of 1").waitFor();
+  ok("search narrows by name");
+
+  // ------------------------------------------------------------------ 4. optimistic-lock conflict between two editors
+  await alice.goto(detailUrl);
+  await alice.getByLabel(/Given names/).waitFor();
+  const alice2 = await aliceCtx.newPage();
+  await alice2.goto(detailUrl);
+  await alice2.getByLabel(/Given names/).fill("Ahmed Second-Editor");
+  await alice2.getByRole("button", { name: "Save changes" }).click();
+  await alice2.getByText("Changes saved.").waitFor();
+  await alice.getByLabel(/Given names/).fill("Ahmed Lost-Update");
+  await alice.getByRole("button", { name: "Save changes" }).click();
+  await alice.getByRole("alert").filter({ hasText: "Someone else changed this record" }).waitFor();
+  await alice.screenshot({ path: `${shotDir}/07-edit-conflict.png` });
+  ok("a stale edit is refused with a clear conflict message (no silent overwrite)");
+  await alice.getByRole("button", { name: "Reload latest" }).click();
+  await alice.waitForFunction(() => (document.getElementById("givenNames") as HTMLInputElement | null)?.value === "Ahmed Second-Editor");
+  ok("reload shows the other editor's version");
+  await alice2.close();
+
+  // ------------------------------------------------------------------ 5. bob cannot see alice's data
+  const bobCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const bob = await bobCtx.newPage();
+  await signIn(bob, seed.users.bob.email);
+  await bob.waitForURL(`${BASE}/`);
+  await bob.goto(`${BASE}/candidates`);
+  await bob.getByText("No candidates yet").waitFor();
+  await bob.goto(detailUrl);
+  await bob.getByText("does not exist or you do not have access").waitFor();
+  assert.equal(await bob.getByText("Ahmed").count(), 0);
+  ok("STAFF ISOLATION in the UI: Bob sees an empty list and gets 'not found' on Alice's record URL");
+
+  // ------------------------------------------------------------------ 6. session behaviour
+  await alice.reload();
+  await alice.getByLabel(/Given names/).waitFor();
+  ok("page reload keeps the session (refresh cookie restores the in-memory token)");
+  const cookies = await aliceCtx.cookies();
+  const rt = cookies.find((c) => c.name === "gb_refresh")!;
+  assert.ok(rt.httpOnly && rt.sameSite === "Strict" && rt.path === "/api/v1/auth");
+  const storage = await alice.evaluate(() => JSON.stringify({ l: { ...localStorage }, s: { ...sessionStorage } }));
+  assert.ok(!/eyJ/.test(storage), "no JWT may be persisted in web storage");
+  assert.ok(!(await alice.evaluate(() => document.cookie)).includes("gb_refresh"), "refresh cookie must be invisible to JS");
+  ok("refresh cookie is HttpOnly + SameSite=Strict; no token in localStorage/sessionStorage; cookie invisible to JavaScript");
+
+  await alice.getByRole("button", { name: "Sign out" }).click();
+  await alice.waitForURL(/\/login$/);
+  await alice.goBack();
+  await alice.waitForURL(/\/login$/);
+  ok("sign-out ends the session; the back button cannot resurrect it");
+
+  // ------------------------------------------------------------------ 7. mobile + RTL layouts
+  const mob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const m = await mob.newPage();
+  await signIn(m, seed.users.alice.email);
+  await m.waitForURL(`${BASE}/`);
+  await m.screenshot({ path: `${shotDir}/08-dashboard-mobile.png` });
+  await m.getByRole("button", { name: "Menu" }).click();
+  await m.getByRole("link", { name: "Candidates" }).first().click();
+  await m.getByText("Showing 3 of 3").waitFor();
+  assert.equal(await m.locator("table").isVisible(), false);
+  assert.equal(await m.locator("ul.md\\:hidden li").count(), 3);
+  const overflow = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflow <= 1, `no horizontal scroll on mobile (overflow ${overflow}px)`);
+  await m.screenshot({ path: `${shotDir}/09-candidates-mobile-cards.png` });
+  await a11y(m, "candidates (mobile cards)");
+  ok("mobile: table becomes cards, drawer navigation works, no horizontal overflow");
+
+  await m.getByRole("button", { name: "العربية" }).click();
+  await m.waitForLoadState("load");
+  await m.getByText("عرض 3 من 3").waitFor();
+  assert.equal(await m.locator("html").getAttribute("dir"), "rtl");
+  const overflowAr = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(overflowAr <= 1, `no horizontal scroll in RTL (overflow ${overflowAr}px)`);
+  await m.screenshot({ path: `${shotDir}/10-candidates-mobile-ar-rtl.png` });
+  await a11y(m, "candidates (mobile, AR RTL)");
+  ok("Arabic RTL on mobile renders correctly with no overflow");
+
+  // ------------------------------------------------------------------ 8. PUBLIC WEBSITE → CRM inbox (the vertical slice)
+  const WEB = "http://localhost:3001";
+  const vis = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const w = await vis.newPage();
+  await w.goto(`${WEB}/en`);
+  await w.getByRole("heading", { level: 1, name: "A clear path from application to arrival" }).waitFor();
+  assert.equal(await w.locator("html").getAttribute("lang"), "en");
+  await w.screenshot({ path: `${shotDir}/11-site-home-en.png`, fullPage: true });
+  await a11y(w, "website home (EN)");
+  // honesty rules: no invented numbers/testimonials; the limits notice is present
+  const bodyText = await w.locator("body").innerText();
+  assert.ok(/cannot guarantee a job, a visa or a permit/i.test(bodyText), "limits notice must be visible on the home page");
+  assert.ok(!/\b\d{2,}\s*(\+|%)/.test(bodyText) && !/testimonial|trusted by|\d+\s+years/i.test(bodyText), "no invented statistics or testimonials");
+  ok("website home renders, states what the company does NOT promise, and contains no invented statistics/testimonials");
+
+  for (const p of ["services", "employers", "agencies", "about", "privacy", "contact"]) {
+    await w.goto(`${WEB}/en/${p}`);
+    await w.locator("h1").first().waitFor();
+    await a11y(w, `website /${p} (EN)`);
+  }
+  await w.goto(`${WEB}/ar`);
+  assert.equal(await w.locator("html").getAttribute("dir"), "rtl");
+  await w.getByRole("heading", { level: 1, name: "طريق واضح من التقديم إلى الوصول" }).waitFor();
+  await w.screenshot({ path: `${shotDir}/12-site-home-ar-rtl.png`, fullPage: true });
+  await a11y(w, "website home (AR, RTL)");
+  await w.goto(`${WEB}/ar/services`);
+  await a11y(w, "website services (AR, RTL)");
+  ok("Arabic website is RTL, translated and accessible");
+
+  // language switch keeps the page
+  await w.goto(`${WEB}/en/services`);
+  await w.getByRole("link", { name: "العربية" }).first().click();
+  await w.waitForURL(`${WEB}/ar/services`);
+  ok("language switch keeps you on the same page");
+
+  // contact form: consent is mandatory, then a real submission
+  const uniq = `visitor.${Date.now()}@example.test`;
+  await w.goto(`${WEB}/en/contact?interest=canada_job_search`);
+  assert.equal(await w.getByLabel(/I am interested in/).inputValue(), "canada_job_search");
+  await w.getByLabel(/Full name/).fill("Sami Visitor");
+  await w.getByLabel(/^Email/).fill(uniq);
+  await w.getByLabel(/Phone/).fill("+216 20 123 456");
+  await w.getByLabel(/Country/).fill("Tunisia");
+  await w.getByLabel(/^Message/).fill("I would like to know about job search in Canada.");
+  await w.getByRole("button", { name: "Send message" }).click();
+  assert.equal(await w.getByText("Thank you. We have received").count(), 0, "must not submit without consent");
+  ok("the form cannot be submitted without ticking the privacy consent");
+  await w.getByRole("checkbox").check();
+  await w.screenshot({ path: `${shotDir}/13-site-contact.png` });
+  await w.getByRole("button", { name: "Send message" }).click();
+  await w.getByText("Thank you. We have received your message").waitFor();
+  ok("a visitor submits the contact form and sees a confirmation");
+
+  // ... and it lands in the CRM inbox for the staff member who is allowed to triage leads
+  const a2 = await aliceCtx.newPage();
+  await a2.goto(`${BASE}/login`);
+  await a2.getByLabel(/^Email$/).fill(seed.users.alice.email);
+  await a2.getByLabel(/^Password$/).fill(seed.userLogin);
+  await a2.getByRole("button", { name: "Sign in" }).click();
+  await a2.waitForURL(`${BASE}/`);
+  await a2.getByRole("link", { name: "Website inquiries" }).first().click();
+  const card = a2.getByRole("listitem").filter({ hasText: uniq });
+  await card.waitFor();
+  await card.getByText("Sami Visitor").waitFor();
+  await card.getByText(/privacy-2026/).waitFor();
+  await card.getByText("Email not verified").waitFor();
+  await card.locator(".gb-tone-warning", { hasText: "New" }).waitFor();
+  await a2.screenshot({ path: `${shotDir}/14-crm-inquiries.png` });
+  await a11y(a2, "CRM inquiries");
+  ok("the website lead appears in the CRM with source consent version, 'email not verified' and status New");
+
+  await card.getByLabel(/Status: Sami Visitor/).selectOption("contacted");
+  await card.locator(".gb-tone-info", { hasText: "Contacted" }).waitFor();
+  await a2.reload();
+  await a2.getByRole("listitem").filter({ hasText: uniq }).locator(".gb-tone-info", { hasText: "Contacted" }).waitFor();
+  ok("triage status change persists after reload");
+
+  // an unauthorised colleague: no menu entry, and the data is simply not there
+  const b2 = await bobCtx.newPage();
+  await b2.goto(`${BASE}/`); // Bob is still signed in from section 5 (same browser context)
+  await b2.getByRole("heading", { name: "Dashboard" }).waitFor();
+  assert.equal(await b2.getByRole("link", { name: "Website inquiries" }).count(), 0);
+  await b2.goto(`${BASE}/inquiries`);
+  await b2.getByText("No inquiries yet").waitFor();
+  assert.equal(await b2.getByText(uniq).count(), 0);
+  ok("a staff member without the inquiry permission has no menu entry and sees no leads even by URL (row-level security)");
+
+  // mobile website
+  const mw = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const mp = await mw.newPage();
+  await mp.goto(`${WEB}/ar`);
+  await mp.getByRole("button", { name: "القائمة" }).click();
+  await mp.getByRole("link", { name: "خدماتنا" }).first().click();
+  await mp.waitForURL(`${WEB}/ar/services`);
+  for (const p of ["/ar", "/ar/services", "/ar/contact", "/en", "/en/contact"]) {
+    await mp.goto(`${WEB}${p}`);
+    const ov = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(ov <= 1, `no horizontal scroll on mobile ${p} (overflow ${ov}px)`);
+  }
+  await mp.goto(`${WEB}/ar`);
+  await mp.screenshot({ path: `${shotDir}/15-site-mobile-ar.png` });
+  await mp.goto(`${WEB}/ar/contact`);
+  await a11y(mp, "website contact (mobile, AR RTL)");
+  ok("website mobile + Arabic: menu works and no page overflows horizontally");
+
+  console.log(`\nE2E PASSED: ${results.length} checks`);
+} catch (e) {
+  console.error("\nE2E FAILED:", e);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

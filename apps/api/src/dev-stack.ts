@@ -1,0 +1,75 @@
+/**
+ * LOCAL DEVELOPMENT / E2E ONLY. Creates a throwaway database, seeds SYNTHETIC users and starts the API on :4000.
+ * Never point this at a real database: it refuses any database name that does not start with `gb_dev`.
+ * Login values are generated randomly on every run and written to the file given as argv[3]; nothing fixed is committed.
+ *
+ *   tsx apps/api/src/dev-stack.ts <admin-connection-url> <out-file.json>
+ */
+import { randomBytes, randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { Client, Pool } from "pg";
+import { generateKeyPair } from "jose";
+import { migrate } from "@globe-bridge/database";
+import { buildApp } from "./server";
+import { hashPassword } from "./security";
+
+const [adminUrl, outFile] = process.argv.slice(2);
+if (!adminUrl || !outFile) throw new Error("usage: dev-stack <admin-connection-url> <out-file.json>");
+if (process.env["NODE_ENV"] === "production") throw new Error("dev-stack must never run in production");
+
+const DB = "gb_dev_e2e";
+const withDb = (name: string, user?: string, pass?: string) => {
+  const u = new URL(adminUrl);
+  u.pathname = "/" + name;
+  if (user) { u.username = user; u.password = pass ?? ""; }
+  return u.toString();
+};
+const rnd = () => randomBytes(18).toString("base64url");
+
+const root = new Client({ connectionString: adminUrl });
+await root.connect();
+await root.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+await root.query(`CREATE DATABASE ${DB}`);
+await root.end();
+
+const admin = new Client({ connectionString: withDb(DB) });
+await admin.connect();
+await migrate(admin);
+const appLogin = rnd(), authLogin = rnd(), userLogin = rnd() + "Aa1!";
+await admin.query(`ALTER ROLE gb_app LOGIN PASSWORD '${appLogin}'`);
+await admin.query(`ALTER ROLE gb_auth LOGIN PASSWORD '${authLogin}'`);
+
+const entity = randomUUID();
+await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Globe Bridge Solutions SHPK (demo)')", [entity]);
+const hash = await hashPassword(userLogin);
+const users = {
+  owner: { id: randomUUID(), email: "owner@demo.test", name: "Demo Owner" },
+  alice: { id: randomUUID(), email: "alice@demo.test", name: "Alice Staff" },
+  bob: { id: randomUUID(), email: "bob@demo.test", name: "Bob Staff" },
+};
+for (const [k, u] of Object.entries(users)) {
+  await admin.query("INSERT INTO users (id, email, display_name, is_owner, mfa_required) VALUES ($1,$2,$3,$4,$4)", [u.id, u.email, u.name, k === "owner"]);
+  await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [u.id, hash]);
+}
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'*:*','all')", [users.owner.id]);
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'inquiry:view','all'), ($1,'inquiry:update','all')", [users.alice.id]); // Alice triages website leads; Bob cannot
+for (const u of [users.alice, users.bob]) {
+  for (const p of ["candidate:view", "candidate:create", "candidate:update"]) {
+    await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created')", [u.id, p]);
+  }
+}
+await admin.end();
+
+const app = await buildApp({
+  appPool: new Pool({ connectionString: withDb(DB, "gb_app", appLogin), max: 8 }),
+  authPool: new Pool({ connectionString: withDb(DB, "gb_auth", authLogin), max: 4 }),
+  jwt: await generateKeyPair("EdDSA", { crv: "Ed25519" }),
+  mfaKey: randomBytes(32),
+  now: () => new Date(),
+  accessTtlSec: 600, refreshIdleSec: 7 * 86_400, refreshAbsoluteSec: 30 * 86_400, maxFailedAttempts: 5, lockoutSec: 900,
+  allowedOrigins: ["http://localhost:3000", "http://localhost:3001"], cookieSecure: false, trustProxy: false,
+  rateLimit: { global: 100_000, login: 100_000, public: 100_000 }, logger: false,
+});
+await app.listen({ host: "127.0.0.1", port: 4000 });
+await writeFile(outFile, JSON.stringify({ userLogin, entity, users }), { mode: 0o600 });
+console.log("dev stack ready: API on http://127.0.0.1:4000 (synthetic data, database " + DB + ")");

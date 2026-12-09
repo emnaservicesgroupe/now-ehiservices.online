@@ -54,6 +54,11 @@ Every item has a **proposed default** so work is never blocked: the default is w
 | D-31 | Meta Pages/Instagram permissions | blocked |
 | D-32 | Payment gateway eligible for the legal entity | not selected; webhook framework only |
 | D-33 | ChatGPT / Claude MCP connector registration | after endpoint is live & authenticated |
+| D-34 🔴 | **Approve the public website copy** (EN/AR, `apps/web/lib/content.ts`) and the **privacy notice** (`privacy-2026-12-draft`). The site makes no claims beyond what the specs state (no numbers, no testimonials, no partner names) and says plainly that jobs/visas/permits are not guaranteed and that fees are agreed in writing first — **confirm the fee statement is true to your practice**. The notice needs qualified legal review before launch | review needed |
+| D-35 🔴 | **Which domain is the public site, and which is the CRM?** You own `globebridgesolutions.cloud` and `ehiservices.online` (currently a Hostinger parked page → `2.57.91.91`, not your VPS `187.77.108.1`). Proposed: site = the brand domain, CRM = a `crm.` sub-domain. DNS stays untouched until you approve | proposed |
+| D-36 | **Contact details for the website** (public e-mail, phone/WhatsApp, address, company registration number). None were supplied, so none are shown — visitors currently reach you only through the contact form | needed |
+| D-37 | **E-mail provider for sending** (OTP, inquiry acknowledgements, notifications). Hostinger Mail exists on `ehiservices.online`; needs a mailbox + decision before OTP/e-mail features can be built | needed |
+| D-38 | **First owner**: name + e-mail of the account to provision (command in `docs/09`), and confirmation that MFA (authenticator app) is acceptable for the owner | needed |
 
 ## E. Authorisations required (never assumed)
 

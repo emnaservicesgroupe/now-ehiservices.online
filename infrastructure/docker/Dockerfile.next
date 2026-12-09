@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1.7
+# One Dockerfile for both Next.js apps. Build context = repository root.
+#   docker build -f infrastructure/docker/Dockerfile.next --build-arg APP=crm -t globe-bridge/crm:local .
+#   docker build -f infrastructure/docker/Dockerfile.next --build-arg APP=web -t globe-bridge/web:local .
+# NOTE: pin the base image by digest in CI before production (docs/09).
+
+FROM node:22-bookworm-slim AS build
+ARG APP
+# Next bakes rewrites() into the build. In production the load balancer sends /api/* straight to the API, so this
+# is only the fallback target.
+ARG API_URL=http://api:4000
+WORKDIR /repo
+RUN corepack enable
+COPY . .
+RUN pnpm install --frozen-lockfile
+ENV BUILD_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1 API_URL=${API_URL}
+RUN pnpm --filter @globe-bridge/${APP} exec next build
+
+FROM node:22-bookworm-slim AS runtime
+ARG APP
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 APP_DIR=apps/${APP}
+WORKDIR /srv
+# Layout verified natively: standalone output keeps the monorepo path; static assets are copied beside it.
+COPY --from=build /repo/apps/${APP}/.next/standalone ./
+COPY --from=build /repo/apps/${APP}/.next/static ./apps/${APP}/.next/static
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+CMD ["sh", "-c", "cd /srv/${APP_DIR} && exec node server.js"]

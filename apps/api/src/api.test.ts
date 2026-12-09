@@ -87,6 +87,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
   let appPool: Pool;
   let authPool: Pool;
   let app: Awaited<ReturnType<typeof buildApp>>;
+  let baseDeps: Parameters<typeof buildApp>[0];
   let clock = Date.now();
 
   const E1 = randomUUID();
@@ -149,11 +150,12 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     appPool = new Pool({ connectionString: withDb(adminUrl!, DB, "gb_app", APP_LOGIN), max: 8 });
     authPool = new Pool({ connectionString: withDb(adminUrl!, DB, "gb_auth", AUTH_LOGIN), max: 4 });
     const keys = await generateKeyPair("EdDSA", { crv: "Ed25519" });
-    app = await buildApp({
+    baseDeps = {
       appPool, authPool, jwt: keys, mfaKey: Buffer.alloc(32, 9), now: () => new Date(clock),
       accessTtlSec: 600, refreshIdleSec: 7 * 86_400, refreshAbsoluteSec: 30 * 86_400, maxFailedAttempts: 5, lockoutSec: 900,
-      allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000 }, logger: false,
-    });
+      allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000, public: 100_000 }, logger: false,
+    };
+    app = await buildApp(baseDeps);
     await app.ready();
   }, 60_000);
 
@@ -518,12 +520,143 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     expect(r.body).not.toMatch(/row-level|policy|candidates/i); // no SQL internals leak
   });
 
+  it("serves legal-entity reference data to signed-in users only", async () => {
+    expect((await app.inject({ url: "/api/v1/reference/entities" })).statusCode).toBe(401);
+    const r = await app.inject({ url: "/api/v1/reference/entities", headers: bearer(await token(email.alice)) });
+    expect(r.statusCode).toBe(200);
+    expect(j(r).items).toEqual([{ id: E1, name: "Test Entity" }]);
+  });
+
   it("returns 422 (not 500) for a malformed id and never leaks stack traces", async () => {
     const t = await token(email.alice);
     const r = await app.inject({ url: "/api/v1/candidates/not-a-uuid", headers: bearer(t) });
     expect(r.statusCode).toBe(422);
     expect(r.body).not.toMatch(/at .*\.ts|node_modules|stack/i);
     expect((await app.inject({ url: `/api/v1/candidates/${randomUUID()}`, headers: bearer(t) })).statusCode).toBe(404);
+  });
+
+  // ---------------------------------------------------------------- website inquiries (public write, staff triage)
+  describe("website inquiries", () => {
+    const lead = (over: object = {}) => ({ interest: "canada_job_search", fullName: "Sami Lead", email: `lead-${randomUUID()}@example.test`, phone: "+216 20 123 456", country: "Tunisia", message: "Hello", locale: "ar", consent: true, ...over });
+    const submit = (payload: object, headers: Record<string, string> = BROWSER) => app.inject({ method: "POST", url: "/api/v1/public/inquiries", headers, payload });
+    const rows = async (email: string) => (await admin.query("SELECT * FROM inquiries WHERE email=$1", [email])).rows;
+    const staff = async (perms: string[]) => {
+      const id = randomUUID(), em = `triage-${id}@gb.test`;
+      await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,$2,'Triage')", [id, em]);
+      await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, await hashPassword(PW)]);
+      for (const p of perms) await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [id, p]);
+      return token(em);
+    };
+
+    it("anonymous visitors can submit; consent version/time are stored, email is NOT marked verified, an audit event is written", async () => {
+      const body = lead();
+      const r = await submit(body);
+      expect(r.statusCode).toBe(202);
+      expect(j(r)).toEqual({ received: true });
+      const [row] = await rows(body.email);
+      expect(row).toMatchObject({ interest: "canada_job_search", full_name: "Sami Lead", locale: "ar", source: "website", status: "new", email_verified: false });
+      expect(row.consent_version).toMatch(/^privacy-/);
+      expect(row.consent_at).toBeTruthy();
+      const a = await admin.query("SELECT actor_id FROM audit_events WHERE action='inquiry.received' AND subject_id=$1", [row.id]);
+      expect(a.rows).toHaveLength(1);
+      expect(a.rows[0].actor_id).toBeNull();
+    });
+
+    it("requires the CSRF header and a trusted Origin", async () => {
+      expect((await submit(lead(), {})).statusCode).toBe(403);
+      expect((await submit(lead(), { "x-gb-csrf": "1", origin: "https://evil.test" })).statusCode).toBe(403);
+    });
+
+    it("rejects missing consent, bad email/phone/interest, unknown fields and oversize input with 422 — and stores nothing", async () => {
+      const cases: object[] = [
+        lead({ consent: false }), lead({ consent: undefined }), lead({ email: "not-an-email" }), lead({ phone: "abc" }),
+        lead({ interest: "hack" }), lead({ fullName: "A" }), lead({ message: "x".repeat(1001) }), lead({ status: "closed" }), lead({ locale: "fr" }),
+      ];
+      const before = (await admin.query("SELECT count(*)::int AS n FROM inquiries")).rows[0].n;
+      for (const c of cases) expect((await submit(c)).statusCode, JSON.stringify(c)).toBe(422);
+      expect((await admin.query("SELECT count(*)::int AS n FROM inquiries")).rows[0].n).toBe(before);
+    });
+
+    it("honeypot: a bot that fills the hidden field gets the same 202 but nothing is stored", async () => {
+      const body = lead({ website: "http://spam.example" });
+      const r = await submit(body);
+      expect(r.statusCode).toBe(202);
+      expect(await rows(body.email)).toHaveLength(0);
+    });
+
+    it("de-duplicates a same-email, same-interest resubmission within 24h and answers identically", async () => {
+      const body = lead();
+      const a = await submit(body), b = await submit(body);
+      expect(a.statusCode).toBe(202);
+      expect(b.body).toBe(a.body);
+      expect(await rows(body.email)).toHaveLength(1);
+      await submit({ ...body, interest: "romania" }); // a different interest IS a new lead
+      expect(await rows(body.email)).toHaveLength(2);
+    });
+
+    it("is rate limited per IP", async () => {
+      const limited = await buildApp({ ...baseDeps, rateLimit: { global: 100_000, login: 100_000, public: 3 } });
+      await limited.ready();
+      const codes: number[] = [];
+      for (let i = 0; i < 5; i++) codes.push((await limited.inject({ method: "POST", url: "/api/v1/public/inquiries", headers: BROWSER, payload: lead() })).statusCode);
+      await limited.close();
+      expect(codes).toEqual([202, 202, 202, 429, 429]);
+    });
+
+    it("the business role cannot INSERT leads directly or alter submitted evidence; only triage columns are updatable", async () => {
+      await expect(appPool.query("INSERT INTO inquiries (legal_entity_id, interest, full_name, email, consent_version, consent_at) VALUES ($1,'other','X Y','x@y.zz','v',now())", [E1])).rejects.toThrow(/permission denied/);
+      await expect(appPool.query("UPDATE inquiries SET email='changed@x.zz'")).rejects.toThrow(/permission denied/);
+      await expect(appPool.query("UPDATE inquiries SET consent_version='forged'")).rejects.toThrow(/permission denied/);
+      await expect(appPool.query("DELETE FROM inquiries")).rejects.toThrow(/permission denied/);
+    });
+
+    it("staff list: anonymous 401; no grant sees nothing; a grant sees leads with exact counts, status filter and pagination", async () => {
+      expect((await app.inject({ url: "/api/v1/inquiries" })).statusCode).toBe(401);
+      const nobody = await staff([]);
+      expect(j(await app.inject({ url: "/api/v1/inquiries", headers: bearer(nobody) })).total).toBe(0);
+
+      const viewer = await staff(["inquiry:view"]);
+      const total = (await admin.query("SELECT count(*)::int AS n FROM inquiries")).rows[0].n as number;
+      const all = j(await app.inject({ url: "/api/v1/inquiries?limit=2", headers: bearer(viewer) }));
+      expect(all.total).toBe(total);
+      expect(all.items).toHaveLength(2);
+      expect(all.nextCursor).toBeTruthy();
+      const seen = new Set<string>();
+      let cursor: string | null = null;
+      do {
+        const pg: any = j(await app.inject({ url: `/api/v1/inquiries?limit=2${cursor ? `&cursor=${cursor}` : ""}`, headers: bearer(viewer) }));
+        for (const i of pg.items) { expect(seen.has(i.id)).toBe(false); seen.add(i.id); }
+        cursor = pg.nextCursor;
+      } while (cursor);
+      expect(seen.size).toBe(total);
+      expect(j(await app.inject({ url: "/api/v1/inquiries?status=closed", headers: bearer(viewer) })).total).toBe(0);
+      expect((await app.inject({ url: "/api/v1/inquiries?status=weird", headers: bearer(viewer) })).statusCode).toBe(422);
+    });
+
+    it("triage: needs inquiry:update (view-only is 403, no-grant is 404), is versioned, audited, and stamps who handled it", async () => {
+      const body = lead();
+      await submit(body);
+      const [row] = await rows(body.email);
+      const viewOnly = await staff(["inquiry:view"]);
+      const nobody = await staff([]);
+      const editor = await staff(["inquiry:view", "inquiry:update"]);
+
+      const asView = await app.inject({ method: "PATCH", url: `/api/v1/inquiries/${row.id}`, headers: bearer(viewOnly), payload: { version: 1, status: "contacted" } });
+      expect(asView.statusCode).toBe(403);
+      expect((await app.inject({ method: "PATCH", url: `/api/v1/inquiries/${row.id}`, headers: bearer(nobody), payload: { version: 1, status: "contacted" } })).statusCode).toBe(404);
+
+      const ok = await app.inject({ method: "PATCH", url: `/api/v1/inquiries/${row.id}`, headers: bearer(editor), payload: { version: 1, status: "contacted" } });
+      expect(ok.statusCode).toBe(200);
+      expect(j(ok)).toMatchObject({ status: "contacted", version: 2 });
+      expect(j(ok).handledBy).toBeTruthy();
+      const stale = await app.inject({ method: "PATCH", url: `/api/v1/inquiries/${row.id}`, headers: bearer(editor), payload: { version: 1, status: "closed" } });
+      expect(stale.statusCode).toBe(409);
+      expect(j(stale).error.currentVersion).toBe(2);
+      expect((await app.inject({ method: "PATCH", url: `/api/v1/inquiries/${row.id}`, headers: bearer(editor), payload: { version: 2, status: "closed", email: "x@y.zz" } })).statusCode).toBe(422);
+      const a = await admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action='inquiry.status_changed' AND subject_id=$1", [row.id]);
+      expect(a.rows[0].n).toBe(1);
+      expect((await rows(body.email))[0].email).toBe(body.email); // evidence untouched
+    });
   });
 
   it("never stores plaintext secrets: no password, refresh token or TOTP secret appears in the audit trail", async () => {

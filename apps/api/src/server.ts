@@ -7,6 +7,7 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
+import { registerInquiryRoutes } from "./inquiries";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
 
 export type AppDeps = AuthDeps & Readonly<{
@@ -14,7 +15,7 @@ export type AppDeps = AuthDeps & Readonly<{
   allowedOrigins: readonly string[];
   cookieSecure: boolean;
   trustProxy: boolean;
-  rateLimit: { global: number; login: number };
+  rateLimit: { global: number; login: number; public: number };
   logger: boolean;
 }>;
 
@@ -102,7 +103,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -167,6 +168,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { revoked: await auth.revokeAllSessions(id, ctx.userId, id === ctx.userId ? "self_revoke_all" : "admin_revoke") };
   });
 
+  // ---- reference data (non-sensitive lookups for form pickers) -------------------------------------------------------
+  app.get("/api/v1/reference/entities", async (req) => {
+    await authenticate(req);
+    const r = await deps.authPool.query("SELECT id, name FROM legal_entities ORDER BY name");
+    return { items: r.rows.map((e) => ({ id: e.id, name: e.name })) };
+  });
+
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
+  registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   return app;
 }

@@ -76,6 +76,7 @@ GRANT EXECUTE ON FUNCTION gb.next_file_no(uuid) TO gb_app;
 -- gb_auth: the only role that sees secrets. It cannot touch business data.
 GRANT SELECT, UPDATE ON users TO gb_auth;
 GRANT SELECT ON scope_grants TO gb_auth;                   -- to project the permission set for /me
+GRANT SELECT ON legal_entities TO gb_auth;                 -- reference data for pickers (names only; not business records)
 GRANT SELECT, INSERT, UPDATE ON user_credentials, mfa_factors, sessions TO gb_auth;
 GRANT DELETE ON mfa_factors TO gb_auth;                    -- discarding an abandoned (unconfirmed) enrollment only
 GRANT INSERT ON audit_events TO gb_auth;

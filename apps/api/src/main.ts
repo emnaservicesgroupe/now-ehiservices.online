@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import { generateKeyPair, importPKCS8, importSPKI } from "jose";
 import { randomBytes } from "node:crypto";
@@ -9,19 +10,22 @@ import { buildApp } from "./server";
  */
 const env = process.env;
 const prod = env["NODE_ENV"] === "production";
+/** KEY, or the file named by KEY_FILE (Docker/compose file mounts keep values out of `docker inspect` and process listings). */
+const read = (k: string): string | undefined => {
+  const f = env[`${k}_FILE`];
+  return env[k] ?? (f ? readFileSync(f, "utf8").trim() : undefined);
+};
 const need = (k: string): string => {
-  const v = env[k];
-  if (!v) throw new Error(`Missing required environment variable ${k}`);
+  const v = read(k);
+  if (!v) throw new Error(`Missing required configuration ${k} (or ${k}_FILE)`);
   return v;
 };
 const num = (k: string, d: number) => (env[k] ? Number(env[k]) : d);
 
 async function jwtKeys() {
-  if (env["JWT_PRIVATE_KEY"] && env["JWT_PUBLIC_KEY"]) {
-    return {
-      privateKey: await importPKCS8(env["JWT_PRIVATE_KEY"].replace(/\\n/g, "\n"), "EdDSA"),
-      publicKey: await importSPKI(env["JWT_PUBLIC_KEY"].replace(/\\n/g, "\n"), "EdDSA"),
-    };
+  const priv = read("JWT_PRIVATE_KEY"), pub = read("JWT_PUBLIC_KEY");
+  if (priv && pub) {
+    return { privateKey: await importPKCS8(priv.replace(/\\n/g, "\n"), "EdDSA"), publicKey: await importSPKI(pub.replace(/\\n/g, "\n"), "EdDSA") };
   }
   if (prod) throw new Error("JWT_PRIVATE_KEY and JWT_PUBLIC_KEY are required in production");
   console.warn("⚠ using an EPHEMERAL JWT key pair (development only): tokens die on restart");
@@ -29,8 +33,9 @@ async function jwtKeys() {
 }
 
 function mfaKey(): Buffer {
-  if (env["MFA_ENC_KEY"]) {
-    const k = Buffer.from(env["MFA_ENC_KEY"], "base64");
+  const raw = read("MFA_ENC_KEY");
+  if (raw) {
+    const k = Buffer.from(raw, "base64");
     if (k.length !== 32) throw new Error("MFA_ENC_KEY must be 32 bytes, base64-encoded");
     return k;
   }
@@ -53,7 +58,7 @@ const app = await buildApp({
   allowedOrigins: (env["ALLOWED_ORIGINS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   cookieSecure: prod || env["COOKIE_SECURE"] === "true",
   trustProxy: env["TRUST_PROXY"] === "true",
-  rateLimit: { global: num("RATE_LIMIT_GLOBAL", 300), login: num("RATE_LIMIT_LOGIN", 10) },
+  rateLimit: { global: num("RATE_LIMIT_GLOBAL", 300), login: num("RATE_LIMIT_LOGIN", 10), public: num("RATE_LIMIT_PUBLIC", 5) },
   logger: true,
 });
 

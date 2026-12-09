@@ -12,12 +12,20 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "pnpm typecheck && pnpm test",
-    "db:migrate": "tsx packages/database/src/cli.ts"
+    "db:migrate": "tsx packages/database/src/cli.ts",
+    "build:apps": "pnpm --filter @globe-bridge/crm exec next build && pnpm --filter @globe-bridge/web exec next build",
+    "build:server": "node scripts/build-server.mjs",
+    "verify:bundle": "node scripts/verify-bundle.mjs \"$TEST_DATABASE_URL\"",
+    "verify:compose": "node scripts/verify-compose.mjs",
+    "e2e": "node scripts/run-e2e.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
+    "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

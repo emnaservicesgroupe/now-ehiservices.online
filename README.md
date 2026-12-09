@@ -20,7 +20,16 @@
 | 10 | [Open decisions](docs/10_OPEN_DECISIONS.md) | What the owner must decide/provide, with proposed defaults |
 | 11 | [Requirements matrix & status](docs/11_IMPLEMENTATION_STATUS.md) | Every requirement → phase → test → status (all *Not Started*) |
 
-Infrastructure reference (design only): [`infrastructure/docker/compose.reference.yml`](infrastructure/docker/compose.reference.yml).
+## What is built and verified (see [`docs/11`](docs/11_IMPLEMENTATION_STATUS.md) for the exact status of every requirement)
+
+| Area | Where | Verified by |
+|---|---|---|
+| Money, permissions, RLS database, auth + sessions + MFA, candidates API, website-inquiry API | `packages/*`, `apps/api` | 109 automated tests on a real PostgreSQL (`pnpm test`) |
+| Staff CRM (AR/EN, RTL, responsive): login, forced MFA, dashboard, candidates, website inbox | `apps/crm` | 49-check real-browser suite incl. accessibility (`pnpm e2e`) |
+| Public website (AR/EN, RTL, static, SEO) with a working contact form → CRM inbox | `apps/web` | same suite |
+| Docker images, Traefik load balancer, hardened Compose stack | [`infrastructure/docker/`](infrastructure/docker) | bundles run natively in production mode (`pnpm verify:bundle`); Compose security properties asserted (`pnpm verify:compose`). **Images themselves not yet built — no Docker daemon in the authoring sandbox.** |
+
+Run everything locally: `pnpm install && pnpm build:apps && TEST_DATABASE_URL=<superuser url> pnpm e2e` (see [`docs/09`](docs/09_DEPLOYMENT_GUIDE.md) for deployment).
 
 ## Proposed stack (pending owner sign-off of ADR-001…013)
 

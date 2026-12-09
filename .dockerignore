@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/.next
+dist
+**/*.log
+.env
+.env.*
+*.secrets
+secrets/
+docs/design
+tests/e2e/screenshots
