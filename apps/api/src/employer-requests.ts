@@ -112,11 +112,12 @@ export function registerEmployerRequestRoutes(app: FastifyInstance, deps: { appP
   app.post("/api/v1/employer-requests", async (req, reply) => {
     const ctx = guard(req);
     const b = parse(createBody, req.body);
-    return withActor(deps.appPool, ctx.userId, async (db) => {
+    const created = await withActor(deps.appPool, ctx.userId, async (db) => {
       const id = (await db.query("SELECT gb.create_employer_request($1,$2,$3,$4,$5,$6) AS id",
         [b.employerId, b.candidateId, b.jobId ?? null, b.contactName ?? "", b.channel, b.comment ?? ""]).catch(mapDbError)).rows[0].id as string;
-      return reply.code(201).send(await one(db, id));
+      return await one(db, id);
     });
+    return reply.code(201).send(created);
   });
 
   app.get("/api/v1/employer-requests/:id/history", async (req) => {
