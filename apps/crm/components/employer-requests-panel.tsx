@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import type { Employer, Job } from "@/lib/applications";
 import { AVAILABILITY_TONE, REQUEST_TONE, type Availability, type EmployerRequest, type RequestEvent } from "@/lib/employer-requests";
+import { RequestDocuments, RequestInterviews } from "@/components/request-interviews-documents";
 
 const OPEN = new Set(["pending", "needs_info"]);
 
@@ -136,6 +137,8 @@ export function RequestCard({ r, onChanged, showCandidate = false }: { r: Employ
           </details>
         </div>
       )}
+      <RequestInterviews request={r} />
+      <RequestDocuments request={r} />
     </li>
   );
 }

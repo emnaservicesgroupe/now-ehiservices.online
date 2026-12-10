@@ -15,3 +15,22 @@ export const REQUEST_TONE: Record<RequestState, Tone> = {
   pending: "warning", needs_info: "attention", approved: "success", rejected: "danger", withdrawn: "neutral", revoked: "credit",
 };
 export const AVAILABILITY_TONE: Record<Availability["state"], Tone> = { available: "success", reserved: "info", unavailable: "neutral" };
+
+export type InterviewState = "proposed" | "confirmed" | "reschedule_requested" | "cancelled" | "completed" | "no_show";
+export type Interview = {
+  id: string; requestId: string; requestState: RequestState; candidate: { id: string; fileNo: string; name: string };
+  employer: { id: string; name: string }; startsAt: string; localStart: string; timezone: string; durationMin: number;
+  method: "video" | "phone" | "in_person"; place: string | null; interviewer: string | null; notes: string | null;
+  state: InterviewState; stateReason: string | null; conflictOverride: string | null; createdAt: string; createdByName: string; version: number;
+};
+export const INTERVIEW_TONE: Record<InterviewState, Tone> = {
+  proposed: "warning", confirmed: "info", reschedule_requested: "attention", cancelled: "neutral", completed: "success", no_show: "danger",
+};
+export type ReviewState = "pending" | "needs_replacement" | "accepted" | "rejected";
+export type EmployerDocument = {
+  id: string; requestId: string; kind: "contract" | "visa" | "work_permit" | "other"; versionNo: number; supersedes: string | null;
+  fileName: string; contentType: string; byteSize: number; scanState: "passed" | "blocked"; scanNote: string | null;
+  reviewState: ReviewState; reviewReason: string | null; reviewedAt: string | null; reviewedByName: string | null;
+  uploadedAt: string; uploadedByName: string;
+};
+export const REVIEW_TONE: Record<ReviewState, Tone> = { pending: "warning", needs_replacement: "attention", accepted: "success", rejected: "danger" };

@@ -1034,6 +1034,43 @@ try {
   await a11y(owner, "employer requests page");
   ok("once released, the other employer can be approved; the office page lists requests by state");
 
+  // ------------------------------------------------------------------ 17. INTERVIEWS AND EMPLOYER DOCUMENTS on an approved request
+  await owner.goto(otherUrl);
+  const harb = owner.getByTestId("employer-requests").getByTestId("employer-request").filter({ hasText: "Harbor Metalworks" });
+  await harb.getByRole("button", { name: "Propose an interview" }).click();
+  const nextYear = new Date().getFullYear() + 1;
+  await harb.getByLabel("Date and time").fill(`${nextYear}-03-10T10:00`);
+  await harb.getByLabel("Interviewer").fill("Ana HR");
+  await harb.getByLabel("Link or address").fill("https://meet.example/harbor");
+  await harb.getByRole("button", { name: "Propose an interview" }).click();
+  const iv = harb.getByTestId("interview");
+  await iv.getByText("Proposed", { exact: true }).waitFor();
+  await iv.getByText(/· 30 min · Video call$/).waitFor();
+  await iv.getByRole("button", { name: "Confirm" }).click();
+  await iv.getByText("Confirmed", { exact: true }).waitFor();
+  ok("an interview is proposed in Tirana time and confirmed on the approved request");
+  const pdfBytes = (body: string) => Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog ${body} >>\nendobj\n%%EOF\n`, "latin1");
+  await harb.getByLabel("Type").selectOption("contract");
+  await harb.getByLabel(/^File \(PDF/).setInputFiles({ name: "Harbor contract.pdf", mimeType: "application/pdf", buffer: pdfBytes("") });
+  await harb.getByRole("button", { name: "Upload" }).click();
+  const doc1 = harb.getByTestId("employer-document").filter({ hasText: "Harbor contract.pdf" });
+  await doc1.getByText("Waiting for review").waitFor();
+  await doc1.getByText(/^Contract · Version 1 ·/).waitFor();
+  await doc1.getByRole("button", { name: "Accept" }).click();
+  await doc1.getByText("Accepted", { exact: true }).waitFor();
+  ok("an employer contract is uploaded as version 1, reviewed and accepted");
+  await harb.getByLabel("Type").selectOption("visa");
+  await harb.getByLabel(/^File \(PDF/).setInputFiles({ name: "visa.pdf", mimeType: "application/pdf", buffer: pdfBytes("/OpenAction << /S /JavaScript /JS (app.alert(1)) >>") });
+  await harb.getByRole("button", { name: "Upload" }).click();
+  const bad = harb.getByTestId("employer-document").filter({ hasText: "visa.pdf" });
+  await bad.getByText("Blocked", { exact: true }).waitFor();
+  await bad.getByText("Failed the safety check: active content: /JavaScript").waitFor();
+  if (await bad.getByRole("button", { name: "Download" }).count()) throw new Error("a blocked file offers a download");
+  await harb.getByText("Approved", { exact: true }).waitFor(); // reviewing documents never moves the request
+  await owner.screenshot({ path: `${shotDir}/28-interviews-documents.png`, fullPage: true });
+  await a11y(owner, "interviews and employer documents");
+  ok("a file with active content is kept for the record but blocked, with no download");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

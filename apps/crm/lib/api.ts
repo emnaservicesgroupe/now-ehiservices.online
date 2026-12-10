@@ -98,8 +98,8 @@ export async function apiBlob(path: string): Promise<{ blob: Blob; filename: str
 }
 
 /** Upload a file as-is (raw bytes, not multipart/base64). */
-export async function apiUpload<T>(path: string, file: File): Promise<T> {
-  const res = await authed(path, () => ({ method: "POST", headers: { "content-type": file.type }, body: file }));
+export async function apiUpload<T>(path: string, file: File, contentType: string = file.type): Promise<T> {
+  const res = await authed(path, () => ({ method: "POST", headers: { "content-type": contentType }, body: file }));
   if (!res.ok) throw await toError(res);
   return (await res.json()) as T;
 }
