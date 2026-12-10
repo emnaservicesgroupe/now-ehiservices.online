@@ -113,12 +113,13 @@ export function registerAgencyRoutes(app: FastifyInstance, deps: { appPool: Pool
   app.post("/api/v1/agencies", async (req, reply) => {
     const ctx = guard(req);
     const b = parse(createBody, req.body);
-    return withActor(deps.appPool, ctx.userId, async (db) => {
+    const created = await withActor(deps.appPool, ctx.userId, async (db) => {
       const id = (await db.query("SELECT gb.create_agency($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) AS id",
         [b.legalEntityId, b.name, b.country, b.city ?? null, b.address ?? null, b.contactPerson ?? null, b.phone ?? null,
          b.whatsapp ?? null, b.email ?? null, b.website ?? null, b.notes ?? null])).rows[0].id as string;
-      return reply.code(201).send(await one(db, id));
+      return await one(db, id);
     });
+    return reply.code(201).send(created);
   });
 
   // Who the owner can make responsible (the owner only).
@@ -200,10 +201,11 @@ export function registerAgencyRoutes(app: FastifyInstance, deps: { appPool: Pool
     const ctx = guard(req);
     const { id } = parse(idParam, req.params);
     const b = parse(followUpBody, req.body);
-    return withActor(deps.appPool, ctx.userId, async (db) => {
+    const created = await withActor(deps.appPool, ctx.userId, async (db) => {
       const fid = (await db.query("SELECT gb.add_agency_follow_up($1,$2,$3) AS id", [id, b.dueAt, b.purpose])).rows[0].id as string;
-      return reply.code(201).send(await oneFollowUp(db, fid));
+      return await oneFollowUp(db, fid);
     });
+    return reply.code(201).send(created);
   });
 
   app.post("/api/v1/agency-follow-ups/:id", async (req) => {
