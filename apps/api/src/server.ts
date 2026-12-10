@@ -10,6 +10,7 @@ import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
 import { registerEmployerRoutes } from "./employers";
 import { registerJobRoutes } from "./jobs";
+import { registerCandidateDetailRoutes } from "./candidate-details";
 import { pgRateLimitStore } from "./rate-store";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
 
@@ -20,6 +21,8 @@ export type AppDeps = AuthDeps & Readonly<{
   trustProxy: boolean;
   rateLimit: { global: number; login: number; public: number };
   logger: boolean;
+  /** 32 bytes from the key store for personal identifiers; when absent, derived (HKDF, own labels) from mfaKey. */
+  piiKey?: Buffer;
 }>;
 
 declare module "fastify" {
@@ -196,6 +199,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
   registerEmployerRoutes(app, { appPool: deps.appPool }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
+  registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   return app;
 }

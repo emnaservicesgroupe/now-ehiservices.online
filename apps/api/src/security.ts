@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 
 export const sha256Hex = (s: string): string => createHash("sha256").update(s).digest("hex");
@@ -27,6 +27,26 @@ export function decrypt(key: Buffer, envelope: string): string {
   d.setAuthTag(raw.subarray(12, 28));
   return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString("utf8");
 }
+
+// ---------- personal identifiers (passport numbers; docs/05 §PII) ----------
+/**
+ * Two keys derived from one 32-byte master key (HKDF, separate labels): `enc` encrypts identifiers, `mac` makes the
+ * keyed hash used to find duplicates. No key is ever stored in the database.
+ */
+export function derivePiiKeys(master: Buffer): { enc: Buffer; mac: Buffer } {
+  if (master.length !== 32) throw new Error("PII master key must be 32 bytes");
+  const k = (label: string) => Buffer.from(hkdfSync("sha256", master, Buffer.alloc(0), label, 32));
+  return { enc: k("gb-pii-enc-v1"), mac: k("gb-pii-mac-v1") };
+}
+
+/** Passport number as compared: upper case, no spaces or dashes; 5-20 letters/digits, else null. */
+export function normalizePassportNumber(raw: string): string | null {
+  const n = raw.normalize("NFKC").toUpperCase().replace(/[\s-]/g, "");
+  return /^[A-Z0-9]{5,20}$/.test(n) ? n : null;
+}
+
+export const identifierHash = (macKey: Buffer, kind: string, value: string): string =>
+  createHmac("sha256", macKey).update(`${kind}:${value}`).digest("hex");
 
 // ---------- Passwords: Argon2id (library default), OWASP-minimum parameters ----------
 // m = 19 MiB, t = 2, p = 1 (OWASP password storage cheat sheet). Tune upward on the real VPS (docs/05).

@@ -470,6 +470,7 @@ try {
 
   await ep.getByTestId("application").getByRole("link").first().click(); // to the candidate
   await ep.waitForURL(/\/candidates\//);
+  const candUrl = ep.url().replace(/\?.*$/, "");
   await ep.getByRole("link", { name: "Forklift driver" }).waitFor();
   await ep.getByText("Balkan Logistics GmbH").waitFor();
   await ep.goto(`${BASE}/jobs`);
@@ -494,6 +495,90 @@ try {
   await m.screenshot({ path: `${shotDir}/19-job-mobile-ar.png`, fullPage: true });
   await a11y(m, "job detail (mobile, AR RTL)");
   ok("job and applications in Arabic on mobile with no overflow");
+
+  // ------------------------------------------------------------------ 11. CANDIDATE DETAILS: contacts, passport (encrypted, reveal, check), family
+  await ep.goto(candUrl);
+  const contacts = ep.getByTestId("contacts");
+  await contacts.getByText("No contacts yet").waitFor();
+  await contacts.getByRole("button", { name: "Add contact" }).click();
+  await ep.getByLabel(/^Number or address/).fill("069 123 4567");
+  await contacts.getByRole("button", { name: "Add", exact: true }).click();
+  await contacts.getByText("Please check the highlighted fields.").waitFor();
+  await ep.getByLabel(/^Number or address/).fill("00355 69 123 4567");
+  await ep.getByLabel("Make primary").check();
+  await contacts.getByRole("button", { name: "Add", exact: true }).dblclick();
+  await contacts.getByText("00355 69 123 4567").waitFor();
+  assert.equal(await ep.getByTestId("contact").count(), 1, "a double click adds the contact once");
+  await contacts.getByText("Primary", { exact: true }).waitFor();
+  ok("contacts: local-format phone refused, international number added once and marked primary");
+
+  const pass = ep.getByTestId("passports");
+  await pass.getByRole("button", { name: "Add passport" }).click();
+  await ep.getByLabel(/^Passport number/).fill("bk 1234567");
+  await ep.getByLabel(/^Date of expiry/).fill("2020-05-01");
+  await ep.getByLabel(/^Date of issue/).fill("2015-05-02");
+  await pass.getByRole("button", { name: "Add", exact: true }).click();
+  await ep.getByTestId("passport-number").getByText("•••• 4567").waitFor();
+  await pass.getByText("Expired").waitFor();
+  assert.equal(await ep.getByText("BK1234567").count(), 0, "the full number is not on the page until asked for");
+  await pass.getByRole("button", { name: "Show number" }).click();
+  await ep.getByTestId("passport-number").getByText("BK1234567").waitFor();
+  await pass.getByText("Viewing the full number is recorded in the audit log.").waitFor();
+  await pass.getByRole("button", { name: "Hide" }).click();
+  await ep.getByTestId("passport-number").getByText("•••• 4567").waitFor();
+  await pass.getByRole("button", { name: "Mark as checked" }).click();
+  await pass.getByRole("button", { name: "Undo check" }).waitFor();
+  ok("passport stored masked, full number only on request (audited), expiry flagged, passport checked");
+
+  await pass.getByRole("button", { name: "Add passport" }).click();
+  await ep.getByLabel(/^Passport number/).fill("BN7654321");
+  await ep.getByLabel(/^Date of expiry/).fill("2034-05-01");
+  await pass.getByRole("button", { name: "Add", exact: true }).click();
+  await pass.getByText("Previous passport").waitFor();
+  assert.equal(await pass.getByText("Current passport").count(), 1, "one current passport");
+  ok("a renewal becomes the current passport; the old one stays on file");
+
+  const fam = ep.getByTestId("family");
+  await fam.getByRole("button", { name: "Add family member" }).click();
+  await fam.getByLabel(/^Relation/).selectOption("child");
+  await fam.getByLabel(/^Given names/).fill("Yasmine");
+  await fam.getByLabel(/^Date of birth/).fill("2016-03-04");
+  await fam.getByLabel(/^Dependent/).check();
+  await fam.getByRole("button", { name: "Add", exact: true }).click();
+  await fam.getByText("Yasmine").waitFor();
+  await fam.getByText("Dependent", { exact: true }).waitFor();
+  await fam.getByRole("button", { name: "Add family member" }).click();
+  await fam.getByLabel(/^Relation/).selectOption("father");
+  await fam.getByLabel(/^Given names/).fill("Mohamed");
+  await fam.getByRole("button", { name: "Add", exact: true }).click();
+  await fam.getByText("Mohamed").waitFor();
+  await fam.getByRole("button", { name: "Add family member" }).click();
+  await fam.getByLabel(/^Relation/).selectOption("father");
+  await fam.getByLabel(/^Given names/).fill("Second father");
+  await fam.getByRole("button", { name: "Add", exact: true }).click();
+  await fam.getByText("A record with these details already exists.").waitFor();
+  await fam.getByRole("button", { name: "Cancel", exact: true }).click();
+  const members = await ep.getByTestId("family-member").allInnerTexts();
+  assert.ok(members.length === 2 && members[0]!.includes("Mohamed") && members[1]!.includes("Yasmine"), `parents first, then children: ${members.join(" | ")}`);
+  await ep.screenshot({ path: `${shotDir}/20-candidate-details.png`, fullPage: true });
+  await a11y(ep, "candidate details (EN)");
+  ok("family: dependent child and father recorded, a second father refused");
+
+  await b3.goto(candUrl);
+  await b3.getByText("does not exist or you do not have access").waitFor();
+  const r = await b3.evaluate(async (u) => (await fetch(`/api/v1/candidates/${u.split("/").pop()}/details`)).status, candUrl);
+  assert.ok(r === 401 || r === 404, `Bob's API call is refused (${r})`);
+  ok("STAFF ISOLATION: Bob cannot open Alice's candidate details");
+
+  await m.goto(candUrl); // mobile, Arabic
+  await m.getByText("جوازات السفر").waitFor();
+  await m.getByText("•••• 4567").waitFor();
+  await m.getByText("مُعال", { exact: true }).waitFor();
+  const ovCand = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovCand <= 1, `no horizontal scroll on candidate details (mobile AR), overflow ${ovCand}px`);
+  await m.screenshot({ path: `${shotDir}/21-candidate-details-mobile-ar.png`, fullPage: true });
+  await a11y(m, "candidate details (mobile, AR RTL)");
+  ok("candidate details in Arabic on mobile with no overflow");
 
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {

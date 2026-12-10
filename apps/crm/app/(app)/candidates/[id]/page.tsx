@@ -11,6 +11,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { CandidateFields, type Draft } from "@/components/candidate-fields";
 import type { Candidate } from "@/lib/candidates";
 import { ApplicationsPanel } from "@/components/applications-panel";
+import { CandidateDetails } from "@/components/candidate-details";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -76,6 +77,7 @@ function Detail() {
           {canEdit && <div className="flex justify-end pt-2"><Button type="submit" loading={busy}>{t.common.save}</Button></div>}
         </form>
       </Card>
+      <CandidateDetails candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel mode="candidate" id={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
     </div>
