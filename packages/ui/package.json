@@ -1,0 +1,17 @@
+{
+  "name": "@globe-bridge/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./theme.css": "./src/theme.css"
+  },
+  "dependencies": {
+    "lucide-react": "^1.89.0",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3"
+  }
+}

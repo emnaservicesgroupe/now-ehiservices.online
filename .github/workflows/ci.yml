@@ -14,7 +14,23 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gb_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Database tests refuse to run unless the database name starts with gb_test.
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/gb_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,3 +43,23 @@ jobs:
       - run: pnpm test
       - name: Dependency audit (production deps, high+)
         run: pnpm audit --prod --audit-level high
+      - name: Build CRM + website (also typechecks the Next.js apps)
+        run: pnpm build:apps
+      - name: Build server bundles and run them in production mode against PostgreSQL
+        run: |
+          pnpm build:server
+          pnpm verify:bundle
+      - name: Validate the production Compose stack and its security properties
+        run: pnpm verify:compose
+      - name: Browser end-to-end (CRM + website + API + PostgreSQL, accessibility, RTL, mobile)
+        run: |
+          npm install -g playwright@latest
+          playwright install --with-deps chromium
+          NODE_PATH="$(npm root -g)" E2E_SHOTS="$RUNNER_TEMP/e2e-shots" pnpm e2e
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/e2e-shots
+          if-no-files-found: ignore

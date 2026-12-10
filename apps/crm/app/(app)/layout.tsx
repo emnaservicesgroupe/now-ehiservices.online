@@ -1,0 +1,110 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n-context";
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const { state, logout, can } = useAuth();
+  const { t, locale, setLocale } = useI18n();
+  const router = useRouter();
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (state.status === "anon") router.replace("/login");
+    // Server enforces this too (403 auth.mfa_enrollment_required); redirecting is just the friendly path.
+    if (state.status === "authed" && state.me.mfa.required && !state.me.mfa.passed && path !== "/security/mfa") router.replace("/security/mfa");
+  }, [state, path, router]);
+
+  if (state.status !== "authed") {
+    return (
+      <div className="grid min-h-dvh place-items-center" role="status" aria-label={t.common.loading}>
+        <div className="w-64 space-y-3"><Skeleton className="h-6" /><Skeleton className="h-4 w-40" /></div>
+      </div>
+    );
+  }
+  const me = state.me;
+  const gated = me.mfa.required && !me.mfa.passed;
+
+  const items = gated ? [] : [
+    { href: "/", label: t.nav.dashboard, icon: LayoutDashboard, group: t.nav.groupOverview, show: true },
+    { href: "/candidates", label: t.nav.candidates, icon: Users, group: t.nav.groupRecruitment, show: can("candidate:view") },
+    { href: "/employers", label: t.nav.employers, icon: Building2, group: t.nav.groupRecruitment, show: can("employer:view") },
+    { href: "/inquiries", label: t.nav.inquiries, icon: Inbox, group: t.nav.groupRecruitment, show: can("inquiry:view") },
+  ].filter((i) => i.show);
+  const groups = [...new Set(items.map((i) => i.group))];
+
+  const nav = (
+    <nav aria-label="Primary" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+      {groups.map((g) => (
+        <div key={g}>
+          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-navy-100/70">{g}</p>
+          <ul className="space-y-1">
+            {items.filter((i) => i.group === g).map(({ href, label, icon: Icon }) => {
+              const active = href === "/" ? path === "/" : path.startsWith(href);
+              return (
+                <li key={href}>
+                  <Link href={href} aria-current={active ? "page" : undefined}
+                    className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors", active ? "bg-white/15 text-white" : "text-navy-100 hover:bg-white/10 hover:text-white")}>
+                    <Icon className="size-5 shrink-0" aria-hidden />{label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      {!me.mfa.enrolled && (
+        <div>
+          <Link href="/security/mfa" className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-gold-100 hover:bg-white/10">
+            <ShieldCheck className="size-5 shrink-0 text-gold-500" aria-hidden />{t.nav.security}
+          </Link>
+        </div>
+      )}
+    </nav>
+  );
+
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
+      {/* Desktop sidebar */}
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-navy-900 lg:flex">
+        <div className="flex h-16 items-center px-5"><BrandMark className="text-white" label={t.appName} /></div>
+        {nav}
+      </aside>
+
+      {/* Mobile drawer */}
+      {open && <div className="fixed inset-0 z-40 bg-navy-950/60 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
+      <aside id="drawer" inert={!open} className={cn("fixed inset-y-0 start-0 z-50 flex w-72 flex-col bg-navy-900 transition-transform lg:hidden", open ? "translate-x-0" : "-translate-x-full rtl:translate-x-full")}>
+        <div className="flex h-16 items-center justify-between px-5">
+          <BrandMark className="text-white" label={t.appName} />
+          <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded text-white hover:bg-white/10" aria-label={t.common.close}><X className="size-5" aria-hidden /></button>
+        </div>
+        {nav}
+      </aside>
+
+      <div className="flex min-w-0 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
+          <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded text-navy-900 hover:bg-brand-50 lg:hidden" aria-label={t.common.menu} aria-expanded={open} aria-controls="drawer">
+            <Menu className="size-5" aria-hidden />
+          </button>
+          <div className="ms-auto flex items-center gap-1 sm:gap-2">
+            <button type="button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded px-3 text-sm font-medium text-navy-900 hover:bg-brand-50">{t.common.language}</button>
+            <div className="hidden text-end sm:block">
+              <p className="text-sm font-medium leading-tight text-slate-900">{me.displayName}</p>
+              <p className="text-xs text-slate-500" dir="ltr">{me.email}</p>
+            </div>
+            <Button variant="ghost" onClick={async () => { await logout(); router.replace("/login"); }} aria-label={t.common.signOut}>
+              <LogOut className="size-4 rtl:-scale-x-100" aria-hidden /><span className="hidden sm:inline">{t.common.signOut}</span>
+            </Button>
+          </div>
+        </header>
+        <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">{children}</main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,186 @@
+# Globe Bridge — production stack (single host, Traefik load balancer in front of replicated stateless services).
+#
+#   1. node scripts/init-secrets.mjs /opt/globe-bridge/secrets        # generates every credential as a 0600 file
+#   2. cp infrastructure/docker/deploy.vars.example /opt/globe-bridge/deploy.vars   # edit hosts / e-mail / secrets dir
+#   3. docker compose --env-file /opt/globe-bridge/deploy.vars -f infrastructure/docker/compose.yml up -d --build
+#
+# SIZING: planned memory ≈ 6-7 GB at the replica counts below. A 8 GB host (Hostinger KVM 2) leaves no headroom;
+# use KVM 4 (16 GB) or larger for production, and run staging on a separate host (docs/02 §9, docs/10 D-04).
+# HONESTY: one host is NOT high availability — replicas protect against a crashed/restarting container and give
+# zero-downtime rolling updates, not against losing the machine. Backups + a tested restore are what cover that.
+# STATUS: `docker compose config` validated; images were NOT built/run in the authoring sandbox (no Docker daemon) —
+# the bundles they contain were built and run natively (scripts/verify-bundle.mjs). First real `up` is a deploy-day check.
+
+name: globe-bridge
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  read_only: true
+  tmpfs: ["/tmp"]
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+networks:
+  edge: {}                     # Traefik <-> web / crm / api
+  data: { internal: true }     # PostgreSQL: no route to or from the internet
+  socket: { internal: true }   # Traefik <-> docker-socket-proxy only
+
+secrets:
+  postgres_password:  { file: "${SECRETS_DIR:?set SECRETS_DIR}/postgres_password" }
+  db_owner_url:       { file: "${SECRETS_DIR}/db_owner_url" }
+  db_app_url:         { file: "${SECRETS_DIR}/db_app_url" }
+  db_auth_url:        { file: "${SECRETS_DIR}/db_auth_url" }
+  db_app_password:    { file: "${SECRETS_DIR}/db_app_password" }
+  db_auth_password:   { file: "${SECRETS_DIR}/db_auth_password" }
+  jwt_private_key:    { file: "${SECRETS_DIR}/jwt_private_key" }
+  jwt_public_key:     { file: "${SECRETS_DIR}/jwt_public_key" }
+  mfa_enc_key:        { file: "${SECRETS_DIR}/mfa_enc_key" }
+
+volumes:
+  pgdata: {}
+  traefik_acme: {}
+
+services:
+  # ------------------------------------------------------------------ edge: TLS termination + load balancing
+  dockerproxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    <<: *hardened
+    read_only: false           # image writes its generated haproxy config at start
+    environment: { CONTAINERS: "1", SERVICES: "0", TASKS: "0", NETWORKS: "0", POST: "0", EXEC: "0", IMAGES: "0", VOLUMES: "0", INFO: "0" }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [socket]
+
+  traefik:
+    image: traefik:v3.5
+    <<: *hardened
+    depends_on: [dockerproxy]
+    ports: ["80:80", "443:443"]
+    command:
+      - --providers.docker.endpoint=tcp://dockerproxy:2375
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=globe-bridge_edge
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=le
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?set ACME_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/acme/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      - --ping=true
+      - --accesslog=true
+      - --accesslog.fields.headers.defaultmode=drop      # never log Authorization / Cookie headers
+      - --log.level=INFO
+      - --api.dashboard=false
+    volumes: ["traefik_acme:/acme"]
+    networks: [edge, socket]
+    healthcheck: { test: ["CMD", "traefik", "healthcheck", "--ping"], interval: 15s, timeout: 3s, retries: 3 }
+    deploy: { resources: { limits: { memory: 256m } } }
+
+  # ------------------------------------------------------------------ data
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    command: ["postgres", "-c", "password_encryption=scram-sha-256", "-c", "log_connections=on", "-c", "shared_buffers=512MB", "-c", "max_connections=60"]
+    environment:
+      POSTGRES_DB: globebridge
+      POSTGRES_USER: gb_owner                       # owns the schema; applies migrations; NOT used by the application
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    secrets: [postgres_password]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [data]
+    shm_size: 256m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gb_owner -d globebridge"], interval: 10s, timeout: 3s, retries: 6 }
+    deploy: { resources: { limits: { memory: 2g } } }
+
+  migrate:                     # one-shot: applies migrations, then gives gb_app / gb_auth their login credentials
+    build: { context: ../.., dockerfile: infrastructure/docker/Dockerfile.api }
+    image: globe-bridge/api:${TAG:-local}
+    <<: *hardened
+    restart: "no"
+    command: ["node", "migrate.mjs"]
+    environment:
+      MIGRATIONS_DIR: /app/migrations
+      DATABASE_URL_FILE: /run/secrets/db_owner_url
+      APP_DB_PASSWORD_FILE: /run/secrets/db_app_password
+      AUTH_DB_PASSWORD_FILE: /run/secrets/db_auth_password
+    secrets: [db_owner_url, db_app_password, db_auth_password]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [data]
+
+  # ------------------------------------------------------------------ stateless application tier (scaled)
+  api:
+    image: globe-bridge/api:${TAG:-local}
+    <<: *hardened
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      TRUST_PROXY: "true"                           # only Traefik can reach this container (internal network + no published port)
+      ALLOWED_ORIGINS: "https://${SITE_HOST:?set SITE_HOST},https://${CRM_HOST:?set CRM_HOST}"
+      DATABASE_URL_FILE: /run/secrets/db_app_url
+      AUTH_DATABASE_URL_FILE: /run/secrets/db_auth_url
+      JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
+      JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
+      MFA_ENC_KEY_FILE: /run/secrets/mfa_enc_key
+    secrets: [db_app_url, db_auth_url, jwt_private_key, jwt_public_key, mfa_enc_key]
+    networks: [edge, data]
+    deploy:
+      replicas: 2
+      resources: { limits: { memory: 512m, cpus: "1.0" } }
+    stop_grace_period: 20s                          # SIGTERM drains in-flight requests (see main.ts)
+    labels:
+      traefik.enable: "true"
+      traefik.http.services.gb-api.loadbalancer.server.port: "4000"
+      traefik.http.services.gb-api.loadbalancer.healthcheck.path: /readyz
+      traefik.http.services.gb-api.loadbalancer.healthcheck.interval: 10s
+      traefik.http.middlewares.gb-edge-limit.ratelimit.average: "100"
+      traefik.http.middlewares.gb-edge-limit.ratelimit.burst: "200"
+      # the API is reachable under /api/ on BOTH public hosts, so the browser only ever talks to its own origin
+      traefik.http.routers.gb-api-site.rule: Host(`${SITE_HOST}`) && PathPrefix(`/api/`)
+      traefik.http.routers.gb-api-site.entrypoints: websecure
+      traefik.http.routers.gb-api-site.priority: "100"
+      traefik.http.routers.gb-api-site.middlewares: gb-edge-limit
+      traefik.http.routers.gb-api-site.service: gb-api
+      traefik.http.routers.gb-api-crm.rule: Host(`${CRM_HOST}`) && PathPrefix(`/api/`)
+      traefik.http.routers.gb-api-crm.entrypoints: websecure
+      traefik.http.routers.gb-api-crm.priority: "100"
+      traefik.http.routers.gb-api-crm.middlewares: gb-edge-limit
+      traefik.http.routers.gb-api-crm.service: gb-api
+
+  web:
+    build: { context: ../.., dockerfile: infrastructure/docker/Dockerfile.next, args: { APP: web } }
+    image: globe-bridge/web:${TAG:-local}
+    <<: *hardened
+    networks: [edge]
+    deploy: { replicas: 2, resources: { limits: { memory: 384m, cpus: "0.5" } } }
+    stop_grace_period: 15s
+    labels:
+      traefik.enable: "true"
+      traefik.http.services.gb-web.loadbalancer.server.port: "3000"
+      traefik.http.services.gb-web.loadbalancer.healthcheck.path: /en
+      traefik.http.services.gb-web.loadbalancer.healthcheck.interval: 10s
+      traefik.http.routers.gb-web.rule: Host(`${SITE_HOST}`)
+      traefik.http.routers.gb-web.entrypoints: websecure
+      traefik.http.routers.gb-web.priority: "10"
+      traefik.http.routers.gb-web.service: gb-web
+
+  crm:
+    build: { context: ../.., dockerfile: infrastructure/docker/Dockerfile.next, args: { APP: crm } }
+    image: globe-bridge/crm:${TAG:-local}
+    <<: *hardened
+    networks: [edge]
+    deploy: { replicas: 1, resources: { limits: { memory: 384m, cpus: "0.5" } } }
+    stop_grace_period: 15s
+    labels:
+      traefik.enable: "true"
+      traefik.http.services.gb-crm.loadbalancer.server.port: "3000"
+      traefik.http.services.gb-crm.loadbalancer.healthcheck.path: /login
+      traefik.http.services.gb-crm.loadbalancer.healthcheck.interval: 10s
+      traefik.http.routers.gb-crm.rule: Host(`${CRM_HOST}`)
+      traefik.http.routers.gb-crm.entrypoints: websecure
+      traefik.http.routers.gb-crm.priority: "10"
+      traefik.http.routers.gb-crm.service: gb-crm

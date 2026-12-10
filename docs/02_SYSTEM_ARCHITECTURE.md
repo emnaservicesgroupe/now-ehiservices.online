@@ -14,6 +14,7 @@
 
 | ADR | Decision | Why | Rejected alternatives | Status |
 |---|---|---|---|---|
+| 001a | **AMENDS 001 (2026-12-09): the API is built directly on Fastify 5, not NestJS.** Module boundaries, the single backend, and OpenAPI-later are unchanged. | NestJS adds a decorator/DI runtime on an 8 GB host and hides control flow in security-critical paths (auth, idempotency, error mapping). Plain functions + explicit dependency objects keep those paths short, testable and auditable; every module takes its dependencies as an argument, so moving to NestJS later is mechanical. | Stay on NestJS as first written | **Implemented; owner to confirm (D-01)** |
 | 001 | **NestJS (Fastify) API** as the single backend; **Next.js** for UI only | S1 wants one authoritative backend consumed by site, CRM, portals, MCP, webhooks; DI modules map to bounded contexts; OpenAPI for free; workers share code | Next.js-only with server actions (couples UI deploys to business logic, awkward for MCP/webhooks/workers) | Proposed → owner confirm |
 | 002 | **Two Next.js apps**: `web` (public + candidate/agency/employer portals) and `crm` (staff, `crm.` host) | Different threat profiles, caching, indexing, scaling; CRM never indexed, never CDN-cached | One app with host routing (shared blast radius) | Proposed |
 | 003 | **PostgreSQL 17 + PgBouncer (transaction mode)** | Constraints, RLS, partial/exclusion indexes, FTS, `numeric`/bigint money | Mongo/MySQL | Accepted |

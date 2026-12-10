@@ -37,7 +37,26 @@ Client → Traefik :443 (TLS, HSTS, rate-limit, security headers)
 - **What this does and does not give you:** zero-downtime deploys, instance-level fault tolerance, independent scaling of tiers. It does **not** give host-level HA — a single VPS is a single point of failure. Path to real HA: second host + external L4 balancer, Postgres primary/replica, MinIO distributed or managed S3 (see `02` §9). We state this plainly rather than claim "high availability".
 
 ## 4. Reference stack
-`infrastructure/docker/compose.reference.yml` — Traefik + web×2 + crm + api×2 + worker + PgBouncer + Postgres + Redis + MinIO + ClamAV + backup, with: internal-only `app`/`data` networks, no published DB ports, read-only root FS, dropped capabilities, `no-new-privileges`, non-root users, memory/CPU limits, healthchecks, graceful stop (30 s). *Syntax parsed and variable-interpolated; the last validation step (loading secret files) was not run because secrets are, correctly, not in git. Images for the four apps do not exist until Phase 1.* Pin third-party images by digest in Phase 1; put Traefik behind a docker-socket proxy before production.
+**`infrastructure/docker/compose.yml` (implemented).** Traefik v3 (TLS via Let's Encrypt, HTTP→HTTPS redirect, health-checked load balancing) in front of `web`×2, `crm`×1, `api`×2, with PostgreSQL 17 on an internal-only network and a one-shot `migrate` job that applies migrations and then gives the `gb_app`/`gb_auth` roles their logins from files. Properties asserted by `pnpm verify:compose` (so an edit cannot silently weaken them): only Traefik publishes ports; the database has no route to the internet; every app container drops all capabilities, is `no-new-privileges` and read-only; the Docker socket is mounted **read-only into a filtering proxy only** (no POST/EXEC), never into Traefik or the apps; database URLs, JWT keys and the MFA key are mounted **files**, never environment values; startup order is database healthy → migrations complete → API. `/api/` routes outrank page routes on both public hosts, so the browser only ever talks to its own origin.
+
+**Deploy (single VPS):**
+```bash
+node scripts/init-secrets.mjs /opt/globe-bridge/secrets          # generates all credentials as 0600 files; refuses to overwrite
+cp infrastructure/docker/deploy.vars.example /opt/globe-bridge/deploy.vars   # set SITE_HOST, CRM_HOST, ACME_EMAIL
+docker compose --env-file /opt/globe-bridge/deploy.vars -f infrastructure/docker/compose.yml up -d --build
+```
+Then create the **first owner account** (one-time; the command refuses to run if an owner already exists; you choose your own passphrase of ≥ 12 characters and supply it as a file so it never touches shell history or `docker inspect`; MFA is forced at first sign-in):
+```bash
+install -m 600 /dev/null /opt/globe-bridge/owner-passphrase && $EDITOR /opt/globe-bridge/owner-passphrase   # type your passphrase, save
+docker compose --env-file /opt/globe-bridge/deploy.vars -f infrastructure/docker/compose.yml run --rm \
+  -e OWNER_EMAIL=you@example.com -e OWNER_NAME="Your Name" -e ENTITY_NAME="Globe Bridge Solutions SHPK" \
+  -e OWNER_PASSWORD_FILE=/run/owner-passphrase -v /opt/globe-bridge/owner-passphrase:/run/owner-passphrase:ro \
+  migrate node provision-owner.mjs
+shred -u /opt/globe-bridge/owner-passphrase
+```
+Finally point the DNS A records for the site and CRM hosts at the VPS (currently `ehiservices.online` is a Hostinger parked page pointing at `2.57.91.91`, which is **not** the VPS `187.77.108.1`) and take the first backup. A change-password and password-reset flow is not built yet (docs/11 `IAM-01`).
+
+**Not yet done (be aware before relying on it):** the images were **not built or run in the authoring environment (no Docker daemon)** — the bundles and Next.js standalone servers they contain were built and run natively in production mode (`pnpm verify:bundle`; standalone layout checked), so the remaining risk is in the Dockerfile mechanics, which the first `up --build` on a real host will confirm. Base images are tag-pinned, not digest-pinned (do this in CI before production). No backup service, PgBouncer, Redis, worker, MinIO or ClamAV yet — they are added when the modules that need them land (nothing ships an unused service). One host is not high availability: replicas give crash tolerance and zero-downtime rolling updates, not protection against losing the machine — backups and a rehearsed restore do that.
 
 ## 5. Provisioning checklist (when authorised)
 
