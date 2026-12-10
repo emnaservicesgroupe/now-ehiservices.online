@@ -13,6 +13,7 @@ import { draftPayload, toDraft, type Candidate, type Draft } from "@/lib/candida
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { IFormPanel } from "@/components/iform-panel";
 import { ApplicationsPanel } from "@/components/applications-panel";
+import { CandidateDetails } from "@/components/candidate-details";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -39,6 +40,13 @@ function Detail() {
     }
   }, [id, t]);
   useEffect(() => { void load(); }, [load]);
+  // A passport change updates the candidate's passport expiry (and version): take those, keep any unsaved edits.
+  const refreshPassportExpiry = useCallback(async () => {
+    try {
+      const x = await api<Candidate>(`/api/v1/candidates/${id}`);
+      setC(x); setDraft((d) => (d ? { ...d, passportExpiry: x.passportExpiry ?? "" } : toDraft(x)));
+    } catch { /* the next save reports any problem */ }
+  }, [id]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -81,6 +89,7 @@ function Detail() {
         </form>
       </Card>
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
+      <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
     </div>

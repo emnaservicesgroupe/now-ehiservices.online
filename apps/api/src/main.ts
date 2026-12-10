@@ -44,7 +44,18 @@ function mfaKey(): Buffer {
   return randomBytes(32);
 }
 
+/** Optional own key for passport numbers; without it one is derived from MFA_ENC_KEY (HKDF, separate labels). */
+function piiKey(): Buffer | undefined {
+  const raw = read("PII_ENC_KEY");
+  if (!raw) return undefined;
+  const k = Buffer.from(raw, "base64");
+  if (k.length !== 32) throw new Error("PII_ENC_KEY must be 32 bytes, base64-encoded");
+  return k;
+}
+
+const pii = piiKey();
 const app = await buildApp({
+  ...(pii ? { piiKey: pii } : {}),
   appPool: new Pool({ connectionString: need("DATABASE_URL"), max: num("DB_POOL_MAX", 10) }),
   authPool: new Pool({ connectionString: need("AUTH_DATABASE_URL"), max: num("AUTH_DB_POOL_MAX", 5) }),
   jwt: await jwtKeys(),
