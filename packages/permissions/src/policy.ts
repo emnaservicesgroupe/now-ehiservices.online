@@ -10,6 +10,7 @@ export const OWNER_ONLY: ReadonlySet<Permission> = new Set([
   "reservation:approve",
   "disclosure:approve",
   "permission:manage",
+  "candidate:reassign",
 ]);
 
 export type Scope =

@@ -14,6 +14,7 @@ import { registerPublicJobRoutes } from "./public-jobs";
 import { registerCandidateFormRoutes } from "./candidate-forms";
 import { registerCandidateDetailRoutes } from "./candidate-details";
 import { registerDuplicateRoutes } from "./duplicates";
+import { registerAssignmentRoutes } from "./assignments";
 import { registerCalendarRoutes } from "./calendar";
 import { pgRateLimitStore } from "./rate-store";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
@@ -195,6 +196,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
   registerDuplicateRoutes(app, { appPool: deps.appPool }, guard);
+  registerAssignmentRoutes(app, { appPool: deps.appPool }, guard);
   registerCalendarRoutes(app, { appPool: deps.appPool, now: deps.now }, guard);
   registerPublicJobRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public });
   return app;

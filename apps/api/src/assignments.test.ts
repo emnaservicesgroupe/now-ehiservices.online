@@ -1,0 +1,187 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Client, Pool } from "pg";
+import { generateKeyPair } from "jose";
+import { migrate } from "@globe-bridge/database";
+import { buildApp } from "./server";
+import { hashPassword } from "./security";
+
+// Single owner and owner-only reassignment (blueprint C02, C03; T01, T08) on a real PostgreSQL, as the app role.
+const adminUrl = process.env["TEST_DATABASE_URL"];
+if (!adminUrl && process.env["CI"]) throw new Error("TEST_DATABASE_URL is required in CI");
+if (adminUrl && !/\/gb_test[a-z0-9_]*(\?|$)/.test(adminUrl)) throw new Error("Refusing to run: TEST_DATABASE_URL must point at a database named gb_test*");
+
+const DB = "gb_test_assign";
+const ORIGIN = "https://crm.test";
+const BROWSER = { "x-gb-csrf": "1", origin: ORIGIN };
+const PW = "Tr0ub4dor&3-correct-horse";
+const HOUR = 3_600_000;
+
+const withDb = (url: string, name: string, user?: string, pass?: string) => {
+  const u = new URL(url);
+  u.pathname = "/" + name;
+  if (user) { u.username = user; u.password = pass ?? ""; }
+  return u.toString();
+};
+
+describe.skipIf(!adminUrl)("API: ownership and reassignment", () => {
+  let admin: Client;
+  let appPool: Pool;
+  let authPool: Pool;
+  let app: Awaited<ReturnType<typeof buildApp>>;
+  const E1 = randomUUID();
+  // owner holds *:*; alice and bob see files they created or are assigned (scope "assigned"/"created").
+  const ids = { owner: randomUUID(), alice: randomUUID(), bob: randomUUID(), viewer: randomUUID() };
+  type Who = keyof typeof ids;
+  const tokens: Record<Who, string> = { owner: "", alice: "", bob: "", viewer: "" };
+  const D1 = randomUUID(); const D2 = randomUUID(); const E2 = randomUUID(); const DX = randomUUID();
+
+  const j = (r: { body: string }) => JSON.parse(r.body);
+  const h = (who: Who, extra: Record<string, string> = {}) => ({ authorization: `Bearer ${tokens[who]}`, ...extra });
+  const post = (who: Who, url: string, body: object, key: string = randomUUID()) =>
+    app.inject({ method: "POST", url, headers: h(who, { "idempotency-key": key }), payload: body });
+  const get = (who: Who, url: string) => app.inject({ url, headers: h(who) });
+  const patch = (who: Who, url: string, payload: object) => app.inject({ method: "PATCH", url, headers: h(who), payload });
+  const cand = async (who: Who) =>
+    j(await post(who, "/api/v1/candidates", { legalEntityId: E1, givenNames: "Arta", familyName: `Kola ${randomUUID().slice(0, 4)}` })).id as string;
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const range = (who: Who, extra = "") =>
+    get(who, `/api/v1/calendar/events?from=${encodeURIComponent(at(-48 * HOUR))}&to=${encodeURIComponent(at(30 * 24 * HOUR))}${extra}`);
+  const remindersOf = async (event: string) =>
+    (await admin.query("SELECT id, offset_minutes, due_at, state FROM reminders WHERE event_id=$1 ORDER BY offset_minutes DESC", [event])).rows;
+
+  beforeAll(async () => {
+    const root = new Client({ connectionString: adminUrl });
+    await root.connect();
+    await root.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+    await root.query(`CREATE DATABASE ${DB}`);
+    await root.end();
+    admin = new Client({ connectionString: withDb(adminUrl!, DB) });
+    await admin.connect();
+    await migrate(admin);
+    await admin.query("ALTER ROLE gb_app LOGIN PASSWORD 'test-only-app-login'");
+    await admin.query("ALTER ROLE gb_auth LOGIN PASSWORD 'test-only-auth-login'");
+    await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Test Entity')", [E1]);
+    const hash = await hashPassword(PW);
+    for (const [k, id] of Object.entries(ids)) {
+      await admin.query("INSERT INTO users (id, email, display_name, is_owner) VALUES ($1,$2,$3,$4)", [id, `${k}@as.test`, k, k === "owner"]);
+      await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
+    }
+    const grant = (u: string, p: string, kind: string) =>
+      admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,$3)", [u, p, kind]);
+    await grant(ids.owner, "*:*", "all");
+    for (const u of [ids.alice, ids.bob]) for (const p of ["candidate:view", "candidate:create", "candidate:update"]) {
+      await grant(u, p, "created");
+      await grant(u, p, "assigned");
+    }
+    // the viewer is a would-be admin: sees and edits every file, but is not the owner
+    for (const p of ["candidate:view", "candidate:update"]) await grant(ids.viewer, p, "all");
+    await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Other Entity')", [E2]);
+    await admin.query("INSERT INTO departments (id, legal_entity_id, key, name) VALUES ($1,$2,'tirana','Tirana desk'), ($3,$2,'durres','Durres desk'), ($4,$5,'other','Other desk')",
+      [D1, E1, D2, DX, E2]);
+
+    appPool = new Pool({ connectionString: withDb(adminUrl!, DB, "gb_app", "test-only-app-login"), max: 8 });
+    authPool = new Pool({ connectionString: withDb(adminUrl!, DB, "gb_auth", "test-only-auth-login"), max: 4 });
+    app = await buildApp({
+      appPool, authPool, jwt: await generateKeyPair("EdDSA", { crv: "Ed25519" }), mfaKey: Buffer.alloc(32, 9), now: () => new Date(),
+      accessTtlSec: 600, refreshIdleSec: 86_400, refreshAbsoluteSec: 86_400, maxFailedAttempts: 5, accountMaxFailedAttempts: 50, lockoutSec: 900,
+      allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000, public: 100_000 }, logger: false,
+    });
+    await app.ready();
+    for (const k of Object.keys(ids) as Who[]) {
+      const r = await app.inject({ method: "POST", url: "/api/v1/auth/login", headers: BROWSER, payload: { email: `${k}@as.test`, password: PW } });
+      tokens[k] = j(r).accessToken;
+    }
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+    await appPool?.end();
+    await authPool?.end();
+    await admin?.end();
+  });
+
+  const reassign = (who: Who, c: string, payload: object, key?: string) => post(who, `/api/v1/candidates/${c}/reassign`, payload, key);
+  const version = async (c: string) => (await admin.query("SELECT version FROM candidates WHERE id=$1", [c])).rows[0].version as number;
+
+  it("the database allows one owner only, and the app roles cannot make or unmake the owner (T01)", async () => {
+    await expect(admin.query("UPDATE users SET is_owner = true WHERE id=$1", [ids.alice])).rejects.toThrow(/users_single_owner/);
+    await expect(appPool.query("UPDATE users SET is_owner = true WHERE id=$1", [ids.alice])).rejects.toThrow(/permission denied/);
+    await expect(authPool.query("UPDATE users SET is_owner = false WHERE id=$1", [ids.owner])).rejects.toThrow(/permission denied/);
+    await expect(authPool.query("UPDATE users SET status = 'disabled' WHERE id=$1", [ids.owner])).rejects.toThrow(/permission denied/);
+    // gb_auth still revokes sessions (token_version only)
+    await authPool.query("UPDATE users SET token_version = token_version WHERE id=$1", [ids.alice]);
+  });
+
+  it("staff cannot change who a file belongs to, even with update rights on every file (C03)", async () => {
+    const c = await cand("alice");
+    const r = await patch("viewer", `/api/v1/candidates/${c}`, { version: await version(c), departmentId: D1 });
+    expect(r.statusCode).toBe(422); // no longer a field of a plain edit
+    // and the database refuses it directly, as the app role
+    const db = await appPool.connect();
+    try {
+      await db.query("BEGIN");
+      await db.query("SELECT set_config('app.actor_id', $1, true)", [ids.viewer]);
+      await expect(db.query("UPDATE candidates SET assignee_user_id = $2 WHERE id = $1", [c, ids.viewer])).rejects.toThrow(/reassign_candidate/);
+      await db.query("ROLLBACK");
+      await db.query("BEGIN");
+      await db.query("SELECT set_config('app.actor_id', $1, true)", [ids.viewer]);
+      await expect(db.query("SELECT gb.reassign_candidate($1, 1, $2, $2, NULL, 'take it')", [c, ids.viewer])).rejects.toThrow(/only the owner/);
+      await db.query("ROLLBACK");
+    } finally { db.release(); }
+    expect((await reassign("viewer", c, { version: 1, assigneeUserId: ids.viewer, ownerUserId: ids.viewer, departmentId: null, reason: "take it" })).statusCode).toBe(403);
+    expect((await get("viewer", `/api/v1/candidates/${c}/assignment/options`)).statusCode).toBe(403);
+    // the creator never changes, even for the migrator-owned function
+    await expect(admin.query("UPDATE candidates SET creator_user_id=$2 WHERE id=$1", [c, ids.bob])).rejects.toThrow(/never change/);
+  });
+
+  it("the owner reassigns with a reason; the old assignee loses the file, the new one gets it, history is kept (T08)", async () => {
+    const c = await cand("alice");
+    const before = j(await get("alice", `/api/v1/candidates/${c}/assignment`));
+    expect(before).toMatchObject({ creator: { id: ids.alice, name: "alice" }, assignee: { id: ids.alice }, owner: { id: ids.alice }, department: null, canReassign: false, history: [] });
+
+    const opts = j(await get("owner", `/api/v1/candidates/${c}/assignment/options`));
+    expect(opts.departments.map((d: any) => d.name)).toEqual(["Durres desk", "Tirana desk"]); // only this company's
+    expect(opts.users.map((u: any) => u.name)).toContain("bob");
+
+    expect((await reassign("owner", c, { version: before.version, assigneeUserId: ids.bob, ownerUserId: ids.bob, departmentId: DX, reason: "wrong company" })).statusCode).toBe(409);
+    expect(j(await reassign("owner", c, { version: before.version, assigneeUserId: ids.alice, ownerUserId: ids.alice, departmentId: null, reason: "no-op" })).error.code).toBe("rule.reassign_no_change");
+    expect((await reassign("owner", c, { version: before.version, assigneeUserId: ids.bob, ownerUserId: ids.bob, departmentId: D1, reason: "x" })).statusCode).toBe(422);
+    expect(j(await reassign("owner", c, { version: before.version + 5, assigneeUserId: ids.bob, ownerUserId: ids.bob, departmentId: D1, reason: "move to Bob" })).error.code).toBe("conflict.version");
+
+    const key = randomUUID();
+    const body = { version: before.version, assigneeUserId: ids.bob, ownerUserId: ids.bob, departmentId: D1, reason: "Bob now handles Tirana files" };
+    const r = await reassign("owner", c, body, key);
+    expect(r.statusCode).toBe(200);
+    const after = j(r);
+    expect(after).toMatchObject({ creator: { id: ids.alice }, assignee: { id: ids.bob, name: "bob" }, owner: { id: ids.bob }, department: { id: D1, name: "Tirana desk" }, canReassign: true });
+    expect(after.history).toHaveLength(1);
+    expect(after.history[0]).toMatchObject({ reason: "Bob now handles Tirana files", changedBy: { name: "owner" },
+      assignee: { from: { name: "alice" }, to: { name: "bob" } }, department: { from: null, to: { name: "Tirana desk" } } });
+    // replay with the same key changes nothing more
+    const again = await reassign("owner", c, body, key);
+    expect(again.headers["idempotency-replayed"]).toBe("true");
+    expect((await admin.query("SELECT count(*)::int AS n FROM candidate_assignments WHERE candidate_id=$1", [c])).rows[0].n).toBe(1);
+
+    // alice created the file and keeps "created" scope; bob now sees it as assignee and sees the history
+    const bobView = j(await get("bob", `/api/v1/candidates/${c}/assignment`));
+    expect(bobView.history[0].department.to.name).toBe("Tirana desk");
+    expect((await get("bob", `/api/v1/candidates/${c}`)).statusCode).toBe(200);
+    // the audit log has the change
+    const a = (await admin.query("SELECT detail FROM audit_events WHERE action='candidate.reassigned' AND subject_id=$1 ORDER BY id", [c])).rows;
+    expect(a).toHaveLength(1);
+    // history is append-only
+    await expect(admin.query("DELETE FROM candidate_assignments WHERE candidate_id=$1", [c])).rejects.toThrow(/append-only/);
+  });
+
+  it("a staff member who neither created nor holds the file loses it when it is moved away", async () => {
+    // bob creates; the owner moves it to alice; bob still sees it only because he created it — so check a third file:
+    const c = await cand("bob");
+    await reassign("owner", c, { version: await version(c), assigneeUserId: ids.alice, ownerUserId: ids.alice, departmentId: null, reason: "to alice" });
+    expect((await get("alice", `/api/v1/candidates/${c}`)).statusCode).toBe(200);
+    await reassign("owner", c, { version: await version(c), assigneeUserId: ids.bob, ownerUserId: ids.bob, departmentId: null, reason: "back to bob" });
+    // alice neither created it nor holds it any more: the file and its history are hidden (404, not 403)
+    expect((await get("alice", `/api/v1/candidates/${c}`)).statusCode).toBe(404);
+    expect((await get("alice", `/api/v1/candidates/${c}/assignment`)).statusCode).toBe(404);
+  });
+});

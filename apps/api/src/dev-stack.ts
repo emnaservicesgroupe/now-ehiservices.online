@@ -55,9 +55,11 @@ await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VA
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'inquiry:view','all'), ($1,'inquiry:update','all')", [users.alice.id]); // Alice triages website leads; Bob cannot
 for (const u of [users.alice, users.bob]) {
   for (const p of ["candidate:view", "candidate:create", "candidate:update"]) {
-    await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created')", [u.id, p]);
+    await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created'), ($1,$2,'assigned')", [u.id, p]);
   }
 }
+// Departments the owner can move files between (reassignment is owner-only, blueprint C03).
+await admin.query("INSERT INTO departments (legal_entity_id, key, name) VALUES ($1,'tirana','Tirana desk'), ($1,'abroad','Outside Albania desk')", [entity]);
 // Recruitment: both may work with employers and applications, but an application is only ever visible through its candidate,
 // so Bob (who owns no candidate Alice can see) still cannot reach Alice's applications.
 for (const u of [users.alice, users.bob]) {

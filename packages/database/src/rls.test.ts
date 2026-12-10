@@ -152,9 +152,11 @@ describe.skipIf(!adminUrl)("Postgres RLS & foundation (docs/04, docs/03)", () =>
       expect(own.rowCount).toBe(1);
       expect(own.rows[0].version).toBe(2); // optimistic-lock version bumped by trigger
     });
-    it("cannot move a record out of own scope via UPDATE (WITH CHECK)", async () => {
+    it("cannot move a record out of own scope via UPDATE (attribution guard since 0014, WITH CHECK behind it)", async () => {
       await expect(withActor(app, A, (db) => db.query("UPDATE candidates SET assignee_user_id=$2, creator_user_id=$2 WHERE id=$1", [c.c1, B])))
-        .rejects.toThrow(/row-level security/);
+        .rejects.toThrow(/never change/);
+      await expect(withActor(app, A, (db) => db.query("UPDATE candidates SET assignee_user_id=$2 WHERE id=$1", [c.c1, B])))
+        .rejects.toThrow(/reassign_candidate/);
     });
     it("insert: creator must be the actor and scope must allow it", async () => {
       const ins = (actor: string, creator: string, file: string) => withActor(app, actor, (db) =>
