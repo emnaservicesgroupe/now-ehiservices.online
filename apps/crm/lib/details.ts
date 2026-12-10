@@ -7,7 +7,7 @@ export type ContactKind = "phone" | "whatsapp" | "email";
 export type CandidateContact = {
   id: string; candidateId: string; kind: ContactKind; value: string; valueNormalized: string; scope: "personal" | "agency_official";
   isPrimary: boolean; verifiedAt: string | null; archivedAt: string | null; createdAt: string; version: number;
-  otherCandidatesWithSameValue: number;
+  otherCandidatesWithSameValue: number; possibleDuplicateElsewhere: boolean;
 };
 export type Passport = {
   id: string; candidateId: string; numberMasked: string; issuingCountry: string; authority: string | null;

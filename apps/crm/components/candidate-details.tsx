@@ -152,6 +152,7 @@ function ContactsCard({ base, items, canEdit, reload }: { base: string; items: C
                     {c.scope === "agency_official" && <StatusChip tone="neutral">{t.det.scopes["agency_official"]}</StatusChip>}
                   </p>
                   {c.otherCandidatesWithSameValue > 0 && <p className="mt-1 text-sm text-amber-800">{f(t.det.sameValue, { n: c.otherCandidatesWithSameValue })}</p>}
+                  {c.possibleDuplicateElsewhere && <p className="mt-1 text-sm text-amber-800">{t.errors["duplicate.possible"]}</p>}
                 </div>
                 {canEdit && (
                   <div className="flex flex-wrap gap-1 sm:justify-end">

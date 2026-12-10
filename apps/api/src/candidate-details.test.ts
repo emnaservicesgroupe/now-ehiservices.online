@@ -185,7 +185,7 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     const first = j(await post("alice", `/api/v1/candidates/${c1}/passports`, { number: num, issuingCountry: "AL", expiryDate: "2030-01-01" }));
     const dupe = await post("bob", `/api/v1/candidates/${c2}/passports`, { number: `${num.slice(0, 3)} ${num.slice(3)}`, issuingCountry: "AL", expiryDate: "2030-01-01" });
     expect(dupe.statusCode).toBe(409);
-    expect(j(dupe).error.code).toBe("conflict.passport_duplicate");
+    expect(j(dupe).error.code).toBe("duplicate.possible"); // Alice's candidate is hidden from Bob: fixed BR-02 answer
     // same number from another country is a different passport
     expect((await post("bob", `/api/v1/candidates/${c2}/passports`, { number: num, issuingCountry: "XK", expiryDate: "2030-01-01" })).statusCode).toBe(201);
     // a renewal becomes current; the old one stays on file, not current
@@ -255,6 +255,32 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     // A non-current (old) passport does not change it.
     await post("alice", `/api/v1/candidates/${c}/passports`, { number: pnum(), issuingCountry: "AL", expiryDate: "2020-01-01", isCurrent: false });
     expect(j(await get("alice", `/api/v1/candidates/${c}`)).passportExpiry).toBe("2032-06-01");
+  });
+
+  it("BR-02: a duplicate on a candidate the caller cannot see gives only the fixed message (no name, owner or count)", async () => {
+    const mine = await newCandidate("alice");
+    const theirs = await newCandidate("bob");
+    const number = pnum();
+    expect((await post("alice", `/api/v1/candidates/${mine}/contacts`, { kind: "phone", value: "+355 69 777 8899" })).statusCode).toBe(201);
+    expect((await post("alice", `/api/v1/candidates/${mine}/passports`, { number, issuingCountry: "AL", expiryDate: "2031-01-01" })).statusCode).toBe(201);
+
+    const c = await post("bob", `/api/v1/candidates/${theirs}/contacts`, { kind: "phone", value: "+355697778899" });
+    expect(c.statusCode).toBe(201);
+    expect(j(c)).toMatchObject({ otherCandidatesWithSameValue: 0, possibleDuplicateElsewhere: true });
+
+    const p = await post("bob", `/api/v1/candidates/${theirs}/passports`, { number, issuingCountry: "AL", expiryDate: "2031-01-01" });
+    expect(p.statusCode).toBe(409);
+    expect(j(p).error.code).toBe("duplicate.possible");
+    expect(j(p).error.message).toBe("An existing candidate record may already exist. Please contact administration.");
+    expect(p.body).not.toContain(mine);
+    expect(p.body).not.toContain("alice");
+
+    // Alice, who can see both of her own candidates, gets the plain answers.
+    const other = await newCandidate("alice");
+    const same = await post("alice", `/api/v1/candidates/${other}/passports`, { number, issuingCountry: "AL", expiryDate: "2031-01-01" });
+    expect(j(same).error.code).toBe("conflict.passport_duplicate");
+    const ac = j(await post("alice", `/api/v1/candidates/${other}/contacts`, { kind: "phone", value: "+355697778899" }));
+    expect(ac).toMatchObject({ otherCandidatesWithSameValue: 1, possibleDuplicateElsewhere: true }); // Bob's copy stays a yes/no
   });
 
   it("replays a create with the same Idempotency-Key", async () => {

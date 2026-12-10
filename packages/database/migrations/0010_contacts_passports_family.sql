@@ -70,16 +70,30 @@ END $$;
 CREATE TRIGGER candidate_contacts_normalize BEFORE INSERT OR UPDATE ON candidate_contacts
   FOR EACH ROW EXECUTE FUNCTION gb.contacts_normalize();
 
--- How many OTHER live candidates carry the same contact value. Only answered for a candidate the caller can see.
+-- Duplicate signals for a contact (BR-02, docs/04 §7). Matching runs across ALL candidates, but what comes back is
+-- reduced: a count of the matching candidates the caller may see, and only a yes/no for the ones they may not
+-- (shown as a fixed "contact administration" message: no name, owner, agency or count).
 CREATE FUNCTION gb.contact_matches(p_kind text, p_norm text, p_candidate uuid) RETURNS integer
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
   SELECT CASE WHEN NOT gb.candidate_scope('candidate:view', p_candidate) THEN 0 ELSE (
     SELECT count(DISTINCT cc.candidate_id)::int FROM candidate_contacts cc JOIN candidates c ON c.id = cc.candidate_id
      WHERE cc.kind = p_kind AND cc.value_norm = p_norm AND cc.archived_at IS NULL
-       AND cc.candidate_id <> p_candidate AND c.archived_at IS NULL) END
+       AND cc.candidate_id <> p_candidate AND c.archived_at IS NULL
+       AND gb.candidate_scope('candidate:view', cc.candidate_id)) END
 $$;
 REVOKE ALL ON FUNCTION gb.contact_matches(text, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION gb.contact_matches(text, text, uuid) TO gb_app;
+
+CREATE FUNCTION gb.contact_match_elsewhere(p_kind text, p_norm text, p_candidate uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT gb.candidate_scope('candidate:view', p_candidate) AND EXISTS (
+    SELECT 1 FROM candidate_contacts cc JOIN candidates c ON c.id = cc.candidate_id
+     WHERE cc.kind = p_kind AND cc.value_norm = p_norm AND cc.archived_at IS NULL
+       AND cc.candidate_id <> p_candidate AND c.archived_at IS NULL
+       AND NOT gb.candidate_scope('candidate:view', cc.candidate_id))
+$$;
+REVOKE ALL ON FUNCTION gb.contact_match_elsewhere(text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION gb.contact_match_elsewhere(text, text, uuid) TO gb_app;
 
 ALTER TABLE candidate_contacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE candidate_contacts FORCE ROW LEVEL SECURITY;

@@ -104,12 +104,15 @@ function setClause(fields: Record<string, unknown>, columns: Record<string, stri
 }
 
 const CONTACT_COLS = `id, candidate_id, kind, value_raw, value_norm, scope, is_primary, verified_at, archived_at, created_at, version,
-  gb.contact_matches(kind, value_norm, candidate_id) AS matches`;
+  gb.contact_matches(kind, value_norm, candidate_id) AS matches,
+  gb.contact_match_elsewhere(kind, value_norm, candidate_id) AS elsewhere`;
 const toContact = (r: Row) => ({
   id: r.id, candidateId: r.candidate_id, kind: r.kind, value: r.value_raw, valueNormalized: r.value_norm, scope: r.scope,
   isPrimary: r.is_primary, verifiedAt: r.verified_at, archivedAt: r.archived_at, createdAt: r.created_at, version: r.version,
   // Same number or e-mail on other candidates: a signal for staff to check, never a block.
   otherCandidatesWithSameValue: r.matches,
+  // On a candidate the caller cannot see: a yes/no only, shown as the fixed BR-02 message.
+  possibleDuplicateElsewhere: r.elsewhere,
 });
 
 const PASSPORT_COLS = `id, candidate_id, number_last4, issuing_country, authority, issue_date::text AS issue_date,
@@ -152,11 +155,22 @@ const explain = async (db: PoolClient, table: string, candidateId: string, id: s
   throw new HttpError(403, "auth.forbidden", `You do not have permission to change this ${what.toLowerCase()}.`);
 };
 
+/** The fixed BR-02 answer for a duplicate on a record the caller may not see: no name, owner, agency or count. */
+const possibleDuplicate = () =>
+  new HttpError(409, "duplicate.possible", "An existing candidate record may already exist. Please contact administration.");
+
 const uniqueViolation = (err: any): never => {
-  if (err?.code === "23505" && err?.constraint === "passports_unique_number") {
-    throw new HttpError(409, "conflict.passport_duplicate", "This passport number is already recorded for another candidate.");
-  }
+  // Reached only when the clashing passport is NOT visible to the caller (a visible one is caught before the write).
+  if (err?.code === "23505" && err?.constraint === "passports_unique_number") throw possibleDuplicate();
   throw err;
+};
+
+/** A current passport with this number on another candidate the caller CAN see: say so plainly. */
+const visiblePassportClash = async (db: PoolClient, country: string, hash: string, candidateId: string, exceptId?: string) => {
+  const r = await db.query(
+    `SELECT 1 FROM passports WHERE issuing_country=$1 AND number_hash=$2 AND is_current AND archived_at IS NULL
+       AND candidate_id <> $3 AND ($4::uuid IS NULL OR id <> $4)`, [country, hash, candidateId, exceptId ?? null]);
+  if (r.rows[0]) throw new HttpError(409, "conflict.passport_duplicate", "This passport number is already recorded for another candidate.");
 };
 
 export function registerCandidateDetailRoutes(
@@ -262,6 +276,7 @@ export function registerCandidateDetailRoutes(
     const out = await withActor(deps.appPool, ctx.userId, (db) =>
       idempotent(db, ctx.userId, `POST /candidates/${id}/passports`, key, reqHash, async () => {
         await requireCandidate(db, id);
+        if (body.isCurrent) await visiblePassportClash(db, body.issuingCountry, sealed.hash, id);
         if (body.isCurrent) {
           await db.query("UPDATE passports SET is_current=false WHERE candidate_id=$1 AND is_current AND archived_at IS NULL", [id]);
         }
@@ -285,6 +300,12 @@ export function registerCandidateDetailRoutes(
     notFuture(rest.issueDate, "issueDate");
     const sealed = number !== undefined ? sealNumber(number) : null;
     return withActor(deps.appPool, ctx.userId, async (db) => {
+      if (sealed || rest.issuingCountry || isCurrent) {
+        const cur = (await db.query("SELECT issuing_country, number_hash, is_current FROM passports WHERE id=$1 AND candidate_id=$2", [childId, id])).rows[0];
+        if (cur && (isCurrent ?? cur.is_current)) {
+          await visiblePassportClash(db, rest.issuingCountry ?? cur.issuing_country, sealed?.hash ?? cur.number_hash, id, childId);
+        }
+      }
       if (isCurrent) {
         await db.query("UPDATE passports SET is_current=false WHERE candidate_id=$1 AND is_current AND id<>$2 AND archived_at IS NULL", [id, childId]);
       }
