@@ -86,7 +86,7 @@ function CandidatesView() {
   const toggle = (v: View, label: string, Icon: typeof LayoutGrid) => (
     <button
       type="button" aria-pressed={view === v} onClick={() => chooseView(v)}
-      className={cn("inline-flex min-h-11 items-center gap-2 px-4 text-sm font-medium transition-colors first:rounded-s-md last:rounded-e-md",
+      className={cn("inline-flex min-h-11 items-center gap-2 px-4 text-sm font-medium first:rounded-s-md last:rounded-e-md",
         view === v ? "bg-navy-900 text-white" : "bg-white text-navy-900 hover:bg-brand-50")}
     >
       <Icon className="size-4" aria-hidden />{label}
