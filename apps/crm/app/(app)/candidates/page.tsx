@@ -2,13 +2,16 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Alert, Button, Card, EmptyState, Input, Select, Skeleton } from "@globe-bridge/ui";
+import { Alert, Button, Card, EmptyState, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Plus, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import type { CandidatePage, Sex } from "@/lib/candidates";
+import { STATUS_TONE, type ApplicationStatus } from "@/lib/applications";
+
+const STATUSES = Object.keys(STATUS_TONE) as ApplicationStatus[];
 
 function CandidatesView() {
   const { t, date, f } = useI18n();
@@ -18,6 +21,7 @@ function CandidatesView() {
   const sp = useSearchParams();
   const sex = (sp.get("sex") ?? "") as Sex | "";
   const q = sp.get("q") ?? "";
+  const appStatus = sp.get("applicationStatus") ?? "";
   const [qInput, setQInput] = useState(q);
   const [items, setItems] = useState<CandidatePage["items"]>([]);
   const [total, setTotal] = useState<number | null>(null);
@@ -30,7 +34,7 @@ function CandidatesView() {
     const my = ++seq.current;
     setLoading(true); setError(null);
     try {
-      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(after ? { cursor: after } : {}) });
+      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(after ? { cursor: after } : {}) });
       const page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
       if (my !== seq.current) return; // a newer request superseded this one
       setItems((prev) => (after ? [...prev, ...page.items] : page.items));
@@ -40,7 +44,7 @@ function CandidatesView() {
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [sex, q, t]);
+  }, [sex, q, appStatus, t]);
 
   useEffect(() => { void load(null); }, [load]);
   useEffect(() => { setQInput(q); }, [q]);
@@ -50,7 +54,17 @@ function CandidatesView() {
     if (v) p.set(k, v); else p.delete(k);
     router.replace(`${path}${p.size ? `?${p}` : ""}`);
   };
-  const filtered = Boolean(sex || q);
+  const filtered = Boolean(sex || q || appStatus);
+  const showApps = can("application:view");
+  const employerChip = (c: CandidatePage["items"][number]) => {
+    const a = c.employerApplication;
+    return a ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <StatusChip tone={STATUS_TONE[a.status]}>{t.rec.statuses[a.status] ?? a.status}</StatusChip>
+        <span className="text-xs text-slate-600">{a.employerName}{a.count > 1 ? ` · ${f(t.rec.severalApps, { n: a.count })}` : ""}</span>
+      </span>
+    ) : <span className="text-xs text-slate-500">{t.rec.noEmployerStatus}</span>;
+  };
   const sexLabel = (s: Sex) => (s === "male" ? t.common.male : s === "female" ? t.common.female : t.common.unknown);
 
   return (
@@ -69,6 +83,13 @@ function CandidatesView() {
           <Select aria-label={t.cand.sex} value={sex} onChange={(e) => setParam("sex", e.target.value)} className="sm:w-44">
             <option value="">{t.common.all}</option><option value="male">{t.common.male}</option><option value="female">{t.common.female}</option>
           </Select>
+          {showApps && (
+            <Select aria-label={t.rec.filterStatus} value={appStatus} onChange={(e) => setParam("applicationStatus", e.target.value)} className="sm:w-60">
+              <option value="">{t.rec.filterStatus}: {t.rec.allStatuses}</option>
+              <option value="none">{t.rec.noEmployerStatus}</option>
+              {STATUSES.map((s) => <option key={s} value={s}>{t.rec.statuses[s]}</option>)}
+            </Select>
+          )}
           <Button type="submit" variant="secondary">{t.common.search}</Button>
         </form>
         <p className="mt-3 text-sm text-slate-600" aria-live="polite">{total !== null && f(t.common.showing, { n: items.length, total })}</p>
@@ -86,7 +107,7 @@ function CandidatesView() {
             {/* >= md: table. < md: cards (docs/06 §4) */}
             <table className="hidden w-full text-sm md:table">
               <thead className="bg-brand-50 text-start text-xs uppercase tracking-wide text-slate-600">
-                <tr>{[t.cand.fileNo, t.cand.name, t.cand.sex, t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr>
+                <tr>{[t.cand.fileNo, t.cand.name, t.cand.sex, ...(showApps ? [t.rec.colEmployer] : []), t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((c) => (
@@ -94,6 +115,7 @@ function CandidatesView() {
                     <td className="px-4 py-3"><span className="ltr-iso font-mono text-xs">{c.fileNo}</span></td>
                     <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} className="font-medium text-navy-900 underline-offset-2 hover:underline">{c.givenNames} {c.familyName}</Link></td>
                     <td className="px-4 py-3 text-slate-700">{sexLabel(c.sex)}</td>
+                    {showApps && <td className="px-4 py-3">{employerChip(c)}</td>}
                     <td className="px-4 py-3 text-slate-600">{date(c.createdAt)}</td>
                   </tr>
                 ))}
@@ -105,6 +127,7 @@ function CandidatesView() {
                   <Link href={`/candidates/${c.id}`} className="block px-4 py-3 active:bg-brand-50">
                     <span className="block font-medium text-navy-900">{c.givenNames} {c.familyName}</span>
                     <span className="mt-0.5 flex items-center justify-between text-xs text-slate-600"><span className="ltr-iso font-mono">{c.fileNo}</span><span>{sexLabel(c.sex)}</span></span>
+                    {showApps && <span className="mt-2 block">{employerChip(c)}</span>}
                   </Link>
                 </li>
               ))}

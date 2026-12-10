@@ -471,6 +471,34 @@ describe.skipIf(!adminUrl)("employers and employer applications", () => {
     expect(Object.values(s.byStatus as Record<string, number>).reduce((x, y) => x + y, 0)).toBe(s.applications);
   });
 
+  it("the candidate table shows the employer status next to each candidate and can filter by it, within the caller's own scope", async () => {
+    const t = tokens["alice"]!;
+    const tag = randomUUID().slice(0, 8);
+    const e = await newEmployer(t, `Listing ${tag}`);
+    const never = await newCandidate(t, `Never${tag}`);
+    const sub = await newCandidate(t, `Submitted${tag}`);
+    const rej = await newCandidate(t, `Rejected${tag}`);
+    j(await apply(t, sub, e));
+    let a = j(await apply(t, rej, e));
+    a = j(await transition(t, a.id, a.version, "waiting_review"));
+    await transition(t, a.id, a.version, "rejected", { reason: "No vacancy" });
+
+    const all = j(await get(t, `/api/v1/candidates?q=${tag}`)).items as Array<{ id: string; employerApplication: { status: string; employerName: string; count: number } | null }>;
+    const by = Object.fromEntries(all.map((x) => [x.id, x.employerApplication]));
+    expect(by[never]).toBeNull();
+    expect(by[sub]).toMatchObject({ status: "applied", employerName: `Listing ${tag}`, count: 1 });
+    expect(by[rej]).toMatchObject({ status: "rejected" });
+
+    const applied = j(await get(t, `/api/v1/candidates?q=${tag}&applicationStatus=applied`));
+    expect(applied.total).toBe(1);
+    expect(applied.items[0].id).toBe(sub);
+    expect(j(await get(t, `/api/v1/candidates?q=${tag}&applicationStatus=none`)).items.map((x: { id: string }) => x.id)).toEqual([never]);
+    expect(j(await get(t, `/api/v1/candidates?q=${tag}&applicationStatus=rejected`)).total).toBe(1);
+    expect((await get(t, "/api/v1/candidates?applicationStatus=bogus")).statusCode).toBe(422);
+    // Someone who may not see these candidates sees none of their statuses either.
+    expect(j(await get(tokens["bob"]!, `/api/v1/candidates?q=${tag}`)).total).toBe(0);
+  });
+
   it("exposes the transition table for the UI to render only legal actions", async () => {
     const r = j(await get(tokens["alice"]!, "/api/v1/applications/transitions"));
     expect(r.transitions).toEqual(JSON.parse(JSON.stringify(TRANSITIONS)));

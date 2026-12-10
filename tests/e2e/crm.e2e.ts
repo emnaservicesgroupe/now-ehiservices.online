@@ -179,7 +179,114 @@ try {
   assert.equal(await bob.getByText("Ahmed").count(), 0);
   ok("STAFF ISOLATION in the UI: Bob sees an empty list and gets 'not found' on Alice's record URL");
 
+  // ------------------------------------------------------------------ 5b. employers + employer applications (the status bug we were asked to fix)
+  await alice.goto(`${BASE}/employers`);
+  await alice.getByText("No employers yet").waitFor();
+  for (const [name, country] of [["Sunrise Construction", "Albania"], ["Harbor Metalworks", "Romania"]] as const) {
+    await alice.getByRole("button", { name: "Add employer" }).click();
+    await alice.getByLabel(/^Name/).fill(name);
+    await alice.getByLabel(/^Country/).fill(country);
+    await alice.getByRole("button", { name: "Create employer" }).click();
+    await alice.getByText("Employer created.").waitFor();
+    await alice.locator('[data-testid="employer"]', { hasText: name }).waitFor();
+  }
+  await alice.screenshot({ path: `${shotDir}/13-employers.png` });
+  await a11y(alice, "employers");
+  ok("employers can be created from the UI and appear in the list");
+
+  await alice.goto(detailUrl);
+  await alice.getByRole("heading", { name: "Employer applications" }).waitFor();
+  await alice.getByText("Not submitted to any employer yet").waitFor();
+  ok("a candidate with no submission shows 'not submitted': choosing an employer alone changes nothing");
+
+  const apply = async (employer: string, position: string) => {
+    await alice.getByLabel("Employer", { exact: true }).selectOption({ label: employer });
+    await alice.getByLabel("Position").fill(position);
+    await alice.getByRole("button", { name: "Submit application" }).click();
+  };
+  await apply("Sunrise Construction · Albania", "Welder");
+  await alice.getByText("Application submitted. Status: Applied to employer.").waitFor();
+  const card1 = alice.locator('[data-testid="application"]', { hasText: "Sunrise Construction" });
+  await card1.locator(".gb-tone-success", { hasText: "Applied to employer" }).waitFor();
+  ok("submitting to an employer shows 'Applied to employer' in GREEN immediately");
+
+  await alice.reload();
+  await alice.getByRole("heading", { name: "Employer applications" }).waitFor();
+  await alice.locator('[data-testid="application"]', { hasText: "Sunrise Construction" }).locator(".gb-tone-success", { hasText: "Applied to employer" }).waitFor();
+  ok("after a full page reload the status is still saved (it comes from the database, not the screen)");
+
+  await apply("Sunrise Construction · Albania", "welder");
+  await alice.getByRole("alert").filter({ hasText: "already been submitted to this employer" }).waitFor();
+  assert.equal(await alice.locator('[data-testid="application"]').count(), 1);
+  ok("a duplicate submission (same employer + position) is refused with a clear message");
+
+  await card1.getByLabel("Change status to").selectOption({ label: "Waiting for employer review" });
+  await card1.getByRole("button", { name: "Apply" }).click();
+  await card1.locator(".gb-tone-warning", { hasText: "Waiting for employer review" }).waitFor();
+  ok("'Waiting for employer review' is YELLOW");
+
+  await card1.getByLabel("Change status to").selectOption({ label: "Rejected by employer" });
+  assert.equal(await card1.getByRole("button", { name: "Apply" }).isDisabled(), true);
+  await card1.getByLabel(/^Reason/).fill("Vacancy already filled");
+  await card1.getByRole("button", { name: "Apply" }).click();
+  await card1.locator(".gb-tone-danger", { hasText: "Rejected by employer" }).first().waitFor();
+  await card1.getByText("Status history").click();
+  await card1.getByText("Reason: Vacancy already filled").waitFor();
+  ok("rejecting requires a reason, shows RED, and the reason appears in the saved history");
+
+  await apply("Harbor Metalworks · Romania", "Welder");
+  const card2 = alice.locator('[data-testid="application"]', { hasText: "Harbor Metalworks" });
+  await card2.locator(".gb-tone-success", { hasText: "Applied to employer" }).waitFor();
+  await card1.locator(".gb-tone-danger", { hasText: "Rejected by employer" }).first().waitFor();
+  assert.equal(await alice.locator('[data-testid="application"]').count(), 2);
+  await alice.screenshot({ path: `${shotDir}/14-applications.png`, fullPage: true });
+  await a11y(alice, "candidate with applications");
+  ok("a second employer application is independent: one employer rejecting does not reject the other (red + green side by side)");
+
+  await alice.goto(`${BASE}/candidates`);
+  const row = alice.locator("tbody tr", { hasText: "Ahmed" });
+  await row.locator(".gb-tone-success", { hasText: "Applied to employer" }).waitFor();
+  await row.getByText("2 applications").waitFor();
+  await alice.getByLabel("Employer status", { exact: true }).selectOption({ label: "Rejected by employer" });
+  await alice.getByText("Showing 1 of 1").waitFor();
+  await alice.screenshot({ path: `${shotDir}/15-candidates-employer-status.png` });
+  await alice.getByLabel("Employer status", { exact: true }).selectOption({ label: "Employer status: All statuses" });
+  await alice.getByText("Showing 3 of 3").waitFor();
+  ok("the candidate table shows the employer status, filters by it, and keeps the exact count");
+
+  await alice.goto(`${BASE}/`);
+  const stat = (label: string) => alice.locator("a").filter({ has: alice.getByText(label, { exact: true }) });
+  await stat("Candidates submitted").getByText("1", { exact: true }).waitFor();
+  await stat("Applications").getByText("2", { exact: true }).waitFor();
+  await stat("Not yet submitted").getByText("2", { exact: true }).waitFor();
+  await a11y(alice, "dashboard with application cards");
+  ok("dashboard counts applications (2) and candidates (1) separately, from real records");
+
+  const arCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ar = await arCtx.newPage();
+  await signIn(ar, seed.users.alice.email);
+  await ar.waitForURL(`${BASE}/`);
+  await ar.getByRole("button", { name: "العربية" }).click();
+  await ar.goto(detailUrl);
+  await ar.getByRole("heading", { name: "طلبات أصحاب العمل" }).waitFor();
+  await ar.locator(".gb-tone-success", { hasText: "تم التقديم لصاحب العمل" }).first().waitFor();
+  await ar.locator(".gb-tone-danger", { hasText: "رفضه صاحب العمل" }).first().waitFor();
+  assert.equal(await ar.locator("html").getAttribute("dir"), "rtl");
+  const ovAr = await ar.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovAr <= 1, `no horizontal scroll in RTL (overflow ${ovAr}px)`);
+  await ar.screenshot({ path: `${shotDir}/16-applications-ar-rtl.png`, fullPage: true });
+  await a11y(ar, "candidate with applications (AR, RTL)");
+  await arCtx.close();
+  ok("Arabic RTL: statuses are translated, colours preserved, no overflow");
+
+  await bob.goto(detailUrl);
+  await bob.getByText("does not exist or you do not have access").waitFor();
+  assert.equal(await bob.getByText("Sunrise Construction").count(), 0);
+  ok("STAFF ISOLATION: Bob cannot see Alice's candidate or any of its applications");
+
   // ------------------------------------------------------------------ 6. session behaviour
+  await alice.goto(detailUrl);
+  await alice.getByLabel(/Given names/).waitFor();
   await alice.reload();
   await alice.getByLabel(/Given names/).waitFor();
   ok("page reload keeps the session (refresh cookie restores the in-memory token)");

@@ -58,6 +58,13 @@ for (const u of [users.alice, users.bob]) {
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created')", [u.id, p]);
   }
 }
+// Recruitment: both may work with employers and applications, but an application is only ever visible through its candidate,
+// so Bob (who owns no candidate Alice can see) still cannot reach Alice's applications.
+for (const u of [users.alice, users.bob]) {
+  for (const p of ["employer:view", "employer:create", "employer:update", "application:view", "application:create", "application:update"]) {
+    await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [u.id, p]);
+  }
+}
 await admin.end();
 
 const app = await buildApp({

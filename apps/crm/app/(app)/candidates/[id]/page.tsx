@@ -10,6 +10,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { CandidateFields, type Draft } from "@/components/candidate-fields";
 import type { Candidate } from "@/lib/candidates";
+import { ApplicationsPanel } from "@/components/applications-panel";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -56,7 +57,7 @@ function Detail() {
   const canEdit = can("candidate:update");
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-4xl space-y-4">
       <Link href="/candidates" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-navy-900 hover:underline"><ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden />{t.common.back}</Link>
       {created && <Alert tone="success">{f(t.cand.created_ok, { no: c.fileNo })}</Alert>}
       <div>
@@ -75,6 +76,7 @@ function Detail() {
           {canEdit && <div className="flex justify-end pt-2"><Button type="submit" loading={busy}>{t.common.save}</Button></div>}
         </form>
       </Card>
+      {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
     </div>
   );

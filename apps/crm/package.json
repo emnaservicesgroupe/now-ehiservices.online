@@ -17,6 +17,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@globe-bridge/workflows": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",

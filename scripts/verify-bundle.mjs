@@ -3,7 +3,7 @@
 //   node scripts/verify-bundle.mjs <admin-connection-url>        (run `node scripts/build-server.mjs` first)
 import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -51,12 +51,15 @@ try {
   const env = { ...process.env, ...files, MIGRATIONS_DIR: "dist/api/migrations" };
   const m1 = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env, encoding: "utf8" });
   assert.equal(m1.status, 0, m1.stderr);
-  assert.match(m1.stdout, /applied: 0001_foundation\.sql, 0002_auth\.sql, 0003_inquiries\.sql/);
+  // Derived from the shipped files, so adding a migration never needs this script edited.
+  const shipped = (await readdir("dist/api/migrations")).filter((f) => f.endsWith(".sql")).sort();
+  assert.ok(shipped.length >= 4, "migrations must be shipped in the bundle");
+  assert.ok(m1.stdout.includes(`applied: ${shipped.join(", ")}`), `first run must apply every shipped migration in order (${shipped.join(", ")}); got: ${m1.stdout}`);
   assert.match(m1.stdout, /login enabled for role gb_app/);
   assert.match(m1.stdout, /login enabled for role gb_auth/);
   const m2 = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env, encoding: "utf8" });
   assert.equal(m2.status, 0);
-  assert.match(m2.stdout, /applied: none; already applied: 3/);
+  assert.match(m2.stdout, new RegExp(`applied: none; already applied: ${shipped.length}`));
   ok("migrator bundle applies all migrations, enables the DB role logins from files, and is idempotent");
   const noUrl = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env: { PATH: process.env.PATH }, encoding: "utf8" });
   assert.notEqual(noUrl.status, 0);

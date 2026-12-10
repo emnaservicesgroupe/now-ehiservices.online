@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { APPLICATION_STATUSES } from "@globe-bridge/workflows";
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { withActor } from "@globe-bridge/database";
@@ -32,11 +33,20 @@ const listQuery = z.strictObject({
   cursor: z.string().max(200).optional(),
   sex: Sex.optional(),
   q: z.string().trim().min(1).max(100).optional(),
+  /** Filter by the status of ANY of the candidate's employer applications, or "none" = never submitted to an employer. */
+  applicationStatus: z.enum([...APPLICATION_STATUSES, "none"]).optional(),
 });
 const idParam = z.strictObject({ id: z.uuid() });
 const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
 
 const COLS = `id, file_no, legal_entity_id, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id, archived_at, created_at, updated_at, version`;
+
+/** The one application that represents a candidate in tables: the primary one if chosen, else the most recently changed.
+ *  Evaluated under the caller's row-level security, so a user who may not see applications simply gets null. */
+const HEADLINE_APPLICATION = `(SELECT jsonb_build_object('status', a.status, 'employerName', e.name, 'isPrimary', a.is_primary,
+    'count', (SELECT count(*)::int FROM employer_applications x WHERE x.candidate_id = candidates.id))
+  FROM employer_applications a LEFT JOIN employers e ON e.id = a.employer_id
+  WHERE a.candidate_id = candidates.id ORDER BY a.is_primary DESC, a.status_changed_at DESC, a.id LIMIT 1)`;
 
 type Row = Record<string, any>;
 export const toCandidate = (r: Row) => ({
@@ -90,6 +100,8 @@ export function registerCandidateRoutes(
       const params: unknown[] = [];
       const p = (v: unknown) => { params.push(v); return `$${params.length}`; };
       if (q.sex) where.push(`sex = ${p(q.sex)}`);
+      if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
+      else if (q.applicationStatus) where.push(`EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id AND fa.status = ${p(q.applicationStatus)})`);
       if (q.q) { const n = p(`%${escapeLike(q.q)}%`); where.push(`(given_names ILIKE ${n} ESCAPE '\\' OR family_name ILIKE ${n} ESCAPE '\\' OR file_no ILIKE ${n} ESCAPE '\\')`); }
       // Exact count of what THIS actor may see under the same filters (BR: counters respect scope).
       const total = Number((await db.query(`SELECT count(*) AS n FROM candidates WHERE ${where.join(" AND ")}`, params)).rows[0].n);
@@ -100,13 +112,13 @@ export function registerCandidateRoutes(
         where.push(`(created_at, id) < (${p(c[0])}::timestamptz, ${p(c[1])}::uuid)`);
       }
       const rows = (await db.query(
-        `SELECT ${COLS}, created_at::text AS cursor_ts FROM candidates WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ${p(q.limit + 1)}`,
+        `SELECT ${COLS}, created_at::text AS cursor_ts, ${HEADLINE_APPLICATION} AS headline FROM candidates WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ${p(q.limit + 1)}`,
         params,
       )).rows;
       const page = rows.slice(0, q.limit);
       const last = page[page.length - 1];
       return {
-        items: page.map(toCandidate),
+        items: page.map((r) => ({ ...toCandidate(r), employerApplication: r.headline ?? null })),
         total,
         nextCursor: rows.length > q.limit && last ? Buffer.from(JSON.stringify([last.cursor_ts, last.id])).toString("base64url") : null,
       };

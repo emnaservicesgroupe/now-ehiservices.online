@@ -8,11 +8,13 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import type { CandidatePage } from "@/lib/candidates";
+import type { EmployerSummary } from "@/lib/applications";
 
 export default function Dashboard() {
   const { t, date, f } = useI18n();
   const { can } = useAuth();
   const [data, setData] = useState<{ all: CandidatePage; male: number; female: number } | null>(null);
+  const [apps, setApps] = useState<{ sum: EmployerSummary; notSubmitted: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,6 +27,13 @@ export default function Dashboard() {
       api<CandidatePage>("/api/v1/candidates?limit=1&sex=female"),
     ]).then(([all, m, fm]) => alive && setData({ all, male: m.total, female: fm.total }))
       .catch((e) => alive && setError(errorMessage(t, e)));
+    if (can("application:view")) {
+      Promise.all([
+        api<EmployerSummary>("/api/v1/applications/summary"),
+        api<CandidatePage>("/api/v1/candidates?limit=1&applicationStatus=none"),
+      ]).then(([sum, none]) => alive && setApps({ sum, notSubmitted: none.total }))
+        .catch((e) => alive && setError(errorMessage(t, e)));
+    }
     return () => { alive = false; };
   }, [can, t]);
 
@@ -45,6 +54,20 @@ export default function Dashboard() {
         <StatCard label={t.dash.male} value={data?.male} loading={!data && !error} hint={f(t.dash.filter, { f: t.common.male })} href="/candidates?sex=male" />
         <StatCard label={t.dash.female} value={data?.female} loading={!data && !error} hint={f(t.dash.filter, { f: t.common.female })} href="/candidates?sex=female" />
       </section>
+
+      {can("application:view") && (
+        <section aria-label={t.rec.title} className="space-y-3">
+          <h2 className="text-base font-semibold text-navy-900">{t.rec.title}</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <StatCard label={t.rec.dashApps} value={apps?.sum.applications} loading={!apps && !error} hint={t.rec.dashAppsHint} href="/candidates?applicationStatus=applied" />
+            <StatCard label={t.rec.dashCands} value={apps?.sum.candidatesWithApplications} loading={!apps && !error} hint={t.rec.dashCandsHint} href="/candidates" />
+            <StatCard label={t.rec.dashNot} value={apps?.notSubmitted} loading={!apps && !error} hint={t.rec.dashNotHint} href="/candidates?applicationStatus=none" />
+            {(["waiting_review", "accepted", "rejected"] as const).map((s) => (
+              <StatCard key={s} label={t.rec.statuses[s]!} value={apps?.sum.byStatus[s]} loading={!apps && !error} hint={t.rec.dashApps} href={`/candidates?applicationStatus=${s}`} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <Card>
         <div className="border-b border-slate-200 px-4 py-3"><h2 className="text-base font-semibold text-navy-900">{t.dash.recent}</h2></div>
