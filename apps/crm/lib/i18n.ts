@@ -43,7 +43,7 @@ const en = {
   } as Record<string, string>,
   login: { title: "Sign in", subtitle: "Staff access to the Globe Bridge platform", email: "Email", password: "Password", code: "Verification code", codeHint: "6 digits from your authenticator app", submit: "Sign in", restricted: "Authorised staff only. Activity is logged." },
   mfa: { title: "Set up two-factor authentication", intro: "Your role requires a second factor. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code to confirm.", start: "Start setup", secret: "Can't scan? Enter this key manually", code: "6-digit code", confirm: "Confirm and continue", done: "Two-factor authentication is on." },
-  nav: { dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", jobs: "Jobs", duplicates: "Duplicate review", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
+  nav: { dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", jobs: "Jobs", duplicates: "Duplicate review", calendar: "Calendar", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
   dash: { title: "Dashboard", subtitle: "Live figures from the database, limited to the records you are allowed to see.", total: "Candidates", male: "Male", female: "Female", unitHint: "Unique people (applications are counted separately once they exist)", filter: "Filter: {f}", recent: "Recently added", none: "No candidates yet", noneBody: "Add the first candidate to see figures here.", add: "Add candidate", tz: "Times shown in Europe/Tirane" },
   inq: {
     title: "Website inquiries", subtitle: "Messages sent through the public website contact form. Each one records the privacy notice the visitor accepted.",
@@ -159,6 +159,23 @@ const en = {
     confirmMerge: "Keep {keep} and archive {other}?",
     mergedNotice: "This file was merged into another file and is archived.", openSurvivor: "Open the file that was kept",
   },
+  cal: {
+    title: "Calendar", subtitle: "Interviews, appointments and deadlines. The same event shows on the candidate's file.",
+    cardTitle: "Appointments", addEvent: "Add appointment", saveEvent: "Save changes", saved: "Saved.", noEvents: "No appointments yet",
+    eventTitle: "What", kind: "Type", start: "Starts", end: "Ends (optional)", location: "Where", notes: "Notes",
+    tzHint: "Tirana time", tzNote: "Times are in Tirana time (Europe/Tirane). Weeks run Monday to Sunday.",
+    remind: "Remind me", remindHint: "Up to three reminders. They move with the appointment and stop if it is cancelled.",
+    before: "{t} before", oneDay: "1 day", days: "{n} days", oneHour: "1 hour", hours: "{n} hours", minutes: "{n} minutes",
+    kinds: { interview: "Interview", appointment: "Appointment", document_deadline: "Document deadline", visa: "Visa / embassy", other: "Other" } as Record<string, string>,
+    statuses: { scheduled: "Scheduled", done: "Done", cancelled: "Cancelled" } as Record<string, string>,
+    reschedule: "Change or reschedule", markDone: "Mark done", cancelEvent: "Cancel", putBack: "Put back on the calendar",
+    cancelReason: "Reason for cancelling", confirmCancel: "Cancel appointment", reasonRequired: "Give a reason for cancelling.",
+    cancelledBecause: "Cancelled: {reason}", assigned: "Assigned to {name}", hiddenCandidate: "Candidate you cannot open",
+    titleRequired: "Describe the appointment.", startRequired: "Choose when it starts.", endAfterStart: "The end must be after the start.",
+    prevWeek: "Previous week", nextWeek: "Next week", thisWeek: "This week", weekOf: "{from} to {to}", onlyMine: "Only mine",
+    today: "Today", free: "Nothing planned",
+    dueTitle: "Reminders", dueLine: "{title} at {time} (reminder {before} before)",
+  },
 };
 
 type Dict = typeof en;
@@ -203,7 +220,7 @@ const ar: Dict = {
   },
   login: { title: "تسجيل الدخول", subtitle: "دخول الموظفين إلى منصة غلوب بريدج", email: "البريد الإلكتروني", password: "كلمة المرور", code: "رمز التحقق", codeHint: "6 أرقام من تطبيق المصادقة", submit: "دخول", restricted: "للموظفين المصرّح لهم فقط. يتم تسجيل كل النشاط." },
   mfa: { title: "تفعيل التحقق بخطوتين", intro: "يتطلب دورك عاملًا ثانيًا للتحقق. امسح رمز QR بتطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو 1Password…) ثم أدخل الرمز المكوّن من 6 أرقام للتأكيد.", start: "بدء الإعداد", secret: "تعذّر المسح؟ أدخل هذا المفتاح يدويًا", code: "رمز من 6 أرقام", confirm: "تأكيد والمتابعة", done: "تم تفعيل التحقق بخطوتين." },
-  nav: { dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", jobs: "الوظائف", duplicates: "مراجعة التكرار", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
+  nav: { dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", jobs: "الوظائف", duplicates: "مراجعة التكرار", calendar: "التقويم", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
   dash: { title: "لوحة التحكم", subtitle: "أرقام حيّة من قاعدة البيانات، مقتصرة على السجلات المسموح لك برؤيتها.", total: "المترشحون", male: "ذكور", female: "إناث", unitHint: "أشخاص فريدون (تُحسب الطلبات بشكل منفصل عند إضافتها)", filter: "التصفية: {f}", recent: "أُضيفوا مؤخرًا", none: "لا يوجد مترشحون بعد", noneBody: "أضف أول مترشح لتظهر الأرقام هنا.", add: "إضافة مترشح", tz: "التوقيت المعروض: أوروبا/تيرانا" },
   inq: {
     title: "طلبات الموقع", subtitle: "رسائل أُرسلت عبر نموذج التواصل في الموقع العام. يسجّل كل طلب إشعار الخصوصية الذي وافق عليه الزائر.",
@@ -318,6 +335,23 @@ const ar: Dict = {
     mergedLine: "دمجه {name} بتاريخ {date}: الملف {merged} يشير الآن إلى {survivor}.",
     confirmMerge: "الإبقاء على {keep} وأرشفة {other}؟",
     mergedNotice: "تم دمج هذا الملف في ملف آخر وهو مؤرشف.", openSurvivor: "افتح الملف الذي تم الإبقاء عليه",
+  },
+  cal: {
+    title: "التقويم", subtitle: "المقابلات والمواعيد والمواعيد النهائية. يظهر الموعد نفسه في ملف المترشح.",
+    cardTitle: "المواعيد", addEvent: "إضافة موعد", saveEvent: "حفظ التغييرات", saved: "تم الحفظ.", noEvents: "لا توجد مواعيد بعد",
+    eventTitle: "الموضوع", kind: "النوع", start: "يبدأ", end: "ينتهي (اختياري)", location: "المكان", notes: "ملاحظات",
+    tzHint: "بتوقيت تيرانا", tzNote: "الأوقات بتوقيت تيرانا (Europe/Tirane). يبدأ الأسبوع يوم الاثنين وينتهي يوم الأحد.",
+    remind: "ذكّرني", remindHint: "حتى ثلاثة تذكيرات. تتحرك مع الموعد وتتوقف إذا أُلغي.",
+    before: "قبل {t}", oneDay: "يوم واحد", days: "{n} أيام", oneHour: "ساعة واحدة", hours: "{n} ساعات", minutes: "{n} دقيقة",
+    kinds: { interview: "مقابلة", appointment: "موعد", document_deadline: "موعد نهائي لوثيقة", visa: "تأشيرة / سفارة", other: "أخرى" } as Record<string, string>,
+    statuses: { scheduled: "مجدول", done: "تم", cancelled: "ملغى" } as Record<string, string>,
+    reschedule: "تعديل أو تغيير الموعد", markDone: "تحديد كمنجز", cancelEvent: "إلغاء", putBack: "إعادته إلى التقويم",
+    cancelReason: "سبب الإلغاء", confirmCancel: "إلغاء الموعد", reasonRequired: "اذكر سبب الإلغاء.",
+    cancelledBecause: "أُلغي: {reason}", assigned: "مُسند إلى {name}", hiddenCandidate: "مترشح لا يمكنك فتح ملفه",
+    titleRequired: "صف الموعد.", startRequired: "اختر وقت البداية.", endAfterStart: "يجب أن تكون النهاية بعد البداية.",
+    prevWeek: "الأسبوع السابق", nextWeek: "الأسبوع التالي", thisWeek: "هذا الأسبوع", weekOf: "من {from} إلى {to}", onlyMine: "مواعيدي فقط",
+    today: "اليوم", free: "لا شيء مخطط",
+    dueTitle: "تذكيرات", dueLine: "{title} الساعة {time} (تذكير قبل {before})",
   },
 };
 

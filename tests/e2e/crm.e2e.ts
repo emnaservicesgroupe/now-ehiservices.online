@@ -835,6 +835,63 @@ try {
   assert.equal(await owner.getByTestId("merged-notice").count(), 0, "undo restores the file");
   ok("undo restores the merged file");
 
+  // ------------------------------------------------------------------ 13. CALENDAR: one event from the card and the calendar
+  const tiraneToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Tirane", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  await owner.goto(otherUrl);
+  const ce = owner.getByTestId("candidate-events");
+  await ce.getByRole("button", { name: "Add appointment" }).click();
+  await ce.getByLabel("What").fill("Embassy interview");
+  await ce.getByLabel("Type").selectOption("visa");
+  await ce.getByLabel("Starts").fill(`${tiraneToday}T23:00`);
+  await ce.getByLabel("Where").fill("Embassy, Tirana");
+  await ce.getByRole("button", { name: "Add appointment" }).click();
+  await ce.getByText("Saved.").waitFor();
+  await ce.getByTestId("event-item").filter({ hasText: "Embassy interview" }).waitFor();
+  await a11y(owner, "candidate appointments (EN)");
+  ok("an appointment is added from the candidate's file");
+
+  await owner.goto(`${BASE}/calendar`);
+  const calItem = owner.getByTestId("event-item").filter({ hasText: "Embassy interview" });
+  await calItem.waitFor();
+  await calItem.getByText("Nora Lika-Shehu").waitFor();
+  await owner.screenshot({ path: `${shotDir}/23-calendar.png`, fullPage: true });
+  await a11y(owner, "calendar week (EN)");
+  await calItem.getByRole("button", { name: "Change or reschedule" }).click();
+  const form = owner.getByTestId("event-form");
+  await form.getByLabel("What").fill("Embassy interview (moved)");
+  await form.getByLabel("Starts").fill(`${tiraneToday}T22:30`);
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await owner.getByText("Saved.").waitFor();
+  await owner.getByTestId("event-item").filter({ hasText: "Embassy interview (moved)" }).waitFor();
+  ok("the same appointment is rescheduled from the calendar");
+
+  await owner.goto(otherUrl);
+  const items = owner.getByTestId("candidate-events").getByTestId("event-item");
+  await items.filter({ hasText: "Embassy interview (moved)" }).waitFor();
+  assert.equal(await items.count(), 1, "one event, not a copy");
+  await items.first().getByRole("button", { name: "Cancel", exact: true }).click();
+  await owner.getByLabel("Reason for cancelling").fill("Embassy closed");
+  await owner.getByRole("button", { name: "Cancel appointment" }).click();
+  await owner.getByText("Cancelled: Embassy closed").waitFor();
+  await owner.goto(`${BASE}/calendar`);
+  await owner.getByTestId("calendar-day").first().waitFor();
+  assert.equal(await owner.getByTestId("event-item").filter({ hasText: "Embassy interview" }).count(), 0, "a cancelled event leaves the calendar");
+  ok("the change shows on the file; cancelling with a reason removes it from the calendar");
+
+  const calM = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const cm = await calM.newPage();
+  await signIn(cm, seed.users.alice.email);
+  await cm.waitForURL(`${BASE}/`);
+  await cm.goto(`${BASE}/calendar`);
+  await cm.getByRole("button", { name: "العربية" }).click();
+  await cm.getByRole("heading", { name: "التقويم" }).waitFor();
+  const ovCal = await cm.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovCal <= 1, `no horizontal scroll on the calendar (mobile AR), overflow ${ovCal}px`);
+  await cm.screenshot({ path: `${shotDir}/24-calendar-mobile-ar.png`, fullPage: true });
+  await a11y(cm, "calendar (mobile, AR RTL)");
+  await calM.close();
+  ok("calendar in Arabic on mobile with no overflow");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
