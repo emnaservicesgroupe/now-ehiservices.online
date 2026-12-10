@@ -46,6 +46,7 @@ const users = {
   owner: { id: randomUUID(), email: "owner@demo.test", name: "Demo Owner" },
   alice: { id: randomUUID(), email: "alice@demo.test", name: "Alice Staff" },
   bob: { id: randomUUID(), email: "bob@demo.test", name: "Bob Staff" },
+  amani: { id: randomUUID(), email: "amani@demo.test", name: "Amani (Inside Albania)" },
 };
 for (const [k, u] of Object.entries(users)) {
   await admin.query("INSERT INTO users (id, email, display_name, is_owner, mfa_required) VALUES ($1,$2,$3,$4,$4)", [u.id, u.email, u.name, k === "owner"]);
@@ -60,6 +61,13 @@ for (const u of [users.alice, users.bob]) {
 }
 // Departments the owner can move files between (reassignment is owner-only, blueprint C03).
 await admin.query("INSERT INTO departments (legal_entity_id, key, name) VALUES ($1,'tirana','Tirana desk'), ($1,'abroad','Outside Albania desk')", [entity]);
+// Amani works the Inside Albania requests assigned to her (by user id, blueprint §07) and the candidates she is given.
+const insideDept = (await admin.query("INSERT INTO departments (legal_entity_id, key, name) VALUES ($1,'inside_albania','Albania Job Skill — Inside Albania') RETURNING id", [entity])).rows[0].id;
+for (const p of ["inquiry:view", "inquiry:update", "candidate:view", "candidate:update"]) {
+  await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'assigned')", [users.amani.id, p]);
+}
+await admin.query("INSERT INTO system_settings (key, value, updated_by) VALUES ('inside_albania', $1, $2)",
+  [JSON.stringify({ handlerUserId: users.amani.id, departmentId: insideDept }), users.owner.id]);
 // Recruitment: both may work with employers and applications, but an application is only ever visible through its candidate,
 // so Bob (who owns no candidate Alice can see) still cannot reach Alice's applications.
 for (const u of [users.alice, users.bob]) {

@@ -951,6 +951,40 @@ try {
   assert.equal(await basg.getByRole("button", { name: "Reassign" }).count(), 0, "staff see no Reassign button");
   ok("Bob now opens the file, sees who handles it, and cannot reassign it");
 
+  // ------------------------------------------------------------------ 15. INSIDE ALBANIA: requests go to Amani by account; the office approves
+  const iw = await browser.newPage();
+  const inside = `inside.${Date.now()}@example.test`;
+  await iw.goto(`${WEB}/en/contact?interest=albania_inside`);
+  await iw.getByLabel(/Full name/).fill("Elira Inside");
+  await iw.getByLabel(/^Email/).fill(inside);
+  await iw.getByLabel(/Country/).fill("Albania");
+  await iw.getByLabel(/Nationality/).fill("Kosovo");
+  await iw.getByRole("checkbox").check();
+  await iw.getByRole("button", { name: "Send message" }).click();
+  await iw.getByText("Thank you. We have received your message").waitFor();
+  await owner.goto(`${BASE}/inquiries`);
+  await owner.getByTestId("inside-albania-settings").getByLabel("Handler").locator("option:checked", { hasText: "Amani" }).waitFor({ state: "attached" });
+  const ic = owner.getByRole("listitem").filter({ hasText: inside });
+  await ic.getByText("Assigned to Amani (Inside Albania) · Inside Albania").waitFor();
+  await ic.getByText("Waiting for office approval").waitFor();
+  await ic.getByText("Lives in: Albania · Nationality: Kosovo").waitFor();
+  ok("a website request from someone living in Albania is assigned to Amani by account and waits for office approval");
+  await ic.getByRole("button", { name: "Approve and create candidate" }).click();
+  await ic.getByText("Candidate created").waitFor();
+  await ic.getByRole("link", { name: "Open candidate" }).waitFor();
+  assert.equal(await ic.getByRole("button", { name: "Approve and create candidate" }).count(), 0);
+  await owner.screenshot({ path: `${shotDir}/26-inside-albania.png`, fullPage: true });
+  await a11y(owner, "inquiries with Inside Albania routing");
+  ok("the office approves it once into a candidate, and the approve button disappears");
+  // the owner moves a general request (e.g. from WhatsApp) to Inside Albania; the confirmation names who and when
+  const gc = owner.getByRole("listitem").filter({ hasText: uniq });
+  await gc.getByRole("button", { name: "Assign to Inside Albania" }).click();
+  await gc.getByRole("status").filter({ hasText: /Assigned to Amani \(Inside Albania\) · Inside Albania · .* · by Demo Owner/ }).waitFor();
+  await gc.getByText("Assignment history").click();
+  await gc.getByText(/assigned: Amani \(Inside Albania\) · Demo Owner/).waitFor();
+  ok("the owner moves another request to Inside Albania and sees who, when and by whom, with the history");
+  await iw.close();
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

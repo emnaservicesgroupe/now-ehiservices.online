@@ -9,7 +9,7 @@ type Errors = Record<string, string>;
 
 export function InquiryForm({ locale, d, initialInterest, initialMessage = "" }: { locale: Locale; d: Dict; initialInterest: Interest; initialMessage?: string }) {
   const c = d.contact;
-  const [state, setState] = useState({ interest: initialInterest as string, fullName: "", email: "", phone: "", country: "", message: initialMessage.slice(0, 1000), consent: false, website: "" });
+  const [state, setState] = useState({ interest: initialInterest as string, fullName: "", email: "", phone: "", country: "", nationality: "", message: initialMessage.slice(0, 1000), consent: false, website: "" });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function InquiryForm({ locale, d, initialInterest, initialMessage = "" }:
     try {
       const res = await fetch("/api/v1/public/inquiries", {
         method: "POST", headers: { "content-type": "application/json", "x-gb-csrf": "1" },
-        body: JSON.stringify({ interest: state.interest, fullName: state.fullName, email: state.email, phone: state.phone, country: state.country, message: state.message, locale, consent: true, website: state.website }),
+        body: JSON.stringify({ interest: state.interest, fullName: state.fullName, email: state.email, phone: state.phone, country: state.country, residenceCountry: state.country, nationality: state.nationality, message: state.message, locale, consent: true, website: state.website }),
       });
       if (res.status === 202) { setDone(true); return; }
       const body = await res.json().catch(() => null);
@@ -69,6 +69,9 @@ export function InquiryForm({ locale, d, initialInterest, initialMessage = "" }:
         </Field>
         <Field label={c.country} htmlFor="country" error={fields["country"]}>
           <Input id="country" maxLength={80} autoComplete="country-name" value={state.country} onChange={set("country")} />
+        </Field>
+        <Field label={c.nationality} htmlFor="nationality" error={fields["nationality"]}>
+          <Input id="nationality" maxLength={80} value={state.nationality} onChange={set("nationality")} />
         </Field>
       </div>
       <Field label={c.message} htmlFor="message" error={fields["message"]}>
