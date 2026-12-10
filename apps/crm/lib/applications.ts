@@ -35,3 +35,13 @@ export const REASON_REQUIRED: ReadonlySet<string> = new Set(["rejected", "withdr
 
 /** A fresh idempotency key per user intent; reused automatically if the same intent is retried (see useIntentKey). */
 export const newKey = () => crypto.randomUUID();
+
+export type JobStatus = "draft" | "published" | "paused" | "filled" | "expired";
+export const JOB_STATUSES: readonly JobStatus[] = ["draft", "published", "paused", "filled", "expired"];
+export type Job = {
+  id: string; employerId: string; employerName: string | null; title: string; titleAr: string | null; country: string; city: string | null;
+  positions: number; salaryMin: number | null; salaryMax: number | null; currency: string | null; grossNet: "gross" | "net" | null;
+  hoursPerWeek: number | null; accommodation: boolean | null; meals: boolean | null; eligibility: "inside" | "outside" | "both";
+  deadline: string | null; description: string | null; publicationStatus: JobStatus; publishedAt: string | null; salaryPublic: boolean;
+  applicationCount?: number; version: number;
+};

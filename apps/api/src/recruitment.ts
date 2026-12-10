@@ -22,7 +22,8 @@ const employerPatch = z.strictObject({
   version: z.number().int().positive(), name: Name.optional(), country: Country.nullable().optional(), status: z.enum(["active", "inactive"]).optional(),
 });
 const employerList = z.strictObject({ q: z.string().trim().min(1).max(100).optional(), status: z.enum(["active", "inactive"]).optional(), limit: z.coerce.number().int().min(1).max(200).default(100) });
-const applyBody = z.strictObject({ employerId: z.uuid(), position: Position });
+const applyBody = z.strictObject({ employerId: z.uuid(), position: Position.optional(), jobId: z.uuid().optional() })
+  .refine((b) => b.position || b.jobId, { message: "give a position or choose a job", path: ["position"] });
 const transitionBody = z.strictObject({ version: z.number().int().positive(), status: Status, reason: Text.optional(), note: Text.optional() });
 const correctBody = z.strictObject({ version: z.number().int().positive(), status: Status, reason: Text.min(3), note: Text.optional() });
 const primaryBody = z.strictObject({ version: z.number().int().positive() });
@@ -31,12 +32,12 @@ const idParam = z.strictObject({ id: z.uuid() });
 type Row = Record<string, any>;
 const toEmployer = (r: Row) => ({ id: r.id, legalEntityId: r.legal_entity_id, name: r.name, country: r.country, status: r.status, createdAt: r.created_at, updatedAt: r.updated_at, version: r.version });
 const toApplication = (r: Row) => ({
-  id: r.id, candidateId: r.candidate_id, employerId: r.employer_id, employerName: r.employer_name ?? null, position: r.position,
+  id: r.id, candidateId: r.candidate_id, employerId: r.employer_id, employerName: r.employer_name ?? null, position: r.position, jobId: r.job_id ?? null,
   status: r.status as ApplicationStatus, isPrimary: r.is_primary, submittedBy: r.submitted_by, submittedByName: r.submitted_by_name ?? null,
   submittedAt: r.submitted_at, statusChangedAt: r.status_changed_at, version: r.version,
   nextStatuses: TRANSITIONS[r.status as ApplicationStatus],
 });
-const APP_SELECT = `a.id, a.candidate_id, a.employer_id, a.position, a.status, a.is_primary, a.submitted_by, a.submitted_at, a.status_changed_at, a.version,
+const APP_SELECT = `a.id, a.candidate_id, a.employer_id, a.job_id, a.position, a.status, a.is_primary, a.submitted_by, a.submitted_at, a.status_changed_at, a.version,
   (SELECT e.name FROM employers e WHERE e.id = a.employer_id) AS employer_name,
   (SELECT u.display_name FROM users u WHERE u.id = a.submitted_by) AS submitted_by_name`;
 
@@ -130,14 +131,21 @@ export function registerRecruitmentRoutes(app: FastifyInstance, deps: { appPool:
         const emp = (await db.query("SELECT id, status FROM employers WHERE id=$1", [b.employerId])).rows[0];
         if (!emp) throw notFound("Employer");
         if (emp.status !== "active") throw new HttpError(422, "workflow.employer_inactive", "This employer is not active.");
+        let position = b.position;
+        if (b.jobId) {
+          const job = (await db.query("SELECT title, employer_id FROM jobs WHERE id=$1 AND archived_at IS NULL", [b.jobId])).rows[0];
+          if (!job || job.employer_id !== b.employerId) throw notFound("Job");
+          position ??= job.title;
+        }
         const r = await db.query(
-          "INSERT INTO employer_applications (legal_entity_id, candidate_id, employer_id, position, submitted_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-          [cand.legal_entity_id, id, b.employerId, b.position, ctx.userId],
+          "INSERT INTO employer_applications (legal_entity_id, candidate_id, employer_id, position, submitted_by, job_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
+          [cand.legal_entity_id, id, b.employerId, position, ctx.userId, b.jobId ?? null],
         ).catch((e) => {
           if (e.code === "23505") throw new HttpError(409, "conflict.duplicate_application", "This candidate has already been submitted to this employer for this position.");
+          if (e.code === "P0001" && e.hint === "rule.job_closed") throw new HttpError(409, "rule.job_closed", "This job is not open for applications.");
           throw e;
         });
-        await audit(db, ctx.userId, "application.submitted", "application", r.rows[0].id, { candidateId: id, employerId: b.employerId, position: b.position }, req.id);
+        await audit(db, ctx.userId, "application.submitted", "application", r.rows[0].id, { candidateId: id, employerId: b.employerId, position, jobId: b.jobId ?? null }, req.id);
         const row = (await db.query(`SELECT ${APP_SELECT} FROM employer_applications a WHERE a.id=$1`, [r.rows[0].id])).rows[0];
         return { status: 201, body: toApplication(row) };
       }),
