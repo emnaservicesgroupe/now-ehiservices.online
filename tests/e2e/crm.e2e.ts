@@ -662,6 +662,84 @@ try {
   assert.equal((await w.goto(publicJobUrl))?.status(), 404, "a paused job's public page is gone");
   ok("a paused job disappears from the website and its page answers 404");
 
+  // ------------------------------------------------------------------ 10. CANDIDATE DETAILS: contacts, passport (encrypted, reveal, check), family
+  await alice.goto(detailUrl);
+  const contacts = alice.getByTestId("contacts");
+  await contacts.getByText("No contacts yet").waitFor();
+  await contacts.getByRole("button", { name: "Add contact" }).click();
+  await alice.getByLabel(/^Number or address/).fill("069 123 4567");
+  await contacts.getByRole("button", { name: "Add", exact: true }).click();
+  await contacts.getByText("Please check the highlighted fields.").waitFor();
+  await alice.getByLabel(/^Number or address/).fill("00355 69 123 4567");
+  await alice.getByLabel("Make primary").check();
+  await contacts.getByRole("button", { name: "Add", exact: true }).dblclick();
+  await contacts.getByText("00355 69 123 4567").waitFor();
+  assert.equal(await alice.getByTestId("contact").count(), 1, "a double click adds the contact once");
+  await contacts.getByText("Primary", { exact: true }).waitFor();
+  ok("contacts: local-format phone refused, international number added once and marked primary");
+
+  const pass = alice.getByTestId("passports");
+  await pass.getByRole("button", { name: "Add passport" }).click();
+  await alice.getByLabel(/^Passport number/).fill("bk 1234567");
+  await alice.getByLabel(/^Date of expiry/).fill("2020-05-01");
+  await alice.getByLabel(/^Date of issue/).fill("2015-05-02");
+  await pass.getByRole("button", { name: "Add", exact: true }).click();
+  await alice.getByTestId("passport-number").getByText("•••• 4567").waitFor();
+  await pass.getByText("Expired").waitFor();
+  assert.equal(await alice.getByText("BK1234567").count(), 0, "the full number is not on the page until asked for");
+  await pass.getByRole("button", { name: "Show number" }).click();
+  await alice.getByTestId("passport-number").getByText("BK1234567").waitFor();
+  await pass.getByText("Viewing the full number is recorded in the audit log.").waitFor();
+  await pass.getByRole("button", { name: "Hide" }).click();
+  await alice.getByTestId("passport-number").getByText("•••• 4567").waitFor();
+  await pass.getByRole("button", { name: "Mark as checked" }).click();
+  await pass.getByRole("button", { name: "Undo check" }).waitFor();
+  ok("passport stored masked, full number only on request (audited), expiry flagged, passport checked");
+
+  await pass.getByRole("button", { name: "Add passport" }).click();
+  await alice.getByLabel(/^Passport number/).fill("BN7654321");
+  await alice.getByLabel(/^Date of expiry/).fill("2034-05-01");
+  await pass.getByRole("button", { name: "Add", exact: true }).click();
+  await pass.getByText("Previous passport").waitFor();
+  assert.equal(await pass.getByText("Current passport").count(), 1, "one current passport");
+  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2034-05-01"; i++) await alice.waitForTimeout(100);
+  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2034-05-01", "the current passport's expiry is shown on the profile");
+  ok("a renewal becomes the current passport, the old one stays on file, and the profile shows the new expiry");
+
+  const fam = alice.getByTestId("family");
+  await fam.getByRole("button", { name: "Add family member" }).click();
+  await fam.getByLabel(/^Relation/).selectOption("child");
+  await fam.getByLabel(/^Given names/).fill("Yasmine");
+  await fam.getByLabel(/^Date of birth/).fill("2016-03-04");
+  await fam.getByLabel(/^Dependent/).check();
+  await fam.getByRole("button", { name: "Add", exact: true }).click();
+  await fam.getByText("Yasmine").waitFor();
+  await fam.getByText("Dependent", { exact: true }).waitFor();
+  await fam.getByRole("button", { name: "Add family member" }).click();
+  await fam.getByLabel(/^Relation/).selectOption("spouse");
+  await fam.getByLabel(/^Given names/).fill("Leila");
+  await fam.getByRole("button", { name: "Add", exact: true }).click();
+  await fam.getByText("Leila").waitFor();
+  const members = await alice.getByTestId("family-member").allInnerTexts();
+  assert.ok(members.length === 2 && members[0]!.includes("Leila") && members[1]!.includes("Yasmine"), `spouse first, then children: ${members.join(" | ")}`);
+  await alice.screenshot({ path: `${shotDir}/18-candidate-details.png`, fullPage: true });
+  await a11y(alice, "candidate details (EN)");
+  ok("family: dependent child and spouse recorded (parents stay on the profile)");
+
+  const bobDetails = await bob.evaluate(async (u) => (await fetch(`/api/v1/candidates/${u.split("/").pop()}/details`)).status, detailUrl);
+  assert.ok(bobDetails === 401 || bobDetails === 404, `Bob's API call is refused (${bobDetails})`);
+  ok("STAFF ISOLATION: Bob cannot read Alice's candidate contacts, passports or family");
+
+  await m.goto(detailUrl); // mobile, Arabic
+  await m.getByText("جوازات السفر").waitFor();
+  await m.getByText("•••• 4321").waitFor();
+  await m.getByText("مُعال", { exact: true }).waitFor();
+  const ovCand = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovCand <= 1, `no horizontal scroll on candidate details (mobile AR), overflow ${ovCand}px`);
+  await m.screenshot({ path: `${shotDir}/19-candidate-details-mobile-ar.png`, fullPage: true });
+  await a11y(m, "candidate details (mobile, AR RTL)");
+  ok("candidate details in Arabic on mobile with no overflow");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

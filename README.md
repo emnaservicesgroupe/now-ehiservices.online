@@ -25,7 +25,7 @@
 | Area | Where | Verified by |
 |---|---|---|
 | Money, permissions, RLS database, auth + sessions + MFA, candidates, employers + employer applications (status machine, history, primary), job orders + public job list, candidate photo + Albania I-Form download, website-inquiry API | `packages/*`, `apps/api` | 173 automated tests on a real PostgreSQL (`pnpm test`) |
-| Staff CRM (AR/EN, RTL, responsive): login, forced MFA, dashboard, candidates, employers, employer applications with colour-coded statuses and history, jobs, website inbox | `apps/crm` | 90-check real-browser suite incl. accessibility (`pnpm e2e`) |
+| Staff CRM (AR/EN, RTL, responsive): login, forced MFA, dashboard, candidates, employers, employer applications with colour-coded statuses and history, jobs, website inbox | `apps/crm` | 98-check real-browser suite incl. accessibility (`pnpm e2e`) |
 | Public website (AR/EN, RTL, static, SEO) with a working contact form → CRM inbox | `apps/web` | same suite |
 | Docker images, Traefik load balancer, hardened Compose stack | [`infrastructure/docker/`](infrastructure/docker) | bundles run natively in production mode (`pnpm verify:bundle`); Compose security properties asserted (`pnpm verify:compose`). **Images themselves not yet built — no Docker daemon in the authoring sandbox.** |
 
