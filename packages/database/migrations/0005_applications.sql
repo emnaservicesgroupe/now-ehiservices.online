@@ -1,4 +1,4 @@
--- 0004_applications: employers and employer applications with a database-enforced state machine.
+-- 0005_applications: employers and employer applications with a database-enforced state machine.
 -- Design: a candidate is "applied" ONLY when an application row exists (created by an explicit submit). Every status change is
 -- validated, stamped and written to an append-only history by triggers, so no code path (API bug, future module, manual SQL as
 -- the app role) can skip validation, reasons or history.

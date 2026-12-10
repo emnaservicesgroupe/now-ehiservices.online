@@ -267,6 +267,7 @@ try {
   await signIn(ar, seed.users.alice.email);
   await ar.waitForURL(`${BASE}/`);
   await ar.getByRole("button", { name: "العربية" }).click();
+  await ar.waitForFunction(() => document.documentElement.dir === "rtl"); // let the switch finish before navigating away
   await ar.goto(detailUrl);
   await ar.getByRole("heading", { name: "طلبات أصحاب العمل" }).waitFor();
   await ar.locator(".gb-tone-success", { hasText: "تم التقديم لصاحب العمل" }).first().waitFor();

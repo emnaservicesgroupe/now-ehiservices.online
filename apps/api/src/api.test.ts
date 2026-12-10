@@ -152,7 +152,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     const keys = await generateKeyPair("EdDSA", { crv: "Ed25519" });
     baseDeps = {
       appPool, authPool, jwt: keys, mfaKey: Buffer.alloc(32, 9), now: () => new Date(clock),
-      accessTtlSec: 600, refreshIdleSec: 7 * 86_400, refreshAbsoluteSec: 30 * 86_400, maxFailedAttempts: 5, lockoutSec: 900,
+      accessTtlSec: 600, refreshIdleSec: 7 * 86_400, refreshAbsoluteSec: 30 * 86_400, maxFailedAttempts: 5, accountMaxFailedAttempts: 50, lockoutSec: 900,
       allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000, public: 100_000 }, logger: false,
     };
     app = await buildApp(baseDeps);
@@ -247,6 +247,65 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     clock -= 901_000;
     const { rows } = await admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action IN ('auth.login_failed','auth.login_blocked') AND actor_id=$1", [ids.bob]);
     expect(rows[0].n).toBeGreaterThanOrEqual(5);
+  });
+
+  // ---------------------------------------------------------------- lockout cannot be aimed at a colleague
+  const loginFrom = (a: Awaited<ReturnType<typeof buildApp>>, ipAddr: string, e: string, password = PW) =>
+    a.inject({ method: "POST", url: "/api/v1/auth/login", headers: BROWSER, remoteAddress: ipAddr, payload: { email: e, password } });
+  const mkUser = async (name: string) => {
+    const id = randomUUID(), em = `${name}-${id.slice(0, 8)}@gb.test`;
+    await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,$2,$3)", [id, em, name]);
+    await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, await hashPassword(PW)]);
+    return { id, em };
+  };
+
+  it("5 failures lock out only the address they came from: the real user still signs in from elsewhere", async () => {
+    const v = await mkUser("victim");
+    for (let i = 0; i < 6; i++) expect((await loginFrom(app, "203.0.113.66", v.em, "bad")).statusCode).toBe(401);
+    const attacker = await loginFrom(app, "203.0.113.66", v.em); // even the right password is refused from that address
+    expect(attacker.statusCode).toBe(401);
+    expect(j(attacker).error.code).toBe("auth.invalid_credentials"); // same generic error: the lock reveals nothing
+    expect((await loginFrom(app, "198.51.100.7", v.em)).statusCode).toBe(200); // the victim, from their own address
+    const blocked = await admin.query("SELECT detail->>'reason' AS r FROM audit_events WHERE action='auth.login_blocked' AND actor_id=$1", [v.id]);
+    expect(blocked.rows.map((r) => r.r)).toContain("ip_locked");
+  });
+
+  it("an expired lock starts a fresh count instead of re-locking on the next mistake", async () => {
+    const v = await mkUser("forgetful");
+    for (let i = 0; i < 5; i++) await loginFrom(app, "203.0.113.70", v.em, "bad");
+    clock += 901_000;
+    try {
+      expect((await loginFrom(app, "203.0.113.70", v.em, "bad")).statusCode).toBe(401); // one more typo after the lock
+      expect((await loginFrom(app, "203.0.113.70", v.em)).statusCode).toBe(200);         // ...is not a new lockout
+    } finally { clock -= 901_000; }
+  });
+
+  it("many failures spread over many addresses still lock the whole account (distributed guessing backstop)", async () => {
+    const v = await mkUser("target");
+    const strict = await buildApp({ ...baseDeps, accountMaxFailedAttempts: 6 });
+    await strict.ready();
+    try {
+      for (let i = 0; i < 6; i++) expect((await loginFrom(strict, `192.0.2.${10 + (i % 3)}`, v.em, "bad")).statusCode).toBe(401); // 2 per address
+      expect((await loginFrom(strict, "198.51.100.99", v.em)).statusCode).toBe(401); // fresh address, right password: account lock
+      clock += 901_000;
+      expect((await loginFrom(strict, "198.51.100.99", v.em)).statusCode).toBe(200);
+    } finally { clock -= 901_000; await strict.close(); }
+  });
+
+  it("route rate limits are shared by every API replica (counted in PostgreSQL, keys stored hashed)", async () => {
+    await admin.query("DELETE FROM rate_limit_hits");
+    const cfg = { ...baseDeps, rateLimit: { global: 100_000, login: 3, public: 100_000 } };
+    const [a, b] = [await buildApp(cfg), await buildApp(cfg)];
+    await Promise.all([a.ready(), b.ready()]);
+    try {
+      const codes: number[] = [];
+      for (const replica of [a, b, a, b, a]) codes.push((await loginFrom(replica, "192.0.2.200", "nobody@gb.test", "x")).statusCode);
+      expect(codes).toEqual([401, 401, 401, 429, 429]); // one limit of 3 across both replicas, not 3 each
+      expect((await loginFrom(b, "192.0.2.201", "nobody@gb.test", "x")).statusCode).toBe(401); // other clients unaffected
+      const keys = (await admin.query("SELECT key FROM rate_limit_hits")).rows.map((r) => r.key as string);
+      expect(keys.length).toBeGreaterThan(0);
+      for (const k of keys) { expect(k).toMatch(/^[0-9a-f]{64}$/); expect(k).not.toContain("192.0.2"); }
+    } finally { await Promise.all([a.close(), b.close()]); }
   });
 
   // ---------------------------------------------------------------- refresh rotation
@@ -595,6 +654,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     });
 
     it("is rate limited per IP", async () => {
+      await admin.query("DELETE FROM rate_limit_hits"); // the shared counter also holds the earlier tests' submissions
       const limited = await buildApp({ ...baseDeps, rateLimit: { global: 100_000, login: 100_000, public: 3 } });
       await limited.ready();
       const codes: number[] = [];

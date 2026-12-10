@@ -1,7 +1,7 @@
 // Bundles the API and the migration runner into self-contained files for the production image.
 // Only the native Argon2 binding stays external (it is installed per-platform inside the image).
 import { build } from "esbuild";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
 const common = {
   bundle: true, platform: "node", format: "esm", target: "node22", sourcemap: true, logLevel: "warning",
@@ -10,6 +10,8 @@ const common = {
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 };
 
+// Start from an empty folder: a renamed or removed migration must never linger in the shipped bundle and get applied twice.
+await rm("dist/api", { recursive: true, force: true });
 await mkdir("dist/api", { recursive: true });
 await build({ ...common, entryPoints: ["apps/api/src/main.ts"], outfile: "dist/api/main.mjs" });
 await build({ ...common, entryPoints: ["packages/database/src/cli.ts"], outfile: "dist/api/migrate.mjs" });

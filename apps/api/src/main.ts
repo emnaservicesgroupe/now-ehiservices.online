@@ -54,6 +54,7 @@ const app = await buildApp({
   refreshIdleSec: num("REFRESH_IDLE_SEC", 7 * 86_400),
   refreshAbsoluteSec: num("REFRESH_ABSOLUTE_SEC", 30 * 86_400),
   maxFailedAttempts: num("MAX_FAILED_ATTEMPTS", 5),
+  accountMaxFailedAttempts: num("ACCOUNT_MAX_FAILED_ATTEMPTS", 50),
   lockoutSec: num("LOCKOUT_SEC", 900),
   allowedOrigins: (env["ALLOWED_ORIGINS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   cookieSecure: prod || env["COOKIE_SECURE"] === "true",
