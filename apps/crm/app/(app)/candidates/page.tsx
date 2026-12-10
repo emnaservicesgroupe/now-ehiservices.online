@@ -8,9 +8,10 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
-import type { Candidate, CandidatePage, Sex } from "@/lib/candidates";
+import { passportState, type Candidate, type CandidatePage, type Sex } from "@/lib/candidates";
 import { STATUS_TONE, type ApplicationStatus } from "@/lib/applications";
 import { CandidateAvatar } from "@/components/candidate-avatar";
+import { DESTINATION_CODES, NATIONALITIES } from "@/components/candidate-fields";
 
 const STATUSES = Object.keys(STATUS_TONE) as ApplicationStatus[];
 type View = "cards" | "table";
@@ -25,7 +26,12 @@ function CandidatesView() {
   const sex = (sp.get("sex") ?? "") as Sex | "";
   const q = sp.get("q") ?? "";
   const appStatus = sp.get("applicationStatus") ?? "";
+  const nationality = sp.get("nationality") ?? "";
+  const destination = sp.get("destinationCountry") ?? "";
+  const profession = sp.get("profession") ?? "";
+  const passport = sp.get("passport") ?? "";
   const [qInput, setQInput] = useState(q);
+  const [profInput, setProfInput] = useState(profession);
   const [items, setItems] = useState<CandidatePage["items"]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -48,7 +54,7 @@ function CandidatesView() {
     const my = ++seq.current;
     setLoading(true); setError(null);
     try {
-      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(after ? { cursor: after } : {}) });
+      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(nationality ? { nationality } : {}), ...(destination ? { destinationCountry: destination } : {}), ...(profession ? { profession } : {}), ...(passport ? { passport } : {}), ...(after ? { cursor: after } : {}) });
       const page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
       if (my !== seq.current) return; // a newer request superseded this one
       setItems((prev) => (after ? [...prev, ...page.items] : page.items));
@@ -58,17 +64,26 @@ function CandidatesView() {
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [sex, q, appStatus, t]);
+  }, [sex, q, appStatus, nationality, destination, profession, passport, t]);
 
   useEffect(() => { void load(null); }, [load]);
   useEffect(() => { setQInput(q); }, [q]);
+  useEffect(() => { setProfInput(profession); }, [profession]);
 
-  const setParam = (k: string, v: string) => {
+  const setParams = (changes: Record<string, string>) => {
     const p = new URLSearchParams(sp.toString());
-    if (v) p.set(k, v); else p.delete(k);
+    for (const [k, v] of Object.entries(changes)) { if (v) p.set(k, v); else p.delete(k); }
     router.replace(`${path}${p.size ? `?${p}` : ""}`);
   };
-  const filtered = Boolean(sex || q || appStatus);
+  const setParam = (k: string, v: string) => setParams({ [k]: v });
+  const filtered = Boolean(sex || q || appStatus || nationality || destination || profession || passport);
+  const byName = (codes: readonly string[]) => [...codes].sort((a, b) => (t.person.countries[a] ?? a).localeCompare(t.person.countries[b] ?? b));
+  const passportChip = (c: Candidate) => {
+    const st = passportState(c.passportExpiry);
+    if (st === "expired") return <StatusChip tone="danger">{t.person.passportExpired}</StatusChip>;
+    if (st === "soon") return <StatusChip tone="attention">{t.person.passportSoon}</StatusChip>;
+    return null;
+  };
   const showApps = can("application:view");
   const sexLabel = (s: Sex) => (s === "male" ? t.common.male : s === "female" ? t.common.female : t.common.unknown);
   const fullName = (c: Candidate) => `${c.givenNames} ${c.familyName}`;
@@ -101,7 +116,7 @@ function CandidatesView() {
       </div>
 
       <Card className="p-3 sm:p-4">
-        <form role="search" className="flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setParam("q", qInput.trim()); }}>
+        <form role="search" className="flex flex-col gap-3 sm:flex-row" onSubmit={(e) => { e.preventDefault(); setParams({ q: qInput.trim(), profession: profInput.trim() }); }}>
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
             <Input aria-label={t.common.search} placeholder={t.cand.searchPh} value={qInput} onChange={(e) => setQInput(e.target.value)} className="ps-9" />
@@ -118,6 +133,23 @@ function CandidatesView() {
           )}
           <Button type="submit" variant="secondary">{t.common.search}</Button>
         </form>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <Select aria-label={t.cand.filterNationality} value={nationality} onChange={(e) => setParam("nationality", e.target.value)}>
+            <option value="">{t.cand.filterNationality}: {t.cand.any}</option>
+            {byName(NATIONALITIES).map((c) => <option key={c} value={c}>{t.person.countries[c]}</option>)}
+          </Select>
+          <Select aria-label={t.cand.filterDestination} value={destination} onChange={(e) => setParam("destinationCountry", e.target.value)}>
+            <option value="">{t.cand.filterDestination}: {t.cand.any}</option>
+            {byName(DESTINATION_CODES).map((c) => <option key={c} value={c}>{t.person.countries[c]}</option>)}
+          </Select>
+          <Select aria-label={t.cand.filterPassport} value={passport} onChange={(e) => setParam("passport", e.target.value)}>
+            <option value="">{t.cand.filterPassport}: {t.cand.any}</option>
+            <option value="expired">{t.cand.passportExpiredOpt}</option><option value="soon">{t.cand.passportSoonOpt}</option><option value="missing">{t.cand.passportMissingOpt}</option>
+          </Select>
+          <Input aria-label={t.cand.filterProfession} placeholder={t.cand.filterProfession} maxLength={120} value={profInput} onChange={(e) => setProfInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setParams({ q: qInput.trim(), profession: profInput.trim() }); } }} />
+          {filtered && <Button type="button" variant="secondary" onClick={() => { setQInput(""); setProfInput(""); router.replace(path); }}>{t.cand.clearFilters}</Button>}
+        </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-medium text-slate-700" aria-live="polite">{total !== null && f(t.common.showing, { n: items.length, total })}</p>
           {/* Table needs width: the switch is offered from tablet size up; phones always get cards. */}
@@ -152,6 +184,12 @@ function CandidatesView() {
                     </span>
                   </span>
                   <span className="text-sm text-slate-700">{sexLabel(c.sex)}{country(c) ? ` · ${country(c)}` : ""}</span>
+                  {(c.profession || c.nationality) && (
+                    <span className="min-w-0 truncate text-sm text-slate-700" title={[c.profession, c.nationality && t.person.countries[c.nationality]].filter(Boolean).join(" · ")}>
+                      {[c.profession, c.nationality ? (t.person.countries[c.nationality] ?? c.nationality) : null].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                  {passportChip(c) && <span>{passportChip(c)}</span>}
                   {showApps && <span className="mt-auto">{employerChip(c)}</span>}
                 </Link>
               </li>
@@ -164,7 +202,7 @@ function CandidatesView() {
                 <thead className="bg-brand-50 text-start text-xs uppercase tracking-wide text-slate-600">
                   <tr>
                     <th scope="col" className="w-16 px-4 py-3 text-start font-semibold"><span className="sr-only">{t.photo.title}</span></th>
-                    {[t.cand.fileNo, t.cand.name, t.cand.sex, ...(showApps ? [t.rec.colEmployer] : []), t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}
+                    {[t.cand.fileNo, t.cand.name, t.cand.sex, t.cand.colProfession, t.cand.colPassport, ...(showApps ? [t.rec.colEmployer] : []), t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -174,6 +212,8 @@ function CandidatesView() {
                       <td className="px-4 py-3"><span className="ltr-iso font-mono text-xs">{c.fileNo}</span></td>
                       <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} className="font-medium text-navy-900 underline-offset-2 hover:underline">{fullName(c)}</Link></td>
                       <td className="px-4 py-3 text-slate-700">{sexLabel(c.sex)}</td>
+                      <td className="px-4 py-3 text-slate-700">{c.profession ?? "—"}</td>
+                      <td className="px-4 py-3">{passportChip(c) ?? <span className="text-slate-600">{c.passportExpiry ?? "—"}</span>}</td>
                       {showApps && <td className="px-4 py-3">{employerChip(c)}</td>}
                       <td className="px-4 py-3 text-slate-600">{date(c.createdAt)}</td>
                     </tr>

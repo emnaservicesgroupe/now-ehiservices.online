@@ -215,6 +215,50 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     expect((await app.inject({ method: "PATCH", url: `/api/v1/candidates/${c.id}`, headers: bearer(tok["alice"]!), payload: { version: c.version, motherGivenNames: "Stale" } })).statusCode).toBe(409);
   });
 
+  it("profession, nationality and passport expiry are stored, normalised, validated, changed and cleared", async () => {
+    const r = await mk(tok["alice"]!, { profession: "  Welder ", nationality: "tn", passportExpiry: "2031-05-20" });
+    expect(r.statusCode).toBe(201);
+    expect(j(r)).toMatchObject({ profession: "Welder", nationality: "TN", passportExpiry: "2031-05-20" });
+    for (const bad of [{ nationality: "TUN" }, { nationality: "1A" }, { profession: "" }, { profession: "x".repeat(121) }, { passportExpiry: "2031-02-30" }, { passportExpiry: "20/05/2031" }, { passportExpiry: "1949-12-31" }, { passportExpiry: "2101-01-01" }]) {
+      expect((await mk(tok["alice"]!, bad)).statusCode, JSON.stringify(bad)).toBe(422);
+    }
+    const c = j(r);
+    const up = j(await app.inject({ method: "PATCH", url: `/api/v1/candidates/${c.id}`, headers: bearer(tok["alice"]!), payload: { version: c.version, profession: "CNC Operator", passportExpiry: null } }));
+    expect(up).toMatchObject({ profession: "CNC Operator", passportExpiry: null, nationality: "TN" });
+  });
+
+  it("list filters: nationality, destination, profession words and passport status (expired / within 7 months / missing) — combined filters narrow, counts match, others' candidates never leak", async () => {
+    const day = (offsetDays: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + offsetDays); return d.toISOString().slice(0, 10); };
+    const tag = `Zorbatron${randomUUID().slice(0, 6)}`;
+    const mkc = (extra: object) => mk(tok["alice"]!, { profession: tag, ...extra }).then(j);
+    const expired = await mkc({ nationality: "TN", destinationCountry: "AL", passportExpiry: day(-40) });
+    const soon = await mkc({ nationality: "TN", destinationCountry: "RO", passportExpiry: day(150) });   // about 5 months
+    const fine = await mkc({ nationality: "MA", destinationCountry: "AL", passportExpiry: day(400) });   // more than 7 months
+    const missing = await mkc({ nationality: "MA", destinationCountry: "AL" });
+    await mk(tok["bob"]!, { profession: tag, nationality: "TN", passportExpiry: day(-5) });             // Bob's: must never show for Alice
+    const list = async (q: string, t = "alice") => j(await app.inject({ url: `/api/v1/candidates?profession=${tag}&${q}`, headers: bearer(tok[t]!) }));
+    const idsOf = (page: any) => page.items.map((x: any) => x.id).sort();
+    expect(idsOf(await list(""))).toEqual([expired.id, soon.id, fine.id, missing.id].sort());
+    expect(idsOf(await list("passport=expired"))).toEqual([expired.id]);
+    expect(idsOf(await list("passport=soon"))).toEqual([soon.id]);
+    expect(idsOf(await list("passport=missing"))).toEqual([missing.id]);
+    expect(idsOf(await list("nationality=MA"))).toEqual([fine.id, missing.id].sort());
+    expect(idsOf(await list("destinationCountry=RO"))).toEqual([soon.id]);
+    const both = await list("nationality=TN&destinationCountry=AL");
+    expect(idsOf(both)).toEqual([expired.id]);
+    expect(both.total).toBe(1);
+    expect(idsOf(await list("nationality=ma"))).toEqual([fine.id, missing.id].sort()); // lower-case is normalised: same answer
+    // The profession filter matches words inside, case-insensitively, and treats % and _ literally.
+    expect((await app.inject({ url: `/api/v1/candidates?profession=${tag.toLowerCase().slice(2, 9)}`, headers: bearer(tok["alice"]!) }).then(j)).items.length).toBeGreaterThanOrEqual(4);
+    expect((await app.inject({ url: "/api/v1/candidates?profession=%25", headers: bearer(tok["alice"]!) }).then(j)).items.length).toBe(0);
+    // Bob sees only his own candidate under the same filter; the owner sees all five.
+    expect((await list("", "bob")).total).toBe(1);
+    expect((await list("", "owner")).total).toBe(5);
+    for (const bad of ["passport=never", "nationality=TUN", "destinationCountry=1", "profession="]) {
+      expect((await app.inject({ url: `/api/v1/candidates?${bad}`, headers: bearer(tok["alice"]!) })).statusCode, bad).toBe(422);
+    }
+  });
+
   it("photo: stores versions, serves the latest, ignores an identical re-upload, keeps history", async () => {
     const c = j(await mk(tok["alice"]!, full));
     const p1 = (await real(360, 470, 1)), p2 = (await real(400, 500, 2));

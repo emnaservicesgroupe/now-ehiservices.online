@@ -284,6 +284,9 @@ try {
   await alice.getByLabel("Date of birth").fill("1990-01-01");
   await alice.getByLabel(/Father's given/).fill("Ahmed");
   await alice.getByLabel(/Mother's given/).fill("Fatma");
+  await alice.getByLabel("Profession", { exact: true }).fill("Welder");
+  await alice.getByLabel("Nationality").selectOption({ label: "Tunisia" });
+  await alice.getByLabel("Passport expiry date").fill("2020-01-01"); // already passed
   await alice.getByRole("button", { name: "Save changes" }).click();
   await alice.getByText("Changes saved.").waitFor();
   const panel = alice.getByTestId("iform-panel");
@@ -360,6 +363,28 @@ try {
   await alice.reload();
   await alice.getByTestId("candidate-card").nth(2).waitFor();
   ok("card view: photo, name, file number, country and status chips; the card view is remembered after a reload");
+
+  // ---- profession / nationality / passport on the card, and the list filters
+  const welder = alice.getByTestId("candidate-card").filter({ hasText: "Welder" });
+  await welder.getByText("Welder · Tunisia").waitFor();
+  await welder.getByText("Passport expired").waitFor();
+  await a11y(alice, "candidates list (cards, filters and passport chip)");
+  await alice.getByLabel("Passport", { exact: true }).selectOption("expired");
+  await alice.getByText("Showing 1 of 1").waitFor();
+  await alice.getByLabel("Nationality", { exact: true }).selectOption({ label: "Tunisia" });
+  await alice.getByText("Showing 1 of 1").waitFor();
+  await alice.getByLabel("Nationality", { exact: true }).selectOption({ label: "Morocco" });
+  await alice.getByText("No candidates match").waitFor();
+  await alice.getByRole("button", { name: "Clear filters" }).click();
+  await alice.getByText("Showing 3 of 3").waitFor();
+  await alice.getByLabel("Profession contains").fill("weld");
+  await alice.getByLabel("Profession contains").press("Enter");
+  await alice.getByText("Showing 1 of 1").waitFor();
+  await alice.getByLabel("Destination", { exact: true }).selectOption({ label: "Romania" });
+  await alice.getByText("No candidates match").waitFor();
+  await alice.getByRole("button", { name: "Clear filters" }).click();
+  await alice.getByText("Showing 3 of 3").waitFor();
+  ok("list filters (passport expired, nationality, profession words, destination) combine, show the exact count and clear; the passport chip appears on expired passports");
 
   await alice.getByTestId("candidate-card").nth(1).click(); // a candidate that is not Albania
   await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);

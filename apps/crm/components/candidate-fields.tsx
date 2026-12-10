@@ -7,6 +7,9 @@ export type { Draft };
 
 /** Countries offered as a destination. A managed reference list replaces this later (docs/10); the stored value is an ISO code. */
 const DESTINATIONS = ["AL", "RO", "CA", "HU", "BG", "HR", "SK", "GR", "CY", "AM"] as const;
+/** Nationalities offered (ISO codes). A managed reference list replaces this later (docs/10). */
+export const NATIONALITIES = ["TN", "DZ", "MA", "EG", "LY", "PK", "IN", "BD", "NP", "LK", "PH", "ID", "VN", "TR", "UA", "GE", "MD", "AL", "RO", "BG", "HU", "HR", "SK", "GR", "CY", "AM"] as const;
+export const DESTINATION_CODES = DESTINATIONS;
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Shared by create and edit so both forms validate and render identically. */
@@ -38,6 +41,20 @@ export function CandidateFields({ value, onChange, errors, disabled }: { value: 
           {text("fatherFamilyName", t.person.fatherFamily)}
           {text("motherGivenNames", t.person.motherGiven)}
           {text("motherFamilyName", t.person.motherFamily)}
+        </div>
+        <Field label={t.person.profession} htmlFor="profession" error={errors["profession"]} hint={t.person.professionHint}>
+          <Input id="profession" maxLength={120} autoComplete="off" disabled={disabled} value={value.profession} aria-invalid={Boolean(errors["profession"])} onChange={set("profession")} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t.person.nationality} htmlFor="nationality" error={errors["nationality"]}>
+            <Select id="nationality" disabled={disabled} value={value.nationality} onChange={set("nationality")}>
+              <option value="">{t.person.notSet}</option>
+              {NATIONALITIES.map((c) => <option key={c} value={c}>{t.person.countries[c]}</option>)}
+            </Select>
+          </Field>
+          <Field label={t.person.passportExpiry} htmlFor="passportExpiry" error={errors["passportExpiry"]} hint={t.person.passportExpiryHint}>
+            <Input id="passportExpiry" type="date" min="1950-01-01" max="2100-12-31" disabled={disabled} value={value.passportExpiry} aria-invalid={Boolean(errors["passportExpiry"])} onChange={set("passportExpiry")} />
+          </Field>
         </div>
         <Field label={t.person.destination} htmlFor="destinationCountry" error={errors["destinationCountry"]} hint={t.person.destinationHint}>
           <Select id="destinationCountry" disabled={disabled} value={value.destinationCountry} onChange={set("destinationCountry")}>

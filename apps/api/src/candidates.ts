@@ -22,9 +22,16 @@ const DateOfBirth = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
   return v >= "1900-01-01" && v <= new Date().toISOString().slice(0, 10);
 }, "must be a real date between 1900-01-01 and today");
 const Country2 = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "two-letter country code");
+/** The expiry printed on the passport: a real date, 1950 .. 2100. It may already be in the past (that is what the "expired" filter finds). */
+const PassportExpiry = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && v >= "1950-01-01" && v <= "2100-12-31";
+}, "must be a real date between 1950-01-01 and 2100-12-31");
+const Profession = z.string().trim().min(1).max(120);
 const details = {
   dateOfBirth: DateOfBirth, fatherGivenNames: PersonName, fatherFamilyName: PersonName,
   motherGivenNames: PersonName, motherFamilyName: PersonName, destinationCountry: Country2,
+  profession: Profession, nationality: Country2, passportExpiry: PassportExpiry,
 } as const;
 const createBody = z.strictObject({
   legalEntityId: z.uuid(),
@@ -34,6 +41,7 @@ const createBody = z.strictObject({
   departmentId: z.uuid().nullish(),
   dateOfBirth: details.dateOfBirth.nullish(), fatherGivenNames: details.fatherGivenNames.nullish(), fatherFamilyName: details.fatherFamilyName.nullish(),
   motherGivenNames: details.motherGivenNames.nullish(), motherFamilyName: details.motherFamilyName.nullish(), destinationCountry: details.destinationCountry.nullish(),
+  profession: details.profession.nullish(), nationality: details.nationality.nullish(), passportExpiry: details.passportExpiry.nullish(),
 });
 const patchBody = z.strictObject({
   version: z.number().int().positive(),
@@ -43,6 +51,7 @@ const patchBody = z.strictObject({
   departmentId: z.uuid().nullable().optional(),
   dateOfBirth: details.dateOfBirth.nullable().optional(), fatherGivenNames: details.fatherGivenNames.nullable().optional(), fatherFamilyName: details.fatherFamilyName.nullable().optional(),
   motherGivenNames: details.motherGivenNames.nullable().optional(), motherFamilyName: details.motherFamilyName.nullable().optional(), destinationCountry: details.destinationCountry.nullable().optional(),
+  profession: details.profession.nullable().optional(), nationality: details.nationality.nullable().optional(), passportExpiry: details.passportExpiry.nullable().optional(),
 });
 const listQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -51,12 +60,19 @@ const listQuery = z.strictObject({
   q: z.string().trim().min(1).max(100).optional(),
   /** Filter by the status of ANY of the candidate's employer applications, or "none" = never submitted to an employer. */
   applicationStatus: z.enum([...APPLICATION_STATUSES, "none"]).optional(),
+  nationality: Country2.optional(),
+  destinationCountry: Country2.optional(),
+  /** Words in the profession (contains, case-insensitive). */
+  profession: z.string().trim().min(1).max(120).optional(),
+  /** expired = the printed date has passed; soon = it passes within 7 months (the first alert threshold); missing = no date recorded. */
+  passport: z.enum(["expired", "soon", "missing"]).optional(),
 });
 const idParam = z.strictObject({ id: z.uuid() });
 const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
 
 const COLS = `id, file_no, legal_entity_id, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id, archived_at, created_at, updated_at, version,
-  date_of_birth::text AS date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country`;
+  date_of_birth::text AS date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country,
+  profession, nationality, passport_expiry::text AS passport_expiry`;
 
 /** The one application that represents a candidate in tables: the primary one if chosen, else the most recently changed.
  *  Evaluated under the caller's row-level security, so a user who may not see applications simply gets null. */
@@ -72,6 +88,7 @@ export const toCandidate = (r: Row) => ({
   assigneeUserId: r.assignee_user_id, archivedAt: r.archived_at, createdAt: r.created_at, updatedAt: r.updated_at, version: r.version,
   dateOfBirth: r.date_of_birth ?? null, fatherGivenNames: r.father_given_names ?? null, fatherFamilyName: r.father_family_name ?? null,
   motherGivenNames: r.mother_given_names ?? null, motherFamilyName: r.mother_family_name ?? null, destinationCountry: r.destination_country ?? null,
+  profession: r.profession ?? null, nationality: r.nationality ?? null, passportExpiry: r.passport_expiry ?? null,
 });
 
 const audit = (db: PoolClient, actor: string, action: string, subjectId: string, detail: Record<string, unknown>, requestId: string) =>
@@ -100,10 +117,12 @@ export function registerCandidateRoutes(
         const fileNo = (await db.query("SELECT gb.next_file_no($1) AS n", [body.legalEntityId])).rows[0].n as string;
         const r = await db.query(
           `INSERT INTO candidates (legal_entity_id, file_no, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id,
-             date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$7,$8,$9,$10,$11,$12,$13) RETURNING ${COLS}`,
+             date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country,
+             profession, nationality, passport_expiry)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING ${COLS}`,
           [body.legalEntityId, fileNo, body.givenNames, body.familyName, body.sex, body.departmentId ?? null, ctx.userId,
-            body.dateOfBirth ?? null, body.fatherGivenNames ?? null, body.fatherFamilyName ?? null, body.motherGivenNames ?? null, body.motherFamilyName ?? null, body.destinationCountry ?? null],
+            body.dateOfBirth ?? null, body.fatherGivenNames ?? null, body.fatherFamilyName ?? null, body.motherGivenNames ?? null, body.motherFamilyName ?? null, body.destinationCountry ?? null,
+            body.profession ?? null, body.nationality ?? null, body.passportExpiry ?? null],
         );
         await audit(db, ctx.userId, "candidate.created", r.rows[0].id, { fileNo }, req.id);
         return { status: 201, body: toCandidate(r.rows[0]) };
@@ -123,6 +142,14 @@ export function registerCandidateRoutes(
       if (q.sex) where.push(`sex = ${p(q.sex)}`);
       if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
       else if (q.applicationStatus) where.push(`EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id AND fa.status = ${p(q.applicationStatus)})`);
+      if (q.nationality) where.push(`nationality = ${p(q.nationality)}`);
+      if (q.destinationCountry) where.push(`destination_country = ${p(q.destinationCountry)}`);
+      if (q.profession) where.push(`profession ILIKE ${p(`%${escapeLike(q.profession)}%`)} ESCAPE '\\'`);
+      // "Today" is the operating day in Tirana (docs/01), not the database server's UTC day.
+      const tirana = "(now() AT TIME ZONE 'Europe/Tirane')::date";
+      if (q.passport === "expired") where.push(`passport_expiry < ${tirana}`);
+      else if (q.passport === "soon") where.push(`passport_expiry >= ${tirana} AND passport_expiry <= ${tirana} + interval '7 months'`);
+      else if (q.passport === "missing") where.push("passport_expiry IS NULL");
       if (q.q) { const n = p(`%${escapeLike(q.q)}%`); where.push(`(given_names ILIKE ${n} ESCAPE '\\' OR family_name ILIKE ${n} ESCAPE '\\' OR file_no ILIKE ${n} ESCAPE '\\')`); }
       // Exact count of what THIS actor may see under the same filters (BR: counters respect scope).
       const total = Number((await db.query(`SELECT count(*) AS n FROM candidates WHERE ${where.join(" AND ")}`, params)).rows[0].n);
@@ -163,6 +190,7 @@ export function registerCandidateRoutes(
       givenNames: "given_names", familyName: "family_name", sex: "sex", departmentId: "department_id",
       dateOfBirth: "date_of_birth", fatherGivenNames: "father_given_names", fatherFamilyName: "father_family_name",
       motherGivenNames: "mother_given_names", motherFamilyName: "mother_family_name", destinationCountry: "destination_country",
+      profession: "profession", nationality: "nationality", passportExpiry: "passport_expiry",
     };
     const sets: string[] = [];
     const params: unknown[] = [id, version];
