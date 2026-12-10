@@ -89,6 +89,26 @@ await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VA
 await admin.query(`INSERT INTO price_rules (legal_entity_id, partner_kind, agency_id, mode, amount, currency, valid_from, agreement_ref, created_by)
   SELECT $1, 'agency', a.id, 'priced', 1200, 'EUR', current_date - 30, 'Demo agreement', $2 FROM agencies a WHERE a.name = 'Kathmandu Manpower (demo)'`,
   [entity, users.owner.id]);
+// Ledger: a small chart of accounts, this month's open period and one posted service fee. Alice prepares entries; the
+// owner approves and posts. Bob has no ledger access.
+for (const p of ["ledger:view", "ledger:create"]) {
+  await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [users.alice.id, p]);
+}
+await admin.query("BEGIN");
+await admin.query("SELECT set_config('app.actor_id', $1, true)", [users.owner.id]);
+const ledgerAcc: Record<string, string> = {};
+for (const [code, name, kind] of [["1000", "Bank", "asset"], ["1100", "Receivables from agencies", "asset"], ["2000", "Payables to employers", "liability"],
+  ["4000", "Service fees", "income"], ["5000", "Recruitment costs", "expense"]] as const) {
+  ledgerAcc[code] = (await admin.query("SELECT gb.create_ledger_account($1,$2,$3,$4) AS id", [entity, code, name, kind])).rows[0].id;
+}
+await admin.query("SELECT gb.create_ledger_period($1, date_trunc('month', current_date)::date, (date_trunc('month', current_date) + interval '1 month - 1 day')::date)", [entity]);
+const demoAgency = (await admin.query("SELECT id FROM agencies WHERE name = 'Kathmandu Manpower (demo)'")).rows[0].id;
+const demoEntry = (await admin.query("SELECT gb.create_journal_entry($1, current_date, 'Service fee, demo candidate', $2::jsonb) AS id", [entity, JSON.stringify([
+  { accountId: ledgerAcc["1100"], debit: "1200.00", currency: "EUR", partyKind: "agency", partyId: demoAgency },
+  { accountId: ledgerAcc["4000"], credit: "1200.00", currency: "EUR" },
+])])).rows[0].id;
+for (const [v, a] of [[1, "submit"], [2, "approve"], [3, "post"]] as const) await admin.query("SELECT gb.journal_action($1,$2,$3,NULL)", [demoEntry, v, a]);
+await admin.query("COMMIT");
 // Alice also reviews employer documents (contracts, visas); Bob can add them but not review them.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'employer_document:review','all')", [users.alice.id]);
 // Alice may also download personal-data forms (the Albania I-Form) for the candidates she can see; Bob may not.

@@ -92,7 +92,7 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | FIN-04 | Idempotent transactions; confirmed immutable; reversals/refunds/credits | S1§10 | P2/P6 | A7 | Not Started |
 | FIN-05 | Milestone makes instalment **due**, never paid; notify accountant once | S3§12 | P6 | A6/A7 | Not Started |
 | FIN-06 | Receipt only for confirmed money, sequential numbers | S1§10 | P2/P6 | A7 | Not Started |
-| FIN-07 | Double-entry ledger, reconciliation, per-currency reports | S2§10 | P6 | A7 | Not Started |
+| FIN-07 | Double-entry ledger, reconciliation, per-currency reports | S2§10 | P6 | A7 | **In Progress**: chart of accounts, periods (close needs no pending entries; reopen owner-only with reason), entries that must balance per currency, maker-checker approval, gap-free JE numbers at posting, posted entries immutable (reversal with reason), trial balance and partner balance from posted lines (migration 0020, 8 tests). Invoices, payments and reconciliation not started |
 | FIN-08 | Expected margin vs contracted vs cash (regression example) | S1§10 | P6 | A7 | **Calculation implemented + tested** (`summarizeDeal`: €2,500/1,500/1,000/500 ⇒ 1,500/1,000/1,000/500; free employer; TND; overpayment credit); persistence/UI not started |
 | FIN-09 | Legal-fee guard per country/programme | S2§7 | P6 | A7 #10 | Not Started (needs D-22) |
 | AGR-01 | Agreement templates/versions, A4 PDF AR/EN/SQ, signed copies immutable | S1§10 | P6 | A7 | **Blocked** (D-20 texts) |

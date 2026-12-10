@@ -1201,6 +1201,49 @@ try {
   assert.equal(await aprice.getByText("300.00 EUR").count(), 0);
   ok("staff without the cost permission see the employer cost as hidden; a direct candidate has no sale price");
 
+  // ------------------------------------------------------------------ 20. LEDGER: balanced draft, maker-checker, posting, trial balance
+  await alice.goto(`${BASE}/ledger`);
+  await alice.getByTestId("ledger-entry").filter({ hasText: "Service fee, demo candidate" }).getByText("Posted").waitFor();
+  await alice.getByRole("button", { name: "New entry" }).click();
+  await alice.getByLabel("Description").fill("Agency fee, Bishal Gurung");
+  const lf = alice.getByTestId("ledger-line-form");
+  await lf.nth(0).getByLabel("Account").selectOption({ label: "1100 Receivables from agencies" });
+  await lf.nth(0).getByLabel("Amount").fill("500");
+  await lf.nth(0).getByLabel("Partner (optional)").selectOption({ label: "Kathmandu Manpower (demo) (agency)" });
+  await lf.nth(1).getByLabel("Account").selectOption({ label: "4000 Service fees" });
+  await lf.nth(1).getByLabel("Amount").fill("450");
+  await alice.getByTestId("ledger-form-totals").getByText(/difference 50\.00/).waitFor();
+  await lf.nth(1).getByLabel("Amount").fill("500");
+  await alice.getByRole("button", { name: "Save as draft" }).click();
+  await alice.getByText("Draft saved.").waitFor();
+  const aentry = alice.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" });
+  await aentry.getByRole("button", { name: /Agency fee, Bishal Gurung/ }).click();
+  await aentry.getByRole("button", { name: "Submit for approval" }).click();
+  await alice.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" }).getByText("Waiting for approval").waitFor();
+  await alice.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" }).getByRole("button", { name: /Agency fee/ }).click();
+  await alice.getByText("Someone else must approve an entry you prepared.").waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Approve" }).count(), 0);
+  await alice.screenshot({ path: `${shotDir}/33-ledger-staff.png`, fullPage: true });
+  await a11y(alice, "ledger");
+  ok("staff prepare a balanced entry and submit it, but cannot approve their own entry");
+
+  await owner.goto(`${BASE}/ledger`);
+  const oentry = () => owner.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" });
+  await oentry().getByRole("button", { name: /Agency fee/ }).click();
+  await oentry().getByRole("button", { name: "Approve" }).click();
+  await oentry().getByText("Approved", { exact: true }).waitFor();
+  await oentry().getByRole("button", { name: /Agency fee/ }).click();
+  await oentry().getByRole("button", { name: "Post", exact: true }).click();
+  await oentry().getByText("Posted", { exact: true }).waitFor();
+  await oentry().getByText(/^JE-\d{4}-\d{6}/).waitFor();
+  const tb = owner.getByTestId("trial-balance");
+  await tb.getByRole("row").filter({ hasText: "Receivables from agencies" }).getByText("1,700.00 EUR").first().waitFor();
+  await tb.getByRole("row").filter({ hasText: "Total EUR" }).getByText("1,700.00 EUR").first().waitFor();
+  await owner.getByText("Setup (owner only)").waitFor();
+  await owner.getByTestId("ledger-period").filter({ hasText: "Open" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/34-ledger-owner.png`, fullPage: true });
+  ok("the owner approves and posts the entry; it gets a number and the trial balance shows it");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
