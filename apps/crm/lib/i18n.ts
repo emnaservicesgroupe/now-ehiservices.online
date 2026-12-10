@@ -163,6 +163,7 @@ const en = {
     confirmMerge: "Keep {keep} and archive {other}?",
     mergedNotice: "This file was merged into another file and is archived.", openSurvivor: "Open the file that was kept",
   },
+  nav2: { label: "Results", back: "Back to results", prev: "Previous", next: "Next", position: "{n} of {total}", unsaved: "You have unsaved changes on this file. Leave without saving?" },
   asg: {
     title: "Who handles this file", creator: "Created by", owner: "Owner", assignee: "Assigned to", department: "Department",
     none: "Nobody", noDept: "No department", reassign: "Reassign", reason: "Reason", reasonHint: "Kept in the file's history.",
@@ -350,6 +351,7 @@ const ar: Dict = {
     confirmMerge: "الإبقاء على {keep} وأرشفة {other}؟",
     mergedNotice: "تم دمج هذا الملف في ملف آخر وهو مؤرشف.", openSurvivor: "افتح الملف الذي تم الإبقاء عليه",
   },
+  nav2: { label: "النتائج", back: "العودة إلى النتائج", prev: "السابق", next: "التالي", position: "{n} من {total}", unsaved: "لديك تعديلات غير محفوظة في هذا الملف. هل تريد المغادرة دون حفظ؟" },
   asg: {
     title: "من يتولى هذا الملف", creator: "أنشأه", owner: "المسؤول", assignee: "مُسند إلى", department: "القسم",
     none: "لا أحد", noDept: "بلا قسم", reassign: "إعادة الإسناد", reason: "السبب", reasonHint: "يُحفظ في سجل الملف.",

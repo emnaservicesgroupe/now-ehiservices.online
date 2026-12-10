@@ -12,6 +12,7 @@ import { passportState, type Candidate, type CandidatePage, type Sex } from "@/l
 import { STATUS_TONE, type ApplicationStatus } from "@/lib/applications";
 import { CandidateAvatar } from "@/components/candidate-avatar";
 import { DESTINATION_CODES, NATIONALITIES } from "@/components/candidate-fields";
+import { readList, rememberList } from "@/lib/list-return";
 
 const STATUSES = Object.keys(STATUS_TONE) as ApplicationStatus[];
 type View = "cards" | "table";
@@ -34,10 +35,19 @@ function CandidatesView() {
   const [profInput, setProfInput] = useState(profession);
   const [items, setItems] = useState<CandidatePage["items"]>([]);
   const [total, setTotal] = useState<number | null>(null);
+  const [sexCounts, setSexCounts] = useState<CandidatePage["sexCounts"] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
+  const currentUrl = `${path}${sp.size ? `?${sp}` : ""}`;
+  // Coming back from a file opened from this same list: reload as many rows as were shown, then restore the scroll.
+  const restore = useRef<{ loaded: number; scrollY: number } | null>(null);
+  useEffect(() => {
+    const r = readList();
+    if (r && r.url === currentUrl) restore.current = { loaded: r.loaded, scrollY: r.scrollY };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Cards are the default; the person's last choice is remembered on this device, and ?view=table|cards (a shared link) wins.
   const [pref, setPref] = useState<View>("cards");
@@ -55,10 +65,20 @@ function CandidatesView() {
     setLoading(true); setError(null);
     try {
       const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(nationality ? { nationality } : {}), ...(destination ? { destinationCountry: destination } : {}), ...(profession ? { profession } : {}), ...(passport ? { passport } : {}), ...(after ? { cursor: after } : {}) });
-      const page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
+      let page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
       if (my !== seq.current) return; // a newer request superseded this one
-      setItems((prev) => (after ? [...prev, ...page.items] : page.items));
-      setTotal(page.total); setCursor(page.nextCursor);
+      let rows = page.items;
+      const back = after ? null : restore.current;
+      restore.current = null;
+      while (back && rows.length < back.loaded && page.nextCursor) {
+        qs.set("cursor", page.nextCursor);
+        page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
+        if (my !== seq.current) return;
+        rows = [...rows, ...page.items];
+      }
+      setItems((prev) => (after ? [...prev, ...rows] : rows));
+      setTotal(page.total); setSexCounts(page.sexCounts); setCursor(page.nextCursor);
+      if (back) requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, back.scrollY)));
     } catch (e) {
       if (my === seq.current) setError(errorMessage(t, e));
     } finally {
@@ -76,6 +96,9 @@ function CandidatesView() {
     router.replace(`${path}${p.size ? `?${p}` : ""}`);
   };
   const setParam = (k: string, v: string) => setParams({ [k]: v });
+  // Opening a file remembers this list for "Back to results" and previous/next on the file.
+  const remember = () => rememberList({ url: currentUrl, ids: items.map((c) => c.id), loaded: items.length, scrollY: window.scrollY });
+  const withCount = (label: string, n: number | undefined) => (sexCounts && n !== undefined ? `${label} (${n})` : label);
   const filtered = Boolean(sex || q || appStatus || nationality || destination || profession || passport);
   const byName = (codes: readonly string[]) => [...codes].sort((a, b) => (t.person.countries[a] ?? a).localeCompare(t.person.countries[b] ?? b));
   const passportChip = (c: Candidate) => {
@@ -122,7 +145,10 @@ function CandidatesView() {
             <Input aria-label={t.common.search} placeholder={t.cand.searchPh} value={qInput} onChange={(e) => setQInput(e.target.value)} className="ps-9" />
           </div>
           <Select aria-label={t.cand.sex} value={sex} onChange={(e) => setParam("sex", e.target.value)} className="sm:w-44">
-            <option value="">{t.common.all}</option><option value="male">{t.common.male}</option><option value="female">{t.common.female}</option>
+            <option value="">{withCount(t.common.all, sexCounts?.all)}</option>
+            <option value="male">{withCount(t.common.male, sexCounts?.male)}</option>
+            <option value="female">{withCount(t.common.female, sexCounts?.female)}</option>
+            <option value="unknown">{withCount(t.common.unknown, sexCounts?.unknown)}</option>
           </Select>
           {showApps && (
             <Select aria-label={t.rec.filterStatus} value={appStatus} onChange={(e) => setParam("applicationStatus", e.target.value)} className="sm:w-60">
@@ -173,7 +199,7 @@ function CandidatesView() {
             {items.map((c) => (
               <li key={c.id} className="min-w-0">
                 <Link
-                  href={`/candidates/${c.id}`} data-testid="candidate-card"
+                  href={`/candidates/${c.id}`} data-testid="candidate-card" onClick={remember}
                   className="flex h-full min-w-0 flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-navy-900/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
                 >
                   <span className="flex min-w-0 items-center gap-3">
@@ -210,7 +236,7 @@ function CandidatesView() {
                     <tr key={c.id} className="hover:bg-brand-50/60">
                       <td className="px-4 py-2"><CandidateAvatar candidateId={c.id} photoId={c.photoId} name={fullName(c)} className="size-11 text-sm" /></td>
                       <td className="px-4 py-3"><span className="ltr-iso font-mono text-xs">{c.fileNo}</span></td>
-                      <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} className="font-medium text-navy-900 underline-offset-2 hover:underline">{fullName(c)}</Link></td>
+                      <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} onClick={remember} className="font-medium text-navy-900 underline-offset-2 hover:underline">{fullName(c)}</Link></td>
                       <td className="px-4 py-3 text-slate-700">{sexLabel(c.sex)}</td>
                       <td className="px-4 py-3 text-slate-700">{c.profession ?? "—"}</td>
                       <td className="px-4 py-3">{passportChip(c) ?? <span className="text-slate-600">{c.passportExpiry ?? "—"}</span>}</td>

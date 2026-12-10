@@ -14,7 +14,7 @@ export type Candidate = {
   /** Only in list responses: id of the latest photo (the thumbnail cache key), or null. */
   photoId?: string | null;
 };
-export type CandidatePage = { items: Candidate[]; total: number; nextCursor: string | null };
+export type CandidatePage = { items: Candidate[]; total: number; sexCounts: { male: number; female: number; unknown: number; all: number }; nextCursor: string | null };
 export type Entity = { id: string; name: string };
 
 /** What the person edits: plain strings ("" = not set). */

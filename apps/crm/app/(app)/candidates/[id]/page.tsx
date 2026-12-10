@@ -3,7 +3,6 @@ import { Suspense, useCallback, useEffect, useState, type FormEvent } from "reac
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Alert, Button, Card, EmptyState, Skeleton } from "@globe-bridge/ui";
-import { ArrowLeft } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
@@ -17,6 +16,7 @@ import { CandidateDetails } from "@/components/candidate-details";
 import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
 import { CandidateAssignment } from "@/components/candidate-assignment";
+import { ResultsNav } from "@/components/results-nav";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -78,7 +78,7 @@ function Detail() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <Link href="/candidates" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-navy-900 hover:underline"><ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden />{t.common.back}</Link>
+      <ResultsNav candidateId={c.id} dirty={JSON.stringify(draft) !== JSON.stringify(toDraft(c))} />
       {created && <Alert tone="success">{f(t.cand.created_ok, { no: c.fileNo })}</Alert>}
       <div>
         <h1 className="text-2xl font-semibold text-navy-900">{c.givenNames} {c.familyName}</h1>

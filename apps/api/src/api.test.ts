@@ -560,6 +560,13 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     const females = j(await app.inject({ url: "/api/v1/candidates?sex=female", headers: bearer(t) }));
     expect(females.total).toBe(3);
     expect(females.items.every((i: { sex: string }) => i.sex === "female")).toBe(true);
+    // per-sex counts are taken before the sex filter, so every choice shows what it would return (T26)
+    expect(females.sexCounts.female).toBe(3);
+    expect(females.sexCounts.all).toBe(7);
+    expect(females.sexCounts.male + females.sexCounts.female + females.sexCounts.unknown).toBe(7);
+    const males = j(await app.inject({ url: "/api/v1/candidates?sex=male", headers: bearer(t) }));
+    expect(males.total).toBe(males.sexCounts.male);
+    expect(males.sexCounts).toEqual(females.sexCounts);
     expect((await app.inject({ url: "/api/v1/candidates?cursor=garbage", headers: bearer(t) })).statusCode).toBe(422);
     expect((await app.inject({ url: "/api/v1/candidates?limit=101", headers: bearer(t) })).statusCode).toBe(422);
     expect((await app.inject({ url: "/api/v1/candidates?sex=robot", headers: bearer(t) })).statusCode).toBe(422);

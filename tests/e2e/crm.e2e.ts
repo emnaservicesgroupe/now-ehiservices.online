@@ -160,6 +160,33 @@ try {
   await alice.getByText("Showing 1 of 1").waitFor();
   ok("search narrows by name");
 
+  // Back to results (blueprint T27) and per-sex counts taken before the sex filter (T26)
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByText("Showing 3 of 3").waitFor();
+  const sexOpts = await alice.getByLabel("Sex").locator("option").allInnerTexts();
+  assert.deepEqual(sexOpts, ["All (3)", "Male (2)", "Female (1)", "Unknown (0)"]);
+  await alice.getByLabel("Sex").selectOption("male");
+  await alice.getByText("Showing 2 of 2").waitFor();
+  assert.deepEqual(await alice.getByLabel("Sex").locator("option").allInnerTexts(), sexOpts, "counts do not change with the sex filter");
+  ok("All / Male / Female / Unknown show their counts, computed before the sex filter");
+  const listUrl = alice.url();
+  await alice.locator("tbody tr").nth(1).getByRole("link").click();
+  await alice.getByTestId("results-position").getByText("2 of 2").waitFor();
+  await alice.getByLabel(/Given names/).fill("Unsaved edit");
+  alice.once("dialog", (d) => void d.dismiss());
+  await alice.getByRole("link", { name: "Previous" }).click();
+  await alice.getByTestId("results-position").getByText("2 of 2").waitFor();
+  ok("leaving a file with unsaved changes asks first, and staying keeps the edit");
+  await alice.getByLabel(/Given names/).fill((await alice.getByLabel(/Family name/).inputValue()) === "Haddad" ? "Karim" : "Ahmed");
+  await alice.getByRole("link", { name: "Previous" }).click();
+  await alice.getByTestId("results-position").getByText("1 of 2").waitFor();
+  await alice.getByRole("link", { name: "Back to results" }).click();
+  await alice.waitForURL(listUrl);
+  await alice.getByText("Showing 2 of 2").waitFor();
+  assert.equal(await alice.getByLabel("Sex").inputValue(), "male");
+  await a11y(alice, "candidates list after Back to results");
+  ok("previous/next move within the filtered results; Back to results returns to the same filtered list and view");
+
   // ------------------------------------------------------------------ 4. optimistic-lock conflict between two editors
   await alice.goto(detailUrl);
   await alice.getByLabel(/Given names/).waitFor();
