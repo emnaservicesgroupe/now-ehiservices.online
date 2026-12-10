@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Star } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { ApplicationPrice } from "@/components/application-price";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
@@ -130,6 +131,10 @@ function ApplicationCard({ app, onChanged, onStale }: { app: EmployerApplication
         {isOwner && correcting && <Button variant="ghost" onClick={() => { setCorrecting(false); setNext(""); }}>{t.common.cancel}</Button>}
       </div>
 
+      <details className="mt-3" data-testid="application-price-toggle">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-navy-900">{t.pr.card}</summary>
+        <ApplicationPrice applicationId={app.id} />
+      </details>
       <details className="mt-3" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && !history) void loadHistory(); }}>
         <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-navy-900">{t.rec.history}</summary>
         {!history ? <Skeleton className="h-10" /> : (

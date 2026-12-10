@@ -84,6 +84,11 @@ for (const u of [users.alice, users.bob]) {
 await admin.query(`INSERT INTO agencies (legal_entity_id, name, country, city, contact_person, phone, email, status, owner_user_id, creator_user_id)
   VALUES ($1,'Kathmandu Manpower (demo)','NP','Kathmandu','Ram Thapa','+9771400000','ram@example.test','active',$2,$2),
          ($1,'Dhaka Overseas (demo)','BD','Dhaka',NULL,NULL,NULL,'draft',NULL,$3)`, [entity, users.alice.id, users.owner.id]);
+// Prices: Alice sees agency sale prices (not employer costs or margins); Bob sees no amounts. Only the owner manages rules.
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'price:view_sale','all')", [users.alice.id]);
+await admin.query(`INSERT INTO price_rules (legal_entity_id, partner_kind, agency_id, mode, amount, currency, valid_from, agreement_ref, created_by)
+  SELECT $1, 'agency', a.id, 'priced', 1200, 'EUR', current_date - 30, 'Demo agreement', $2 FROM agencies a WHERE a.name = 'Kathmandu Manpower (demo)'`,
+  [entity, users.owner.id]);
 // Alice also reviews employer documents (contracts, visas); Bob can add them but not review them.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'employer_document:review','all')", [users.alice.id]);
 // Alice may also download personal-data forms (the Albania I-Form) for the candidates she can see; Bob may not.

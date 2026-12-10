@@ -1158,6 +1158,49 @@ try {
   await owner.screenshot({ path: `${shotDir}/30-candidate-agency.png`, fullPage: true });
   ok("a candidate with personal contacts cannot be linked; an agency candidate shows the agency and refuses personal contacts");
 
+  // ------------------------------------------------------------------ 19. PRICES: partner rules, the saved price on an application, hidden amounts
+  const bishalUrl = owner.url();
+  await owner.goto(`${BASE}/prices`);
+  const seeded = owner.getByTestId("price-rule").filter({ hasText: "Kathmandu Manpower (demo)" });
+  await seeded.getByText("1,200.00 EUR").waitFor();
+  await seeded.getByText("Partner default").waitFor();
+  await owner.getByRole("button", { name: "Add price rule" }).click();
+  await owner.getByLabel("Partner type").selectOption({ label: "Employer (cost)" });
+  await owner.getByLabel("Partner", { exact: true }).selectOption({ label: "Sunrise Construction" });
+  await owner.getByLabel("Amount").fill("300");
+  await owner.getByRole("button", { name: "Save rule" }).click();
+  await owner.getByText("Price rule saved.").waitFor();
+  await owner.getByTestId("price-rule").filter({ hasText: "Sunrise Construction" }).getByText("300.00 EUR").waitFor();
+  await owner.screenshot({ path: `${shotDir}/31-prices.png`, fullPage: true });
+  await a11y(owner, "prices");
+  ok("the owner sees the agency's sale price and adds an employer cost rule");
+
+  await owner.goto(bishalUrl);
+  await owner.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction · Albania" });
+  await owner.getByLabel("Position").fill("Welder");
+  await owner.getByRole("button", { name: "Submit application" }).click();
+  await owner.getByText("Application submitted. Status: Applied to employer.").waitFor();
+  const bapp = owner.locator('[data-testid="application"]', { hasText: "Sunrise Construction" });
+  await bapp.getByText("Price", { exact: true }).click();
+  const bprice = bapp.getByTestId("application-price");
+  await bprice.getByText("1,200.00 EUR").waitFor();
+  await bprice.getByText("300.00 EUR").waitFor();
+  await bprice.getByRole("button", { name: "Save this price" }).click();
+  await bprice.getByText("Price saved.").waitFor();
+  await bprice.getByText("900.00 EUR").waitFor();
+  await bprice.getByRole("button", { name: "Apply current prices" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/32-application-price.png`, fullPage: true });
+  ok("the application's price comes from the rules (agency sale, employer cost) and is saved with the expected margin");
+
+  await alice.goto(detailUrl);
+  const aapp = alice.locator('[data-testid="application"]', { hasText: "Sunrise Construction" }).first();
+  await aapp.getByText("Price", { exact: true }).click();
+  const aprice = aapp.getByTestId("application-price");
+  await aprice.getByText("Direct candidate: no sale price").waitFor();
+  await aprice.getByText("Hidden", { exact: true }).waitFor();
+  assert.equal(await aprice.getByText("300.00 EUR").count(), 0);
+  ok("staff without the cost permission see the employer cost as hidden; a direct candidate has no sale price");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

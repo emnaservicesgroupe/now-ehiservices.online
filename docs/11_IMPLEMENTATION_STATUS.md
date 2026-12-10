@@ -87,8 +87,8 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | ID | Requirement | Src | Phase | Acceptance test | Status |
 |---|---|---|---|---|---|
 | FIN-01 | Money in minor units; per-currency scale (TND 3); FX snapshot | S1§10 | P6 | property tests | **Implemented + unit/property-tested** (`packages/money`, 21 tests); not yet wired to DB/ledger |
-| FIN-02 | Four independent price components; free ≠ unset | S1§10 | P6 | A7 | Not Started |
-| FIN-03 | Rate resolution order; overrides with reason; snapshots/amendments | S1§10 | P6 | A7 | Not Started |
+| FIN-02 | Four independent price components; free ≠ unset | S1§10 | P6 | A7 | **In Progress**: agency sale and employer cost (Free/Paid) rules, unset never zero, separate view_sale / view_cost / view_margin permissions (migration 0019, PR stack). Recruiter cost waits for recruiter partners |
+| FIN-03 | Rate resolution order; overrides with reason; snapshots/amendments | S1§10 | P6 | A7 | **In Progress**: offer → most specific criteria → partner default, ties are conflicts; override needs `price:override` + reason; append-only agreement per application; re-pricing is owner-only with reason (0019, T33-T35 tests) |
 | FIN-04 | Idempotent transactions; confirmed immutable; reversals/refunds/credits | S1§10 | P2/P6 | A7 | Not Started |
 | FIN-05 | Milestone makes instalment **due**, never paid; notify accountant once | S3§12 | P6 | A6/A7 | Not Started |
 | FIN-06 | Receipt only for confirmed money, sequential numbers | S1§10 | P2/P6 | A7 | Not Started |
