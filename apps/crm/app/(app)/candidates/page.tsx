@@ -137,14 +137,14 @@ function CandidatesView() {
       ) : (
         <>
           {/* Cards: the whole card opens the candidate. Always used on phones. */}
-          <ul className={cn("grid gap-4 sm:grid-cols-2 xl:grid-cols-3", view === "table" && "md:hidden")} aria-label={t.cand.title}>
+          <ul className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3", view === "table" && "md:hidden")} aria-label={t.cand.title}>
             {items.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="min-w-0">
                 <Link
                   href={`/candidates/${c.id}`} data-testid="candidate-card"
-                  className="flex h-full flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-navy-900/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
+                  className="flex h-full min-w-0 flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-navy-900/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
                 >
-                  <span className="flex items-center gap-3">
+                  <span className="flex min-w-0 items-center gap-3">
                     <CandidateAvatar candidateId={c.id} photoId={c.photoId} name={fullName(c)} className="size-16 text-lg" />
                     <span className="min-w-0">
                       <span className="block truncate text-base font-semibold uppercase text-navy-900" title={fullName(c)}>{fullName(c)}</span>

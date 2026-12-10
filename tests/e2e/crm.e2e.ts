@@ -427,6 +427,10 @@ try {
   assert.equal(await m.getByRole("button", { name: "Table view" }).isVisible(), false); // phones always get cards: no switch offered
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 1, `no horizontal scroll on mobile (overflow ${overflow}px)`);
+  // A very long name (or a wider fallback font on another machine) must be cut with "…", never widen the page.
+  await m.evaluate(() => { const n = document.querySelector('[data-testid="candidate-card"] .truncate'); if (n) n.textContent = "W".repeat(90); });
+  const longOverflow = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(longOverflow <= 1, `a very long candidate name must not cause horizontal scroll on mobile (overflow ${longOverflow}px)`);
   await m.screenshot({ path: `${shotDir}/09-candidates-mobile-cards.png` });
   await a11y(m, "candidates (mobile cards)");
   ok("mobile: table becomes cards, drawer navigation works, no horizontal overflow");
