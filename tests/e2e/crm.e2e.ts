@@ -575,6 +575,93 @@ try {
   await a11y(mp, "website contact (mobile, AR RTL)");
   ok("website mobile + Arabic: menu works and no page overflows horizontally");
 
+  // ------------------------------------------------------------------ 9. JOBS (CRM) → public jobs page (website) → application linked to the job
+  await alice.goto(`${BASE}/jobs`);
+  await alice.getByText("No jobs yet").waitFor();
+  await alice.getByRole("button", { name: "Add job" }).click();
+  await alice.getByLabel("Employer", { exact: true }).selectOption({ label: "Harbor Metalworks" });
+  await alice.getByLabel(/^Job title$/).fill("Forklift driver");
+  await alice.getByLabel(/^Work country/).fill("ro");
+  await alice.getByLabel(/^City/).fill("Cluj");
+  await alice.getByLabel(/^Positions/).fill("3");
+  await alice.getByLabel(/^Salary from/).fill("2400");
+  await alice.getByLabel(/^Salary to/).fill("1800");
+  await alice.getByLabel(/^Publication/).selectOption("published");
+  await alice.getByRole("button", { name: "Create job" }).click();
+  await alice.getByRole("alert").first().waitFor(); // minimum above maximum
+  await alice.getByLabel(/^Salary to/).fill("2800");
+  await alice.getByRole("button", { name: "Create job" }).dblclick();
+  await alice.getByText("Job created.").waitFor();
+  const jobRow = alice.getByTestId("job").filter({ hasText: "Forklift driver" });
+  await jobRow.getByText("Open", { exact: true }).waitFor();
+  assert.equal(await alice.getByTestId("job").count(), 1, "a double click creates the job once");
+  await alice.screenshot({ path: `${shotDir}/16-jobs.png`, fullPage: true });
+  await a11y(alice, "jobs (EN)");
+  ok("a job order is created for an employer and published (salary range validated, double-click safe)");
+
+  const pubCard = w.getByTestId("public-job").filter({ hasText: "Forklift driver" });
+  await w.goto(`${WEB}/en/jobs`);
+  await pubCard.waitFor();
+  assert.ok(!/Harbor Metalworks/.test(await w.locator("main").innerText()), "the employer's name never appears on the public site");
+  await pubCard.getByText("Salary shared with shortlisted candidates").waitFor();
+  await a11y(w, "website /jobs (EN)");
+  await w.getByLabel("Job title or city").fill("nothing-matches-this");
+  await w.getByRole("button", { name: "Search" }).click();
+  await w.getByText("No open jobs match your search right now.").waitFor();
+  ok("website lists the open job without the employer's name or salary; search narrows the list");
+
+  await w.goto(`${WEB}/en/jobs`);
+  await pubCard.getByRole("link", { name: /View job/ }).click();
+  await w.getByRole("heading", { level: 1, name: "Forklift driver" }).waitFor();
+  await a11y(w, "website job detail (EN)");
+  const publicJobUrl = w.url();
+  await w.getByRole("link", { name: "Apply for this job" }).click();
+  await w.waitForURL(/\/en\/contact\?/);
+  assert.match(await w.locator("#message").inputValue(), /I would like to apply for: Forklift driver/);
+  ok("job page links to the contact form with the job prefilled");
+
+  await jobRow.getByRole("button", { name: /^Edit/ }).click();
+  await jobRow.getByLabel(/^Show the salary on the website/).selectOption("yes");
+  await jobRow.getByRole("button", { name: "Save changes" }).click();
+  await alice.getByText("Changes saved.").waitFor();
+  await w.goto(`${WEB}/en/jobs`);
+  assert.match(await pubCard.innerText(), /2[,.]?400/, "salary shown after staff opt in");
+  ok("staff can opt in to show the salary on the website");
+
+  const jm = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const jmp = await jm.newPage();
+  await jmp.goto(`${WEB}/ar/jobs`);
+  assert.equal(await jmp.locator("html").getAttribute("dir"), "rtl");
+  await jmp.getByTestId("public-job").first().waitFor();
+  const ovJobs = await jmp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovJobs <= 1, `no horizontal scroll on /ar/jobs (mobile), overflow ${ovJobs}px`);
+  await jmp.screenshot({ path: `${shotDir}/17-site-jobs-mobile-ar.png`, fullPage: true });
+  await a11y(jmp, "website /jobs (mobile, AR RTL)");
+  await jm.close();
+  ok("Arabic jobs page on mobile is RTL with no overflow");
+
+  // an application can answer the job: picking it fills the position
+  await alice.goto(detailUrl);
+  await alice.getByRole("heading", { name: "Employer applications" }).waitFor();
+  await alice.getByLabel("Employer", { exact: true }).selectOption({ label: "Harbor Metalworks · Romania" });
+  await alice.getByLabel("Job (optional)").selectOption({ label: "Forklift driver · Cluj" });
+  assert.equal(await alice.getByLabel("Position").inputValue(), "Forklift driver");
+  await alice.getByRole("button", { name: "Submit application" }).click();
+  await alice.locator('[data-testid="application"]', { hasText: "Forklift driver" }).waitFor();
+  await alice.goto(`${BASE}/jobs`);
+  await jobRow.getByText("1 applications").waitFor();
+  ok("an application linked to the job is counted on the job");
+
+  // pausing removes it from the website, and its page answers 404
+  await jobRow.getByRole("button", { name: /^Edit/ }).click();
+  await jobRow.getByLabel(/^Publication/).selectOption("paused");
+  await jobRow.getByRole("button", { name: "Save changes" }).click();
+  await alice.getByText("Changes saved.").waitFor();
+  await w.goto(`${WEB}/en/jobs`);
+  await w.getByText("No open jobs match your search right now.").waitFor();
+  assert.equal((await w.goto(publicJobUrl))?.status(), 404, "a paused job's public page is gone");
+  ok("a paused job disappears from the website and its page answers 404");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

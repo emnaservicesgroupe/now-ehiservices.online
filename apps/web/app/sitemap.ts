@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 const SITE = process.env.SITE_URL ?? "http://localhost:3001";
-const PAGES = ["", "/services", "/employers", "/agencies", "/about", "/contact", "/privacy"];
+const PAGES = ["", "/jobs", "/services", "/employers", "/agencies", "/about", "/contact", "/privacy"];
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return PAGES.flatMap((p) => (["en", "ar"] as const).map((l) => ({

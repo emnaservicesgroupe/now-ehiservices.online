@@ -16,6 +16,7 @@ export function SiteHeader({ locale, d }: { locale: Locale; d: Dict }) {
   const switchHref = path.replace(/^\/(en|ar)(?=\/|$)/, `/${other}`) || `/${other}`;
   const links = [
     { href: base, label: d.nav.home, exact: true },
+    { href: `${base}/jobs`, label: d.nav.jobs },
     { href: `${base}/services`, label: d.nav.services },
     { href: `${base}/employers`, label: d.nav.employers },
     { href: `${base}/agencies`, label: d.nav.agencies },

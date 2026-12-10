@@ -19,6 +19,7 @@ const en = {
     "validation.failed": "Please check the highlighted fields.",
     "conflict.duplicate_application": "This candidate has already been submitted to this employer for this position.",
     "conflict.duplicate_employer": "An employer with this name already exists.",
+    "rule.job_closed": "This job is not open for applications (it is not published, is archived, or its deadline has passed).",
     "workflow.invalid_transition": "That status change is not allowed from the current status.",
     "workflow.reason_required": "A reason is required for this status.",
     "workflow.employer_inactive": "This employer is inactive, so candidates cannot be submitted to it.",
@@ -34,7 +35,7 @@ const en = {
   } as Record<string, string>,
   login: { title: "Sign in", subtitle: "Staff access to the Globe Bridge platform", email: "Email", password: "Password", code: "Verification code", codeHint: "6 digits from your authenticator app", submit: "Sign in", restricted: "Authorised staff only. Activity is logged." },
   mfa: { title: "Set up two-factor authentication", intro: "Your role requires a second factor. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code to confirm.", start: "Start setup", secret: "Can't scan? Enter this key manually", code: "6-digit code", confirm: "Confirm and continue", done: "Two-factor authentication is on." },
-  nav: { dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
+  nav: { dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", jobs: "Jobs", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
   dash: { title: "Dashboard", subtitle: "Live figures from the database, limited to the records you are allowed to see.", total: "Candidates", male: "Male", female: "Female", unitHint: "Unique people (applications are counted separately once they exist)", filter: "Filter: {f}", recent: "Recently added", none: "No candidates yet", noneBody: "Add the first candidate to see figures here.", add: "Add candidate", tz: "Times shown in Europe/Tirane" },
   inq: {
     title: "Website inquiries", subtitle: "Messages sent through the public website contact form. Each one records the privacy notice the visitor accepted.",
@@ -100,6 +101,21 @@ const en = {
     emptyTitle: "No employers yet", emptyBody: "Add the first employer to start submitting candidates.", searchPh: "Search employers",
     deactivate: "Deactivate", activate: "Activate", updated: "Employer updated.", none: "No matching employers",
   },
+  job: {
+    title: "Jobs", subtitle: "Job orders from employers. Open jobs are listed on the public website without the employer's name.",
+    add: "Add job", create: "Create job", createdOk: "Job created.", savedOk: "Changes saved.", searchPh: "Search jobs by title or city",
+    emptyTitle: "No jobs yet", emptyBody: "Add a job order for an employer to start matching candidates.", none: "No matching jobs",
+    employer: "Employer", chooseEmployer: "Choose an employer", jobTitle: "Job title", titleAr: "Job title in Arabic", country: "Work country",
+    countryHint: "2-letter code, e.g. DE, RO, AL", city: "City", positions: "Positions", salaryMin: "Salary from", salaryMax: "Salary to",
+    currency: "Currency", grossNet: "Gross or net", gross: "Gross", net: "Net", hours: "Hours per week", accommodation: "Accommodation",
+    meals: "Meals", yes: "Yes", no: "No", unknown: "Not specified", eligibility: "Who can apply", eligInside: "Already in Albania",
+    eligOutside: "From outside Albania", eligBoth: "Both", deadline: "Application deadline", description: "Description",
+    status: "Publication", statuses: { draft: "Draft", published: "Open", paused: "Paused", filled: "Filled", expired: "Expired" } as Record<string, string>,
+    publishNote: "Only open jobs accept new applications. Open jobs are listed on the public website until their deadline.",
+    salaryPublic: "Show the salary on the website", salaryPublicHint: "Off by default. The employer's name is never shown publicly.",
+    edit: "Edit", archive: "Archive", archived: "Job archived.", applications: "{n} applications", allStatuses: "All statuses",
+    linkJob: "Job (optional)", noJob: "No specific job",
+  },
 };
 
 type Dict = typeof en;
@@ -120,6 +136,7 @@ const ar: Dict = {
     "validation.failed": "يرجى مراجعة الحقول المحددة.",
     "conflict.duplicate_application": "سبق تقديم هذا المترشح إلى صاحب العمل نفسه لهذا المنصب.",
     "conflict.duplicate_employer": "يوجد صاحب عمل بهذا الاسم.",
+    "rule.job_closed": "هذه الوظيفة غير مفتوحة للتقديم (غير منشورة أو مؤرشفة أو انتهى آخر موعد لها).",
     "workflow.invalid_transition": "لا يمكن تغيير الحالة إلى هذه الحالة من الوضع الحالي.",
     "workflow.reason_required": "السبب مطلوب لهذه الحالة.",
     "workflow.employer_inactive": "صاحب العمل هذا غير نشط، لذا لا يمكن تقديم مترشحين إليه.",
@@ -135,7 +152,7 @@ const ar: Dict = {
   },
   login: { title: "تسجيل الدخول", subtitle: "دخول الموظفين إلى منصة غلوب بريدج", email: "البريد الإلكتروني", password: "كلمة المرور", code: "رمز التحقق", codeHint: "6 أرقام من تطبيق المصادقة", submit: "دخول", restricted: "للموظفين المصرّح لهم فقط. يتم تسجيل كل النشاط." },
   mfa: { title: "تفعيل التحقق بخطوتين", intro: "يتطلب دورك عاملًا ثانيًا للتحقق. امسح رمز QR بتطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو 1Password…) ثم أدخل الرمز المكوّن من 6 أرقام للتأكيد.", start: "بدء الإعداد", secret: "تعذّر المسح؟ أدخل هذا المفتاح يدويًا", code: "رمز من 6 أرقام", confirm: "تأكيد والمتابعة", done: "تم تفعيل التحقق بخطوتين." },
-  nav: { dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
+  nav: { dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", jobs: "الوظائف", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
   dash: { title: "لوحة التحكم", subtitle: "أرقام حيّة من قاعدة البيانات، مقتصرة على السجلات المسموح لك برؤيتها.", total: "المترشحون", male: "ذكور", female: "إناث", unitHint: "أشخاص فريدون (تُحسب الطلبات بشكل منفصل عند إضافتها)", filter: "التصفية: {f}", recent: "أُضيفوا مؤخرًا", none: "لا يوجد مترشحون بعد", noneBody: "أضف أول مترشح لتظهر الأرقام هنا.", add: "إضافة مترشح", tz: "التوقيت المعروض: أوروبا/تيرانا" },
   inq: {
     title: "طلبات الموقع", subtitle: "رسائل أُرسلت عبر نموذج التواصل في الموقع العام. يسجّل كل طلب إشعار الخصوصية الذي وافق عليه الزائر.",
@@ -200,6 +217,21 @@ const ar: Dict = {
     status: "الحالة", active: "نشط", inactive: "غير نشط", entity: "الكيان القانوني", create: "إنشاء صاحب العمل", createdOk: "تم إنشاء صاحب العمل.",
     emptyTitle: "لا يوجد أصحاب عمل بعد", emptyBody: "أضف أول صاحب عمل لبدء تقديم المترشحين.", searchPh: "ابحث عن أصحاب العمل",
     deactivate: "إيقاف", activate: "تفعيل", updated: "تم تحديث صاحب العمل.", none: "لا توجد نتائج مطابقة",
+  },
+  job: {
+    title: "الوظائف", subtitle: "طلبات التوظيف من أصحاب العمل. تُعرض الوظائف المفتوحة على الموقع العام دون اسم صاحب العمل.",
+    add: "إضافة وظيفة", create: "إنشاء الوظيفة", createdOk: "تم إنشاء الوظيفة.", savedOk: "تم حفظ التغييرات.", searchPh: "ابحث بالمسمى أو المدينة",
+    emptyTitle: "لا توجد وظائف بعد", emptyBody: "أضف طلب توظيف لصاحب عمل لبدء مطابقة المترشحين.", none: "لا توجد وظائف مطابقة",
+    employer: "صاحب العمل", chooseEmployer: "اختر صاحب عمل", jobTitle: "المسمى الوظيفي", titleAr: "المسمى الوظيفي بالعربية", country: "بلد العمل",
+    countryHint: "رمز من حرفين، مثل DE أو RO أو AL", city: "المدينة", positions: "عدد الشواغر", salaryMin: "الراتب من", salaryMax: "الراتب إلى",
+    currency: "العملة", grossNet: "إجمالي أو صافٍ", gross: "إجمالي", net: "صافٍ", hours: "ساعات العمل أسبوعيًا", accommodation: "السكن",
+    meals: "الوجبات", yes: "نعم", no: "لا", unknown: "غير محدد", eligibility: "من يمكنه التقديم", eligInside: "الموجودون في ألبانيا",
+    eligOutside: "من خارج ألبانيا", eligBoth: "الاثنان", deadline: "آخر موعد للتقديم", description: "الوصف",
+    status: "النشر", statuses: { draft: "مسودة", published: "مفتوحة", paused: "موقوفة مؤقتًا", filled: "مكتملة", expired: "منتهية" } as Record<string, string>,
+    publishNote: "الوظائف المفتوحة فقط تقبل طلبات جديدة. تُعرض الوظائف المفتوحة على الموقع العام حتى آخر موعد للتقديم.",
+    salaryPublic: "إظهار الراتب على الموقع", salaryPublicHint: "مخفي افتراضيًا. اسم صاحب العمل لا يظهر للعموم أبدًا.",
+    edit: "تعديل", archive: "أرشفة", archived: "تمت أرشفة الوظيفة.", applications: "{n} طلبات", allStatuses: "كل الحالات",
+    linkJob: "الوظيفة (اختياري)", noJob: "بدون وظيفة محددة",
   },
 };
 

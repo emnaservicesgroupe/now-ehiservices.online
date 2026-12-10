@@ -9,8 +9,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import {
   newKey, REASON_REQUIRED, STATUS_TONE,
-  type ApplicationStatus, type Employer, type EmployerApplication, type HistoryEntry,
-} from "@/lib/applications";
+  type ApplicationStatus, type Employer, type EmployerApplication, type HistoryEntry, type Job } from "@/lib/applications";
 
 /** Fill {placeholders} with values wrapped in <bdi>, so a Latin name or a date never scrambles an Arabic sentence (and vice versa). */
 const withBdi = (tpl: string, vars: Record<string, string>) =>
@@ -162,7 +161,8 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
   const [items, setItems] = useState<EmployerApplication[] | null>(null);
   const [employers, setEmployers] = useState<Employer[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ employerId: "", position: "" });
+  const [form, setForm] = useState({ employerId: "", position: "", jobId: "" });
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [ok, setOk] = useState<string | null>(null);
@@ -179,16 +179,22 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
     if (!can("application:create") || !can("employer:view")) return;
     api<{ items: Employer[] }>("/api/v1/employers?status=active&limit=200").then((r) => setEmployers(r.items)).catch(() => setEmployers([]));
   }, [can]);
+  // Open jobs of the chosen employer; picking one fills the position with the job title.
+  useEffect(() => {
+    setJobs([]);
+    if (!form.employerId || !can("job:view")) return;
+    api<{ items: Job[] }>(`/api/v1/jobs?employerId=${form.employerId}&status=published&limit=200`).then((r) => setJobs(r.items)).catch(() => setJobs([]));
+  }, [form.employerId, can]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null); setErrors({}); setOk(null);
     try {
       const created = await api<EmployerApplication>(`/api/v1/candidates/${candidateId}/applications`, {
-        method: "POST", body: { employerId: form.employerId, position: form.position.trim() }, idempotencyKey: intent.current,
+        method: "POST", body: { employerId: form.employerId, position: form.position.trim(), ...(form.jobId ? { jobId: form.jobId } : {}) }, idempotencyKey: intent.current,
       });
       setItems((prev) => [created, ...(prev ?? [])]);
-      setForm({ employerId: "", position: "" }); setOk(t.rec.submittedOk);
+      setForm({ employerId: "", position: "", jobId: "" }); setOk(t.rec.submittedOk);
       intent.current = newKey();
     } catch (err) {
       setError(errorMessage(t, err)); setErrors(fieldErrors(err));
@@ -220,11 +226,22 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t.rec.employer} htmlFor={`${uid}-e`} error={errors["employerId"]}>
-                <Select id={`${uid}-e`} value={form.employerId} onChange={(e) => setForm({ ...form, employerId: e.target.value })} required>
+                <Select id={`${uid}-e`} value={form.employerId} onChange={(e) => setForm({ ...form, employerId: e.target.value, jobId: "" })} required>
                   <option value="">{t.rec.chooseEmployer}</option>
                   {employers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.country ? ` · ${x.country}` : ""}</option>)}
                 </Select>
               </Field>
+              {jobs.length > 0 && (
+                <Field label={t.job.linkJob} htmlFor={`${uid}-j`} error={errors["jobId"]}>
+                  <Select id={`${uid}-j`} value={form.jobId} onChange={(e) => {
+                    const job = jobs.find((x) => x.id === e.target.value);
+                    setForm({ ...form, jobId: e.target.value, position: job ? job.title : form.position });
+                  }}>
+                    <option value="">{t.job.noJob}</option>
+                    {jobs.map((x) => <option key={x.id} value={x.id}>{x.title}{x.city ? ` · ${x.city}` : ""}</option>)}
+                  </Select>
+                </Field>
+              )}
               <Field label={t.rec.position} htmlFor={`${uid}-p`} error={errors["position"]}>
                 <Input id={`${uid}-p`} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} maxLength={120} required />
               </Field>
