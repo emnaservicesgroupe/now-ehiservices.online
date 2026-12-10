@@ -56,6 +56,7 @@ const createJob = z.strictObject({
   hoursPerWeek: jobFields.hoursPerWeek.nullable().optional().transform((v) => v ?? null),
   accommodation: z.boolean().nullable().optional().transform((v) => v ?? null),
   meals: z.boolean().nullable().optional().transform((v) => v ?? null),
+  salaryPublic: z.boolean().default(false),
   eligibility: jobFields.eligibility.default("both"),
   deadline: day.optional().or(z.literal("")).transform((v) => (v ? v : null)),
   description: opt(5000),
@@ -78,6 +79,7 @@ const patchJob = z.strictObject({
   hoursPerWeek: jobFields.hoursPerWeek.nullable().optional(),
   accommodation: z.boolean().nullable().optional(),
   meals: z.boolean().nullable().optional(),
+  salaryPublic: z.boolean().optional(),
   eligibility: jobFields.eligibility.optional(),
   deadline: day.nullable().optional().or(z.literal("").transform(() => null)),
   description: nullableOpt(5000),
@@ -121,7 +123,7 @@ const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
 
 const JCOLS = ["id", "legal_entity_id", "employer_id", "title", "title_ar", "country", "city", "positions", "salary_min", "salary_max",
   "currency", "gross_net", "hours_per_week", "accommodation", "meals", "eligibility", "deadline", "description", "publication_status",
-  "published_at", "department_id", "creator_user_id", "owner_user_id", "assignee_user_id", "archived_at", "created_at", "updated_at", "version"];
+  "salary_public", "published_at", "department_id", "creator_user_id", "owner_user_id", "assignee_user_id", "archived_at", "created_at", "updated_at", "version"];
 const ACOLS = ["id", "legal_entity_id", "candidate_id", "job_id", "employer_id", "status", "employer_response", "submitted_at", "submitted_by",
   "decision_reason", "is_primary", "notes", "creator_user_id", "created_at", "updated_at", "version"];
 const cols = (alias: string, list: string[]) => list.map((c) => `${alias}.${c}`).join(", ");
@@ -132,7 +134,7 @@ const dateOnly = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 1
 export const toJob = (r: Row) => ({
   id: r.id, legalEntityId: r.legal_entity_id, employerId: r.employer_id, title: r.title, titleAr: r.title_ar, country: r.country,
   city: r.city, positions: r.positions, salaryMin: num(r.salary_min), salaryMax: num(r.salary_max), currency: r.currency,
-  grossNet: r.gross_net, hoursPerWeek: r.hours_per_week, accommodation: r.accommodation, meals: r.meals, eligibility: r.eligibility,
+  grossNet: r.gross_net, hoursPerWeek: r.hours_per_week, accommodation: r.accommodation, meals: r.meals, salaryPublic: r.salary_public, eligibility: r.eligibility,
   deadline: dateOnly(r.deadline), description: r.description, publicationStatus: r.publication_status, publishedAt: r.published_at,
   departmentId: r.department_id, creatorUserId: r.creator_user_id, archivedAt: r.archived_at, createdAt: r.created_at,
   updatedAt: r.updated_at, version: r.version,
@@ -184,10 +186,10 @@ export function registerJobRoutes(app: FastifyInstance, deps: { appPool: Pool },
       return idempotent(db, ctx.userId, "POST /jobs", key, sha256Hex(JSON.stringify(b)), async () => {
         const r = await db.query(
           `INSERT INTO jobs (legal_entity_id, employer_id, title, title_ar, country, city, positions, salary_min, salary_max, currency, gross_net,
-             hours_per_week, accommodation, meals, eligibility, deadline, description, publication_status, creator_user_id, owner_user_id, assignee_user_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$19,$19) RETURNING ${JCOLS.join(", ")}`,
+             hours_per_week, accommodation, meals, eligibility, deadline, description, publication_status, creator_user_id, owner_user_id, assignee_user_id, salary_public)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$19,$19,$20) RETURNING ${JCOLS.join(", ")}`,
           [e.legal_entity_id, b.employerId, b.title, b.titleAr, b.country, b.city, b.positions, b.salaryMin, b.salaryMax, b.currency, b.grossNet,
-            b.hoursPerWeek, b.accommodation, b.meals, b.eligibility, b.deadline, b.description, b.publicationStatus, ctx.userId],
+            b.hoursPerWeek, b.accommodation, b.meals, b.eligibility, b.deadline, b.description, b.publicationStatus, ctx.userId, b.salaryPublic],
         );
         await audit(db, ctx.userId, "job.created", "job", r.rows[0].id, { employerId: b.employerId, status: b.publicationStatus }, req.id);
         return { status: 201, body: toJob(r.rows[0]) };
@@ -242,7 +244,7 @@ export function registerJobRoutes(app: FastifyInstance, deps: { appPool: Pool },
     const sets = setClause(changes, {
       title: "title", titleAr: "title_ar", country: "country", city: "city", positions: "positions", salaryMin: "salary_min",
       salaryMax: "salary_max", currency: "currency", grossNet: "gross_net", hoursPerWeek: "hours_per_week", accommodation: "accommodation",
-      meals: "meals", eligibility: "eligibility", deadline: "deadline", description: "description", publicationStatus: "publication_status",
+      meals: "meals", salaryPublic: "salary_public", eligibility: "eligibility", deadline: "deadline", description: "description", publicationStatus: "publication_status",
     }, params);
     if (archived !== undefined) sets.push(archived ? "archived_at = now()" : "archived_at = NULL");
     if (sets.length === 0) throw new HttpError(422, "validation.failed", "Nothing to update.");

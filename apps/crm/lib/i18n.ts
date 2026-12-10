@@ -59,7 +59,7 @@ const en = {
   },
   job: {
     title: "Jobs", subtitle: "Job orders from employers. You only see jobs you are authorised to access.", add: "Add job", jobTitle: "Job title", jobTitleAr: "Job title in Arabic",
-    employer: "Employer", chooseEmployer: "Choose an employer", country: "Work country", city: "City", positions: "Positions", salary: "Salary", salaryMin: "Salary from", salaryMax: "Salary to",
+    employer: "Employer", chooseEmployer: "Choose an employer", country: "Work country", city: "City", positions: "Positions", salary: "Salary", salaryPublic: "Show the salary on the website", salaryPublicHint: "Off by default. The employer's name is never shown publicly.", salaryMin: "Salary from", salaryMax: "Salary to",
     currency: "Currency", grossNet: "Gross / net", gross: "Gross", net: "Net", hours: "Hours per week", accommodation: "Accommodation", meals: "Meals",
     yes: "Provided", no: "Not provided", notSet: "Not specified", eligibility: "Who can apply", eligibilities: { inside: "Candidates inside Albania", outside: "Candidates outside Albania", both: "Inside and outside Albania" } as Record<string, string>,
     deadline: "Application deadline", description: "Description", status: "Publication", statuses: { draft: "Draft", published: "Open", paused: "Paused", filled: "Filled", expired: "Expired" } as Record<string, string>,
@@ -67,7 +67,7 @@ const en = {
     noResults: "No jobs match", noResultsBody: "Try a different search or clear the filters.", newTitle: "New job", create: "Create job", created_ok: "Job created.",
     saved: "Changes saved.", reload: "Reload latest", details: "Job details", archive: "Archive job", archiveConfirm: "Archive this job? It will disappear from lists; its history is kept.",
     submittedCount: "{n} submitted", jobsTitle: "Jobs", noJobs: "No jobs for this employer yet", noJobsBody: "Add the first job order for this employer.",
-    publishNote: "Only open jobs can receive submissions. The public website does not list jobs yet.",
+    publishNote: "Only open jobs can receive submissions. Published jobs are listed on the public website until their deadline, without the employer's name.",
   },
   app: {
     title: "Applications", addCandidate: "Add candidate", applyToJob: "Apply to a job", findCandidate: "Find a candidate", findJob: "Find an open job",
@@ -161,7 +161,7 @@ const ar: Dict = {
   },
   job: {
     title: "الوظائف", subtitle: "طلبات التوظيف من الشركات. ترى فقط الوظائف المسموح لك بالوصول إليها.", add: "إضافة وظيفة", jobTitle: "المسمى الوظيفي", jobTitleAr: "المسمى الوظيفي بالعربية",
-    employer: "الشركة المشغّلة", chooseEmployer: "اختر شركة", country: "بلد العمل", city: "المدينة", positions: "عدد الشواغر", salary: "الراتب", salaryMin: "الراتب من", salaryMax: "الراتب إلى",
+    employer: "الشركة المشغّلة", chooseEmployer: "اختر شركة", country: "بلد العمل", city: "المدينة", positions: "عدد الشواغر", salary: "الراتب", salaryPublic: "إظهار الراتب على الموقع", salaryPublicHint: "مخفي افتراضيًا. اسم الشركة المشغّلة لا يظهر للعموم أبدًا.", salaryMin: "الراتب من", salaryMax: "الراتب إلى",
     currency: "العملة", grossNet: "إجمالي / صافٍ", gross: "إجمالي", net: "صافٍ", hours: "ساعات العمل أسبوعيًا", accommodation: "السكن", meals: "الوجبات",
     yes: "مُوفَّر", no: "غير مُوفَّر", notSet: "غير محدد", eligibility: "من يمكنه التقديم", eligibilities: { inside: "المترشحون داخل ألبانيا", outside: "المترشحون خارج ألبانيا", both: "داخل ألبانيا وخارجها" } as Record<string, string>,
     deadline: "آخر موعد للتقديم", description: "الوصف", status: "النشر", statuses: { draft: "مسودة", published: "مفتوحة", paused: "متوقفة مؤقتًا", filled: "مكتملة", expired: "منتهية" } as Record<string, string>,
@@ -169,7 +169,7 @@ const ar: Dict = {
     noResults: "لا توجد وظائف مطابقة", noResultsBody: "جرّب بحثًا مختلفًا أو امسح عوامل التصفية.", newTitle: "وظيفة جديدة", create: "إنشاء الوظيفة", created_ok: "تم إنشاء الوظيفة.",
     saved: "تم حفظ التغييرات.", reload: "تحميل آخر نسخة", details: "تفاصيل الوظيفة", archive: "أرشفة الوظيفة", archiveConfirm: "أرشفة هذه الوظيفة؟ ستختفي من القوائم مع الاحتفاظ بسجلّها.",
     submittedCount: "{n} مُقدَّم", jobsTitle: "الوظائف", noJobs: "لا توجد وظائف لهذه الشركة بعد", noJobsBody: "أضف أول طلب توظيف لهذه الشركة.",
-    publishNote: "الوظائف المفتوحة فقط تقبل التقديم. الموقع العام لا يعرض الوظائف بعد.",
+    publishNote: "الوظائف المفتوحة فقط تقبل التقديم. تُعرض الوظائف المنشورة على الموقع العام حتى آخر موعد للتقديم، دون اسم الشركة المشغّلة.",
   },
   app: {
     title: "الطلبات", addCandidate: "إضافة مترشح", applyToJob: "التقديم على وظيفة", findCandidate: "ابحث عن مترشح", findJob: "ابحث عن وظيفة مفتوحة",

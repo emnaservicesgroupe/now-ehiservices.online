@@ -7,9 +7,9 @@ import { INTERESTS, type Dict, type Interest, type Locale } from "@/lib/content"
 
 type Errors = Record<string, string>;
 
-export function InquiryForm({ locale, d, initialInterest }: { locale: Locale; d: Dict; initialInterest: Interest }) {
+export function InquiryForm({ locale, d, initialInterest, initialMessage = "" }: { locale: Locale; d: Dict; initialInterest: Interest; initialMessage?: string }) {
   const c = d.contact;
-  const [state, setState] = useState({ interest: initialInterest as string, fullName: "", email: "", phone: "", country: "", message: "", consent: false, website: "" });
+  const [state, setState] = useState({ interest: initialInterest as string, fullName: "", email: "", phone: "", country: "", message: initialMessage.slice(0, 1000), consent: false, website: "" });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);

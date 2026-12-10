@@ -580,6 +580,64 @@ try {
   await a11y(m, "candidate details (mobile, AR RTL)");
   ok("candidate details in Arabic on mobile with no overflow");
 
+  // ------------------------------------------------------------------ 12. PUBLIC JOBS on the website (published + open only, no employer, salary opt-in)
+  await w.goto(`${WEB}/en/jobs`);
+  const pubCard = w.getByTestId("public-job").filter({ hasText: "Forklift driver" });
+  await pubCard.waitFor();
+  const jobsText = await w.locator("main").innerText();
+  assert.ok(!/Balkan Logistics/.test(jobsText), "the employer's name must never appear on the public site");
+  assert.ok(!/2[,.]?400|2[,.]?800/.test(await pubCard.innerText()), "salary hidden unless the job opts in");
+  await pubCard.getByText("Salary shared with shortlisted candidates").waitFor();
+  await w.screenshot({ path: `${shotDir}/22-site-jobs-en.png`, fullPage: true });
+  await a11y(w, "website /jobs (EN)");
+  await w.getByLabel("Job title or city").fill("nothing-matches-this");
+  await w.getByRole("button", { name: "Search" }).click();
+  await w.getByText("No open jobs match your search right now.").waitFor();
+  ok("website lists the published job without the employer's name or salary; search narrows the list");
+
+  await w.goto(`${WEB}/en/jobs`);
+  await pubCard.getByRole("link", { name: /View job/ }).click();
+  await w.getByRole("heading", { level: 1, name: "Forklift driver" }).waitFor();
+  assert.ok(!/Balkan Logistics/.test(await w.locator("main").innerText()));
+  await a11y(w, "website job detail (EN)");
+  await w.getByRole("link", { name: "Apply for this job" }).click();
+  await w.waitForURL(/\/en\/contact\?/);
+  assert.match(await w.locator("#message").inputValue(), /I would like to apply for: Forklift driver/);
+  ok("job page links to the contact form with the job prefilled");
+
+  // salary opt-in from the CRM shows the salary publicly
+  await ep.goto(jobUrl);
+  await ep.getByLabel(/^Show the salary on the website/).selectOption("yes");
+  await ep.getByRole("button", { name: "Save changes" }).click();
+  await ep.getByText("Changes saved.").first().waitFor();
+  await w.goto(`${WEB}/en/jobs`);
+  assert.match(await pubCard.innerText(), /2[,.]?400/, "salary shown after staff opt in");
+  ok("staff can opt in to show the salary on the website");
+
+  const jobsMobCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const jobsMob = await jobsMobCtx.newPage();
+  await jobsMob.goto(`${WEB}/ar/jobs`);
+  assert.equal(await jobsMob.locator("html").getAttribute("dir"), "rtl");
+  await jobsMob.getByTestId("public-job").first().waitFor();
+  const ovJobs = await jobsMob.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(ovJobs <= 1, `no horizontal scroll on /ar/jobs (mobile), overflow ${ovJobs}px`);
+  await jobsMob.screenshot({ path: `${shotDir}/23-site-jobs-mobile-ar.png`, fullPage: true });
+  await a11y(jobsMob, "website /jobs (mobile, AR RTL)");
+  ok("Arabic jobs page on mobile is RTL with no overflow");
+
+  // pausing the job removes it from the website, and its page answers 404
+  const publicJobUrl = `${WEB}/en/jobs/${jobUrl.split("/").pop()}`;
+  await ep.goto(jobUrl);
+  await ep.getByLabel(/^Publication/).selectOption("paused");
+  await ep.getByRole("button", { name: "Save changes" }).click();
+  await ep.getByText("Changes saved.").first().waitFor();
+  await w.goto(`${WEB}/en/jobs`);
+  await w.getByText("No open jobs match your search right now.").waitFor();
+  const gone = await w.goto(publicJobUrl);
+  assert.equal(gone?.status(), 404, "a paused job's public page is gone");
+  ok("a paused job disappears from the website and its page answers 404");
+  await jobsMobCtx.close();
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

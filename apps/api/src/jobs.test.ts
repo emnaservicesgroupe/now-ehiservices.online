@@ -293,4 +293,36 @@ describe.skipIf(!adminUrl)("API: jobs and applications", () => {
       c.release();
     }
   });
+
+  it("PUBLIC: lists only open jobs, without the employer or staff data, and the salary only when made public", async () => {
+    const tag = `Zq${randomUUID().slice(0, 6)}`;
+    const emp = await newEmployer("alice");
+    const open = await newJob("alice", emp, { title: `${tag} welder`, city: "Munich", salaryMin: 2000, salaryMax: 2500, currency: "EUR" });
+    const paid = await newJob("alice", emp, { title: `${tag} cook`, salaryMin: 1800, salaryMax: 1800, currency: "EUR", salaryPublic: true, country: "AT" });
+    await newJob("alice", emp, { title: `${tag} draft`, publicationStatus: "draft" });
+    await newJob("alice", emp, { title: `${tag} late`, deadline: "2020-01-01" });
+    const paused = await newJob("alice", emp, { title: `${tag} paused` });
+    expect((await patch("alice", `/api/v1/jobs/${paused.id}`, { version: paused.version, publicationStatus: "paused" })).statusCode).toBe(200);
+
+    const r = await app.inject({ url: `/api/v1/public/jobs?q=${tag}` }); // anonymous visitor
+    expect(r.statusCode).toBe(200);
+    const body = j(r);
+    expect(body.total).toBe(2);
+    expect(body.items.map((x: any) => x.id).sort()).toEqual([open.id, paid.id].sort());
+    const w = body.items.find((x: any) => x.id === open.id);
+    expect(w).toMatchObject({ title: `${tag} welder`, city: "Munich", country: "DE", salaryMin: null, salaryMax: null, currency: null });
+    for (const k of ["employerId", "employerName", "legalEntityId", "creatorUserId", "departmentId", "publicationStatus", "version"]) expect(w).not.toHaveProperty(k);
+    expect(body.items.find((x: any) => x.id === paid.id)).toMatchObject({ salaryMin: 1800, currency: "EUR" });
+    expect(j(await app.inject({ url: `/api/v1/public/jobs?q=${tag}&country=at` })).items.map((x: any) => x.id)).toEqual([paid.id]);
+    expect(j(await app.inject({ url: "/api/v1/public/jobs?q=%25" })).total).toBe(0); // wildcards are literal
+
+    expect((await app.inject({ url: `/api/v1/public/jobs/${open.id}` })).statusCode).toBe(200);
+    expect((await app.inject({ url: `/api/v1/public/jobs/${paused.id}` })).statusCode).toBe(404);
+    const countries = j(await app.inject({ url: "/api/v1/public/jobs/countries" })).items.map((x: any) => x.country);
+    expect(countries).toEqual(expect.arrayContaining(["AT", "DE"]));
+    // archiving the employer takes its jobs off the website
+    const e = j(await get("alice", `/api/v1/employers/${emp}`));
+    expect((await patch("alice", `/api/v1/employers/${emp}`, { version: e.version, archived: true })).statusCode).toBe(200);
+    expect(j(await app.inject({ url: `/api/v1/public/jobs?q=${tag}` })).total).toBe(0);
+  });
 });

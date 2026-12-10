@@ -4,7 +4,7 @@ export type JobStatus = "draft" | "published" | "paused" | "filled" | "expired";
 export type Job = {
   id: string; legalEntityId: string; employerId: string; title: string; titleAr: string | null; country: string; city: string | null;
   positions: number; salaryMin: number | null; salaryMax: number | null; currency: string | null; grossNet: "gross" | "net" | null;
-  hoursPerWeek: number | null; accommodation: boolean | null; meals: boolean | null; eligibility: "inside" | "outside" | "both";
+  hoursPerWeek: number | null; accommodation: boolean | null; meals: boolean | null; salaryPublic: boolean; eligibility: "inside" | "outside" | "both";
   deadline: string | null; description: string | null; publicationStatus: JobStatus; publishedAt: string | null;
   archivedAt: string | null; createdAt: string; updatedAt: string; version: number; employerName?: string | null; submittedCount?: number;
 };

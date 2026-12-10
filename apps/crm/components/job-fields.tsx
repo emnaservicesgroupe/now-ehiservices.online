@@ -8,11 +8,11 @@ import { CURRENCIES, type Job, type JobStatus } from "@/lib/jobs";
 export type JobDraft = {
   title: string; titleAr: string; country: string; city: string; positions: string; salaryMin: string; salaryMax: string; currency: string;
   grossNet: string; hoursPerWeek: string; accommodation: string; meals: string; eligibility: string; deadline: string; description: string;
-  publicationStatus: JobStatus;
+  publicationStatus: JobStatus; salaryPublic: string;
 };
 export const emptyJob = (country = ""): JobDraft => ({
   title: "", titleAr: "", country, city: "", positions: "1", salaryMin: "", salaryMax: "", currency: "EUR", grossNet: "", hoursPerWeek: "",
-  accommodation: "", meals: "", eligibility: "both", deadline: "", description: "", publicationStatus: "draft",
+  accommodation: "", meals: "", eligibility: "both", deadline: "", description: "", publicationStatus: "draft", salaryPublic: "no",
 });
 const tri = (v: boolean | null) => (v === null ? "" : v ? "yes" : "no");
 export const jobToDraft = (j: Job): JobDraft => ({
@@ -20,6 +20,7 @@ export const jobToDraft = (j: Job): JobDraft => ({
   salaryMin: j.salaryMin == null ? "" : String(j.salaryMin), salaryMax: j.salaryMax == null ? "" : String(j.salaryMax), currency: j.currency ?? "EUR",
   grossNet: j.grossNet ?? "", hoursPerWeek: j.hoursPerWeek == null ? "" : String(j.hoursPerWeek), accommodation: tri(j.accommodation), meals: tri(j.meals),
   eligibility: j.eligibility, deadline: j.deadline ?? "", description: j.description ?? "", publicationStatus: j.publicationStatus,
+  salaryPublic: j.salaryPublic ? "yes" : "no",
 });
 const n = (s: string) => (s.trim() === "" ? null : Number(s));
 const b = (s: string) => (s === "" ? null : s === "yes");
@@ -30,6 +31,7 @@ export function toBody(d: JobDraft, opts: { forCreate: boolean }) {
     salaryMin: n(d.salaryMin), salaryMax: n(d.salaryMax), currency: hasSalary ? d.currency : (opts.forCreate ? "" : null),
     grossNet: d.grossNet || null, hoursPerWeek: n(d.hoursPerWeek), accommodation: b(d.accommodation), meals: b(d.meals),
     eligibility: d.eligibility, deadline: d.deadline, description: d.description, publicationStatus: d.publicationStatus,
+    salaryPublic: d.salaryPublic === "yes",
   };
   if (opts.forCreate && !["draft", "published"].includes(d.publicationStatus)) body["publicationStatus"] = "draft";
   return body;
@@ -86,6 +88,11 @@ export function JobFields({ value, onChange, errors, disabled, creating }: {
       {text("deadline", t.job.deadline, { type: "date", dir: "ltr" })}
       {yesNo("accommodation", t.job.accommodation)}
       {yesNo("meals", t.job.meals)}
+      <Field label={t.job.salaryPublic} htmlFor="job-salaryPublic" hint={t.job.salaryPublicHint}>
+        <Select id="job-salaryPublic" disabled={disabled} value={value.salaryPublic} onChange={set("salaryPublic")}>
+          <option value="no">{t.job.no}</option><option value="yes">{t.job.yes}</option>
+        </Select>
+      </Field>
       <div className="sm:col-span-2">
         <Field label={t.job.eligibility} htmlFor="job-eligibility" error={errors["eligibility"]}>
           <Select id="job-eligibility" disabled={disabled} value={value.eligibility} onChange={set("eligibility")}>
