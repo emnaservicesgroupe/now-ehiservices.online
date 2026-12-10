@@ -158,12 +158,13 @@ export function registerInterviewRoutes(app: FastifyInstance, deps: { appPool: P
     const ctx = guard(req);
     const { id } = parse(idParam, req.params);
     const b = parse(proposeBody, req.body);
-    return withActor(deps.appPool, ctx.userId, async (db) => {
+    const created = await withActor(deps.appPool, ctx.userId, async (db) => {
       const iid = (await db.query("SELECT gb.propose_interview($1,$2,$3,$4,$5,$6,$7,$8,$9) AS id",
         [id, b.localStart, b.timezone, b.durationMin, b.method, b.place ?? null, b.interviewer ?? null, b.notes ?? null,
          b.overrideReason || null]).catch(mapDbError)).rows[0].id as string;
-      return reply.code(201).send(await oneInterview(db, iid));
+      return await oneInterview(db, iid);
     });
+    return reply.code(201).send(created);
   });
 
   app.post("/api/v1/interviews/:id/reschedule", async (req) => {
@@ -232,12 +233,13 @@ export function registerInterviewRoutes(app: FastifyInstance, deps: { appPool: P
     const check = checkDocument(bytes); // from the bytes, never from the name or the declared type
     if (!check) throw new HttpError(422, "document.unsupported_type", "Only PDF, JPEG and PNG files are accepted.");
     const sha = createHash("sha256").update(bytes).digest("hex");
-    return withActor(deps.appPool, ctx.userId, async (db) => {
+    const created = await withActor(deps.appPool, ctx.userId, async (db) => {
       const did = (await db.query("SELECT gb.add_employer_document($1,$2,$3,$4,$5,$6,$7,$8) AS id",
         [id, q.kind, safeFileName(q.fileName, q.kind, check.ext), check.contentType, sha, bytes, check.scan, check.note])
         .catch(mapDbError)).rows[0].id as string;
-      return reply.code(201).send(await oneDocument(db, did));
+      return await oneDocument(db, did);
     });
+    return reply.code(201).send(created);
   });
 
   app.post("/api/v1/employer-documents/:id/review", async (req) => {
