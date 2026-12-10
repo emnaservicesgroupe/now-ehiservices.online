@@ -31,9 +31,9 @@ describe.skipIf(!adminUrl)("API: duplicate engine", () => {
   const E1 = randomUUID();
   // alice: manages her candidates, may read full passport numbers and verify passports. bob: manages his own,
   // masked numbers only. viewer: sees every candidate, changes nothing.
-  const ids = { alice: randomUUID(), bob: randomUUID(), viewer: randomUUID(), reviewer: randomUUID() };
+  const ids = { alice: randomUUID(), bob: randomUUID(), viewer: randomUUID(), reviewer: randomUUID(), merger: randomUUID() };
   type Who = keyof typeof ids;
-  const tokens: Record<Who, string> = { alice: "", bob: "", viewer: "", reviewer: "" };
+  const tokens: Record<Who, string> = { alice: "", bob: "", viewer: "", reviewer: "", merger: "" };
 
   const j = (r: { body: string }) => JSON.parse(r.body);
   const h = (who: Who, extra: Record<string, string> = {}) => ({ authorization: `Bearer ${tokens[who]}`, ...extra });
@@ -69,6 +69,8 @@ describe.skipIf(!adminUrl)("API: duplicate engine", () => {
     await grant(ids.alice, "candidate:verify", "created");
     await grant(ids.viewer, "candidate:view", "all");
     await grant(ids.reviewer, "duplicate:review", "all");
+    await grant(ids.merger, "duplicate:review", "all");
+    await grant(ids.merger, "duplicate:merge", "all");
 
     appPool = new Pool({ connectionString: withDb(adminUrl!, DB, "gb_app", "test-only-app-login"), max: 8 });
     authPool = new Pool({ connectionString: withDb(adminUrl!, DB, "gb_auth", "test-only-auth-login"), max: 4 });
@@ -196,5 +198,98 @@ describe.skipIf(!adminUrl)("API: duplicate engine", () => {
       await expect(c.query("UPDATE duplicate_reviews SET signals='{phone}'")).rejects.toMatchObject({ code: "42501" });
       await expect(c.query("DELETE FROM duplicate_reviews")).rejects.toMatchObject({ code: "42501" });
     } finally { c.release(); }
+  });
+
+  describe("reversible merge", () => {
+    const mergeUrl = (r: string) => `/api/v1/duplicate-reviews/${r}/merge`;
+    const samePair = async () => {
+      const tag = randomUUID().slice(0, 6);
+      const a = await cand("alice", `Klea ${tag}`, "Dervishi", "1990-07-07");
+      const b = await cand("bob", `Klea ${tag}`, "Dervishi", "1990-07-07");
+      const p = await pairOf(a, b);
+      const d = await patch("reviewer", `/api/v1/duplicate-reviews/${p.id}`, { version: p.version, state: "same_person" });
+      expect(d.statusCode).toBe(200);
+      return { a, b, review: j(d) };
+    };
+
+    it("needs duplicate:merge and a pair marked same person", async () => {
+      const tag = randomUUID().slice(0, 6);
+      const a = await cand("alice", `Lule ${tag}`, "Gjoka", "1992-01-01");
+      const b = await cand("alice", `Lule ${tag}`, "Gjoka", "1992-01-01");
+      const open = await pairOf(a, b);
+      const r1 = await post("merger", mergeUrl(open.id), { survivorId: a });
+      expect(r1.statusCode).toBe(409);
+      expect(j(r1).error.code).toBe("rule.merge_needs_same_person");
+      const { a: x, review } = await samePair();
+      expect((await post("reviewer", mergeUrl(review.id), { survivorId: x })).statusCode).toBe(403);
+      expect((await post("alice", mergeUrl(review.id), { survivorId: x })).statusCode).toBe(403);
+      expect((await post("merger", mergeUrl(review.id), { survivorId: randomUUID() })).statusCode).toBe(422);
+      expect((await post("merger", mergeUrl(randomUUID()), { survivorId: x })).statusCode).toBe(404);
+    });
+
+    it("archives the other file with a pointer, moves nothing, and undo restores it", async () => {
+      const { a, b, review } = await samePair();
+      const phone = `+3556${Math.floor(Math.random() * 1e8).toString().padStart(8, "0")}`;
+      expect((await post("bob", `/api/v1/candidates/${b}/contacts`, { kind: "phone", value: phone })).statusCode).toBe(201);
+      const key = randomUUID();
+      const m = await post("merger", mergeUrl(review.id), { survivorId: a }, key);
+      expect(m.statusCode).toBe(201);
+      const merged = j(m);
+      expect(merged.merge).toMatchObject({ survivorId: a, mergedId: b, mergedBy: "merger" });
+      // same key replays; a fresh key is refused because the file is already merged away
+      const again = await post("merger", mergeUrl(review.id), { survivorId: a }, key);
+      expect(again.headers["idempotency-replayed"]).toBe("true");
+      expect(j(await post("merger", mergeUrl(review.id), { survivorId: a })).error.code).toBe("rule.merge_archived");
+      // the merged file: archived, points at the survivor, its contact untouched, gone from lists
+      const cb = j(await get("bob", `/api/v1/candidates/${b}`));
+      expect(cb).toMatchObject({ mergedInto: a });
+      expect(cb.archivedAt).toBeTruthy();
+      const contact = (await admin.query("SELECT candidate_id FROM candidate_contacts WHERE candidate_id=$1", [b])).rows;
+      expect(contact).toHaveLength(1);
+      const list = j(await get("bob", "/api/v1/candidates?limit=100"));
+      expect(JSON.stringify(list)).not.toContain(b);
+      // the decision cannot be changed while merged; a plain edit cannot restore the file
+      const cur = await pairOf(a, b, "same_person");
+      const ch = await patch("reviewer", `/api/v1/duplicate-reviews/${review.id}`, { version: cur.version, state: "not_duplicate" });
+      expect(ch.statusCode).toBe(409);
+      expect(j(ch).error.code).toBe("rule.merge_undo_first");
+      const c = await appPool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT set_config('app.actor_id', $1, true)", [ids.alice]);
+        await expect(c.query("UPDATE candidates SET merged_into = $2 WHERE id=$1", [a, b])).rejects.toMatchObject({ code: "42501" });
+        await c.query("ROLLBACK");
+      } finally { c.release(); }
+      // undo
+      expect((await post("reviewer", `/api/v1/candidate-merges/${merged.merge.id}/undo`, {})).statusCode).toBe(403);
+      const u = await post("merger", `/api/v1/candidate-merges/${merged.merge.id}/undo`, {});
+      expect(u.statusCode).toBe(200);
+      expect(j(u).merge).toBeNull();
+      const restored = j(await get("bob", `/api/v1/candidates/${b}`));
+      expect(restored).toMatchObject({ mergedInto: null, archivedAt: null });
+      const u2 = await post("merger", `/api/v1/candidate-merges/${merged.merge.id}/undo`, {});
+      expect(j(u2).error.code).toBe("rule.merge_already_undone");
+      const au = await admin.query("SELECT action FROM audit_events WHERE subject_type='duplicate_review' AND subject_id=$1 ORDER BY id", [review.id]);
+      expect(au.rows.map((r) => r.action)).toEqual(["duplicate.same_person", "duplicate.merged", "duplicate.merge_undone"]);
+      // history is kept
+      const hist = (await admin.query("SELECT undone_at FROM candidate_merges WHERE review_id=$1", [review.id])).rows;
+      expect(hist).toHaveLength(1);
+      expect(hist[0].undone_at).toBeTruthy();
+    });
+
+    it("refuses while the file to merge away has applications in progress", async () => {
+      const { a, b, review } = await samePair();
+      const emp = randomUUID();
+      await admin.query("BEGIN");
+      await admin.query("SELECT set_config('app.actor_id', $1, true)", [ids.bob]);
+      await admin.query("INSERT INTO employers (id, legal_entity_id, name, creator_user_id) VALUES ($1,$2,$3,$4)", [emp, E1, `Emp ${emp.slice(0, 6)}`, ids.bob]);
+      await admin.query("INSERT INTO employer_applications (legal_entity_id, candidate_id, employer_id, position, submitted_by) VALUES ($1,$2,$3,'Welder',$4)", [E1, b, emp, ids.bob]);
+      await admin.query("COMMIT");
+      const r = await post("merger", mergeUrl(review.id), { survivorId: a });
+      expect(r.statusCode).toBe(409);
+      expect(j(r).error.code).toBe("rule.merge_open_applications");
+      // merging the other way round keeps the file with the application
+      expect((await post("merger", mergeUrl(review.id), { survivorId: b })).statusCode).toBe(201);
+    });
   });
 });

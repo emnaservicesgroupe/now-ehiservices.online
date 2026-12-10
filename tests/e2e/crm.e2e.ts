@@ -784,6 +784,57 @@ try {
   await dupCtx.close();
   ok("after the decision, staff no longer see the warning");
 
+  // ------------------------------------------------------------------ 12. MERGE: keep one file, archive the other, undo
+  const newWithPhone = async (given: string, family: string) => {
+    await owner.goto(`${BASE}/candidates/new`);
+    await owner.getByLabel(/Given names/).fill(given);
+    await owner.getByLabel(/Family name/).fill(family);
+    await owner.getByRole("button", { name: "Create candidate" }).click();
+    await owner.waitForURL(/created=1$/);
+    const url = owner.url().split("?")[0]!;
+    const oc = owner.getByTestId("contacts");
+    await oc.getByRole("button", { name: "Add contact" }).click();
+    await owner.getByLabel(/^Number or address/).fill("+355 68 765 4321");
+    await oc.getByRole("button", { name: "Add", exact: true }).click();
+    await oc.getByText("+355 68 765 4321").waitFor();
+    return url;
+  };
+  await newWithPhone("Nora", "Lika");
+  const otherUrl = await newWithPhone("Nora", "Lika-Shehu");
+  await owner.goto(`${BASE}/duplicates`);
+  const pair = owner.getByTestId("duplicate-review").filter({ hasText: "Lika-Shehu" });
+  await pair.getByRole("button", { name: "Same person", exact: true }).click();
+  await owner.getByText("Decision saved.").waitFor();
+  await owner.getByRole("tab", { name: /^Same person/ }).click();
+  const sp = owner.getByTestId("duplicate-review").filter({ hasText: "Lika-Shehu" });
+  await sp.getByRole("button", { name: "Keep Nora Lika", exact: true }).click();
+  await sp.getByText("Keep Nora Lika and archive Nora Lika-Shehu?").waitFor();
+  await owner.screenshot({ path: `${shotDir}/21-merge-confirm.png`, fullPage: true });
+  await sp.getByRole("button", { name: "Keep Nora Lika", exact: true }).click();
+  await owner.getByText("Files merged.").waitFor();
+  await sp.getByTestId("merge-line").waitFor();
+  await a11y(owner, "duplicate review with a merge (EN)");
+  ok("the owner merges a 'same person' pair, keeping one file");
+
+  await owner.goto(otherUrl);
+  await owner.getByTestId("merged-notice").waitFor();
+  assert.equal(await owner.getByRole("button", { name: "Save changes" }).count(), 0, "a merged file cannot be edited");
+  await owner.getByRole("link", { name: "Open the file that was kept" }).click();
+  await owner.getByRole("heading", { name: "Nora Lika", exact: true }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/22-merged-file.png`, fullPage: true });
+  ok("the merged file is archived, read-only, and links to the file that was kept");
+
+  await owner.goto(`${BASE}/duplicates`);
+  await owner.getByRole("tab", { name: /^Same person/ }).click();
+  const sp2 = owner.getByTestId("duplicate-review").filter({ hasText: "Lika-Shehu" });
+  await sp2.getByRole("button", { name: "Undo merge" }).click();
+  await sp2.getByRole("button", { name: "Undo merge" }).click();
+  await owner.getByText("Merge undone.").waitFor();
+  await owner.goto(otherUrl);
+  await owner.getByRole("button", { name: "Save changes" }).waitFor();
+  assert.equal(await owner.getByTestId("merged-notice").count(), 0, "undo restores the file");
+  ok("undo restores the merged file");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
