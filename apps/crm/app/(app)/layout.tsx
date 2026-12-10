@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 
@@ -38,6 +38,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/employers", label: t.nav.employers, icon: Building2, group: t.nav.groupRecruitment, show: can("employer:view") },
     { href: "/jobs", label: t.nav.jobs, icon: Briefcase, group: t.nav.groupRecruitment, show: can("job:view") },
     { href: "/requests", label: t.nav.requests, icon: Handshake, group: t.nav.groupRecruitment, show: can("employer_request:view") },
+    { href: "/agencies", label: t.nav.agencies, icon: Network, group: t.nav.groupRecruitment, show: can("agency:view") },
     { href: "/inquiries", label: t.nav.inquiries, icon: Inbox, group: t.nav.groupRecruitment, show: can("inquiry:view") },
     { href: "/duplicates", label: t.nav.duplicates, icon: CopyCheck, group: t.nav.groupRecruitment, show: can("duplicate:review") },
   ].filter((i) => i.show);

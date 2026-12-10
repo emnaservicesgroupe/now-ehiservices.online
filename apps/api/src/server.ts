@@ -10,6 +10,7 @@ import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
 import { registerEmployerRequestRoutes } from "./employer-requests";
 import { registerInterviewRoutes } from "./interviews";
+import { registerAgencyRoutes } from "./agencies";
 import { registerRecruitmentRoutes } from "./recruitment";
 import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
@@ -84,6 +85,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       case "23514": case "22P02": return send(422, "validation.failed", "The request is invalid.");
       case "40001": case "40P01": return send(409, "conflict.retry", "The operation conflicted with another change; retry.");
     }
+    // A business rule enforced in the database (RAISE ... HINT = 'rule.x') that no module mapped more precisely.
+    if (err.code === "P0001" && typeof err.hint === "string" && /^rule\.[a-z_]+$/.test(err.hint)) {
+      return send(409, err.hint, "This action is not allowed by a business rule.");
+    }
+    if (err.code === "P0002") return send(404, "not_found", "Not found.");
     if (err.statusCode === 413) return send(413, "payload_too_large", "The upload is too large.");
     if (typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 500) {
       return send(err.statusCode, "request.invalid", "The request could not be processed.");
@@ -119,7 +125,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -196,6 +202,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
   registerEmployerRequestRoutes(app, { appPool: deps.appPool }, guard);
   registerInterviewRoutes(app, { appPool: deps.appPool }, guard);
+  registerAgencyRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);

@@ -75,6 +75,15 @@ for (const u of [users.alice, users.bob]) {
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [u.id, p]);
   }
 }
+// Agencies: staff see and work only the agencies they are responsible for ('assigned'); the owner sees all of them.
+for (const u of [users.alice, users.bob]) {
+  for (const p of ["agency:view", "agency:create", "agency:update"]) {
+    await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'assigned')", [u.id, p]);
+  }
+}
+await admin.query(`INSERT INTO agencies (legal_entity_id, name, country, city, contact_person, phone, email, status, owner_user_id, creator_user_id)
+  VALUES ($1,'Kathmandu Manpower (demo)','NP','Kathmandu','Ram Thapa','+9771400000','ram@example.test','active',$2,$2),
+         ($1,'Dhaka Overseas (demo)','BD','Dhaka',NULL,NULL,NULL,'draft',NULL,$3)`, [entity, users.alice.id, users.owner.id]);
 // Alice also reviews employer documents (contracts, visas); Bob can add them but not review them.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'employer_document:review','all')", [users.alice.id]);
 // Alice may also download personal-data forms (the Albania I-Form) for the candidates she can see; Bob may not.
