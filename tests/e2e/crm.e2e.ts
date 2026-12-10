@@ -5,6 +5,7 @@
  */
 import { createRequire } from "node:module";
 import { readFile, mkdir } from "node:fs/promises";
+import JSZip from "jszip";
 import assert from "node:assert/strict";
 import { base32Decode, hotp } from "../../apps/api/src/security";
 
@@ -262,6 +263,67 @@ try {
   await a11y(alice, "dashboard with application cards");
   ok("dashboard counts applications (2) and candidates (1) separately, from real records");
 
+  // ------------------------------------------------------------------ 5c. photo + Albania I-Form
+  await alice.goto(detailUrl);
+  await alice.getByRole("heading", { name: "Photo", exact: true }).waitFor();
+  await alice.getByText("No photo yet").waitFor();
+  assert.equal(await alice.getByTestId("iform-panel").count(), 0);
+  ok("the I-Form is not offered while the destination is not Albania");
+
+  await alice.getByLabel("Destination country").selectOption({ label: "Albania" });
+  await alice.getByLabel("Date of birth").fill("1990-01-01");
+  await alice.getByLabel(/Father's given/).fill("Ahmed");
+  await alice.getByLabel(/Mother's given/).fill("Fatma");
+  await alice.getByRole("button", { name: "Save changes" }).click();
+  await alice.getByText("Changes saved.").waitFor();
+  const panel = alice.getByTestId("iform-panel");
+  await panel.waitFor();
+  await panel.getByText("Photo", { exact: true }).waitFor(); // still missing
+  assert.equal(await panel.getByText("Father's name", { exact: true }).count(), 0);
+  ok("setting the destination to Albania shows the I-Form and lists only what is still missing (the photo)");
+
+  const b64 = await alice.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 360; c.height = 470;
+    const x = c.getContext("2d")!;
+    x.fillStyle = "#cfe0f2"; x.fillRect(0, 0, 360, 470); x.fillStyle = "#e0ac8c"; x.beginPath(); x.arc(180, 170, 80, 0, 7); x.fill(); x.fillStyle = "#1e3c6e"; x.fillRect(80, 270, 200, 200);
+    return c.toDataURL("image/jpeg", 0.9).split(",")[1]!;
+  });
+  const photoBytes = Buffer.from(b64, "base64");
+  await alice.locator('input[type="file"]').setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photoBytes });
+  await alice.getByText("Photo saved.").waitFor();
+  await alice.getByTestId("photo-img").waitFor();
+  await alice.waitForFunction(() => { const i = document.querySelector('[data-testid="photo-img"]') as HTMLImageElement | null; return !!i && i.naturalWidth === 360; });
+  await panel.getByText("Not on file yet").waitFor({ state: "detached" });
+  await alice.screenshot({ path: `${shotDir}/17-photo-and-iform.png`, fullPage: true });
+  await a11y(alice, "candidate with photo and I-Form");
+  ok("a JPEG photo uploads, shows in the card, and the 'missing' note disappears");
+
+  await alice.locator('input[type="file"]').setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("this is not a picture at all") });
+  await alice.getByRole("alert").filter({ hasText: "not a valid JPEG or PNG" }).waitFor();
+  await alice.getByTestId("photo-img").waitFor();
+  ok("a fake image is refused with a clear message and the current photo stays");
+
+  const [dl] = await Promise.all([alice.waitForEvent("download"), alice.getByRole("button", { name: "Download I-Form (Word)" }).click()]);
+  assert.match(dl.suggestedFilename(), /^I-Form_GB-\d{4}-\d{6}\.docx$/);
+  const zip = await JSZip.loadAsync(await readFile((await dl.path())!));
+  const docXml = await zip.file("word/document.xml")!.async("string");
+  const heading = (await alice.locator("h1").first().innerText()).trim();
+  assert.ok(docXml.includes(heading), `form must contain the candidate's full name "${heading}"`);
+  assert.ok(docXml.includes(">Ahmed<") && docXml.includes(">Fatma<"), "father and mother names are on the form");
+  const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Tirane", year: "numeric" }).format(new Date()));
+  assert.ok(docXml.includes(`>${year - 1990}<`), "age is on the form");
+  const media = Object.keys(zip.files).filter((n) => n.startsWith("word/media/") && !zip.files[n]!.dir);
+  assert.equal(media.length, 1);
+  assert.ok((await zip.file(media[0]!)!.async("nodebuffer")).equals(photoBytes), "the photo on the form is the uploaded photo, byte for byte");
+  await alice.getByText("Form downloaded.").waitFor();
+  ok("downloads a Word I-Form containing the name, father, mother, age and the uploaded photo");
+
+  await alice.goto(`${BASE}/candidates`);
+  await alice.locator("tbody tr").nth(1).getByRole("link").click();
+  await alice.getByRole("heading", { name: "Photo", exact: true }).waitFor();
+  assert.equal(await alice.getByTestId("iform-panel").count(), 0);
+  ok("a candidate whose destination is not Albania has no I-Form");
+
   const arCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const ar = await arCtx.newPage();
   await signIn(ar, seed.users.alice.email);
@@ -277,6 +339,9 @@ try {
   assert.ok(ovAr <= 1, `no horizontal scroll in RTL (overflow ${ovAr}px)`);
   await ar.screenshot({ path: `${shotDir}/16-applications-ar-rtl.png`, fullPage: true });
   await a11y(ar, "candidate with applications (AR, RTL)");
+  await ar.getByTestId("iform-panel").getByRole("heading", { name: "نموذج I-Form لألبانيا" }).waitFor();
+  await ar.getByTestId("photo-img").waitFor();
+  await ar.screenshot({ path: `${shotDir}/18-photo-and-iform-ar-rtl.png`, fullPage: true });
   await arCtx.close();
   ok("Arabic RTL: statuses are translated, colours preserved, no overflow");
 

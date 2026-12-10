@@ -65,6 +65,8 @@ for (const u of [users.alice, users.bob]) {
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [u.id, p]);
   }
 }
+// Alice may also download personal-data forms (the Albania I-Form) for the candidates she can see; Bob may not.
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'candidate:export','created')", [users.alice.id]);
 await admin.end();
 
 const app = await buildApp({

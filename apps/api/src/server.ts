@@ -9,6 +9,7 @@ import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
 import { registerRecruitmentRoutes } from "./recruitment";
+import { registerCandidateFormRoutes } from "./candidate-forms";
 import { pgRateLimitStore } from "./rate-store";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
 
@@ -73,6 +74,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       case "23514": case "22P02": return send(422, "validation.failed", "The request is invalid.");
       case "40001": case "40P01": return send(409, "conflict.retry", "The operation conflicted with another change; retry.");
     }
+    if (err.statusCode === 413) return send(413, "payload_too_large", "The upload is too large.");
     if (typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 500) {
       return send(err.statusCode, "request.invalid", "The request could not be processed.");
     }
@@ -180,6 +182,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
+  registerCandidateFormRoutes(app, { appPool: deps.appPool }, guard);
   registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   return app;

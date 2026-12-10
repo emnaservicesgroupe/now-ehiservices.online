@@ -14,12 +14,26 @@ import type { AuthContext } from "./auth";
 const Sex = z.enum(["male", "female", "unknown"]);
 const Name = z.string().trim().min(1).max(120);
 
+const PersonName = z.string().trim().min(1).max(120);
+/** A real calendar date, not in the future and not absurdly old. Compared as plain strings/dates: no time-zone arithmetic. */
+const DateOfBirth = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
+  return v >= "1900-01-01" && v <= new Date().toISOString().slice(0, 10);
+}, "must be a real date between 1900-01-01 and today");
+const Country2 = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "two-letter country code");
+const details = {
+  dateOfBirth: DateOfBirth, fatherGivenNames: PersonName, fatherFamilyName: PersonName,
+  motherGivenNames: PersonName, motherFamilyName: PersonName, destinationCountry: Country2,
+} as const;
 const createBody = z.strictObject({
   legalEntityId: z.uuid(),
   givenNames: Name,
   familyName: Name,
   sex: Sex.default("unknown"),
   departmentId: z.uuid().nullish(),
+  dateOfBirth: details.dateOfBirth.nullish(), fatherGivenNames: details.fatherGivenNames.nullish(), fatherFamilyName: details.fatherFamilyName.nullish(),
+  motherGivenNames: details.motherGivenNames.nullish(), motherFamilyName: details.motherFamilyName.nullish(), destinationCountry: details.destinationCountry.nullish(),
 });
 const patchBody = z.strictObject({
   version: z.number().int().positive(),
@@ -27,6 +41,8 @@ const patchBody = z.strictObject({
   familyName: Name.optional(),
   sex: Sex.optional(),
   departmentId: z.uuid().nullable().optional(),
+  dateOfBirth: details.dateOfBirth.nullable().optional(), fatherGivenNames: details.fatherGivenNames.nullable().optional(), fatherFamilyName: details.fatherFamilyName.nullable().optional(),
+  motherGivenNames: details.motherGivenNames.nullable().optional(), motherFamilyName: details.motherFamilyName.nullable().optional(), destinationCountry: details.destinationCountry.nullable().optional(),
 });
 const listQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -39,7 +55,8 @@ const listQuery = z.strictObject({
 const idParam = z.strictObject({ id: z.uuid() });
 const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
 
-const COLS = `id, file_no, legal_entity_id, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id, archived_at, created_at, updated_at, version`;
+const COLS = `id, file_no, legal_entity_id, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id, archived_at, created_at, updated_at, version,
+  date_of_birth::text AS date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country`;
 
 /** The one application that represents a candidate in tables: the primary one if chosen, else the most recently changed.
  *  Evaluated under the caller's row-level security, so a user who may not see applications simply gets null. */
@@ -53,6 +70,8 @@ export const toCandidate = (r: Row) => ({
   id: r.id, fileNo: r.file_no, legalEntityId: r.legal_entity_id, givenNames: r.given_names, familyName: r.family_name,
   sex: r.sex, departmentId: r.department_id, creatorUserId: r.creator_user_id, ownerUserId: r.owner_user_id,
   assigneeUserId: r.assignee_user_id, archivedAt: r.archived_at, createdAt: r.created_at, updatedAt: r.updated_at, version: r.version,
+  dateOfBirth: r.date_of_birth ?? null, fatherGivenNames: r.father_given_names ?? null, fatherFamilyName: r.father_family_name ?? null,
+  motherGivenNames: r.mother_given_names ?? null, motherFamilyName: r.mother_family_name ?? null, destinationCountry: r.destination_country ?? null,
 });
 
 const audit = (db: PoolClient, actor: string, action: string, subjectId: string, detail: Record<string, unknown>, requestId: string) =>
@@ -80,9 +99,11 @@ export function registerCandidateRoutes(
       idempotent(db, ctx.userId, "POST /candidates", key, hash, async () => {
         const fileNo = (await db.query("SELECT gb.next_file_no($1) AS n", [body.legalEntityId])).rows[0].n as string;
         const r = await db.query(
-          `INSERT INTO candidates (legal_entity_id, file_no, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$7) RETURNING ${COLS}`,
-          [body.legalEntityId, fileNo, body.givenNames, body.familyName, body.sex, body.departmentId ?? null, ctx.userId],
+          `INSERT INTO candidates (legal_entity_id, file_no, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id,
+             date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$7,$8,$9,$10,$11,$12,$13) RETURNING ${COLS}`,
+          [body.legalEntityId, fileNo, body.givenNames, body.familyName, body.sex, body.departmentId ?? null, ctx.userId,
+            body.dateOfBirth ?? null, body.fatherGivenNames ?? null, body.fatherFamilyName ?? null, body.motherGivenNames ?? null, body.motherFamilyName ?? null, body.destinationCountry ?? null],
         );
         await audit(db, ctx.userId, "candidate.created", r.rows[0].id, { fileNo }, req.id);
         return { status: 201, body: toCandidate(r.rows[0]) };
@@ -137,7 +158,11 @@ export function registerCandidateRoutes(
     const ctx = guard(req);
     const { id } = parse(idParam, req.params);
     const { version, ...changes } = parse(patchBody, req.body);
-    const map: Record<string, string> = { givenNames: "given_names", familyName: "family_name", sex: "sex", departmentId: "department_id" };
+    const map: Record<string, string> = {
+      givenNames: "given_names", familyName: "family_name", sex: "sex", departmentId: "department_id",
+      dateOfBirth: "date_of_birth", fatherGivenNames: "father_given_names", fatherFamilyName: "father_family_name",
+      motherGivenNames: "mother_given_names", motherFamilyName: "mother_family_name", destinationCountry: "destination_country",
+    };
     const sets: string[] = [];
     const params: unknown[] = [id, version];
     for (const [k, v] of Object.entries(changes)) {

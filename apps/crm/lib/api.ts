@@ -62,24 +62,46 @@ export function refreshSession(): Promise<SessionInfo | null> {
 
 type Opts = { method?: string; body?: unknown; idempotencyKey?: string };
 
-export async function api<T>(path: string, opts: Opts = {}): Promise<T> {
-  const doFetch = () => send(path, {
-    method: opts.method ?? "GET",
-    headers: {
-      ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
-      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
-      ...(opts.idempotencyKey ? { "idempotency-key": opts.idempotencyKey } : {}),
-    },
-    ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
-  });
-
+/** One place that attaches the in-memory token and silently renews it once on expiry. */
+async function authed(path: string, build: () => RequestInit): Promise<Response> {
+  const doFetch = () => {
+    const init = build();
+    return send(path, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) } });
+  };
   let res = await doFetch();
   if (res.status === 401) {
     const err = await toError(res.clone());
     if (err.code === "auth.invalid_token" && (await refreshSession())) res = await doFetch(); // silent renewal, once
   }
+  return res;
+}
+
+export async function api<T>(path: string, opts: Opts = {}): Promise<T> {
+  const res = await authed(path, () => ({
+    method: opts.method ?? "GET",
+    headers: {
+      ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+      ...(opts.idempotencyKey ? { "idempotency-key": opts.idempotencyKey } : {}),
+    },
+    ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+  }));
   if (!res.ok) throw await toError(res);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+/** Authenticated download of a file (the token is in memory, so a plain <img src> or <a href> cannot be used). */
+export async function apiBlob(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await authed(path, () => ({ method: "GET" }));
+  if (!res.ok) throw await toError(res);
+  const m = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "");
+  return { blob: await res.blob(), filename: m?.[1] ?? null };
+}
+
+/** Upload a file as-is (raw bytes, not multipart/base64). */
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  const res = await authed(path, () => ({ method: "POST", headers: { "content-type": file.type }, body: file }));
+  if (!res.ok) throw await toError(res);
+  return (await res.json()) as T;
 }
 
 export async function loginRequest(email: string, password: string, totp?: string) {

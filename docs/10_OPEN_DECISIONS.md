@@ -38,7 +38,7 @@ Every item has a **proposed default** so work is never blocked: the default is w
 | D-20 🟡 | Agreement templates (candidate / agency / employer / supplier / amendment / refund) in AR, EN, SQ, FR; refund & cancellation policy | owner + legal text |
 | D-21 🟡 | Privacy notice, terms, consent wording (document sharing, video disclosure), retention schedule, cross-border statement | legal review before production |
 | D-22 🟡 | Legal-fee rules per country/programme (e.g. Canada TFW prohibitions) | feature-flagged; **qualified legal sign-off** before enabling |
-| D-23 🔴 | **Official Albania I-Form template file** (+ confirm photo orientation: 36 w × 47 h mm vs the form's "47 × 36") | mapped preview only; final render blocked |
+| D-23 🟡 | **Albania I-Form**: the template file was received and is used as-is (`apps/api/src/assets/i-form-template.docx`). **Still to confirm:** photo orientation — built portrait 36 w × 47 h mm (picture is fitted inside, never stretched); the form says "47 mm x 36 mm" | change `PHOTO_BOX_MM` in `apps/api/src/i-form.ts` if landscape is wanted |
 | D-24 🟡 | Public copy (home, services, about, FAQ) approved by owner; logo & brand assets | placeholders; no invented claims |
 
 ## D. Providers & credentials (all optional/blocked-until-supplied)
@@ -59,6 +59,9 @@ Every item has a **proposed default** so work is never blocked: the default is w
 | D-36 | **Contact details for the website** (public e-mail, phone/WhatsApp, address, company registration number). None were supplied, so none are shown — visitors currently reach you only through the contact form | needed |
 | D-37 | **E-mail provider for sending** (OTP, inquiry acknowledgements, notifications). Hostinger Mail exists on `ehiservices.online`; needs a mailbox + decision before OTP/e-mail features can be built | needed |
 | D-38 | **First owner**: name + e-mail of the account to provision (command in `docs/09`), and confirmation that MFA (authenticator app) is acceptable for the owner | needed |
+| D-39 | **I-Form content rules** (built as assumptions): (a) father/mother = **given name(s) only**, as the form says "Fathers name"; (b) **age** is printed under the photo ("Age: 34"), computed from the date of birth in Europe/Tirane; (c) every other box on the form (CV, diplomas, passport copy, mobile, children, visas…) is left empty because the system has no data for them yet | tell me if the family names should also be printed, or the age should go elsewhere |
+| D-40 | **"Albania candidate"** = the candidate's **destination country is Albania** (a person already inside Albania *and* a person abroad who is going to Albania are both set to Albania). A separate "country of residence" field is not built yet | say if you also want residence tracked separately |
+| D-41 | **Who may download the I-Form**: it holds personal data and a photo, so it needs the `candidate:export` permission (the owner always has it; each staff member must be granted it, and every download is written to the audit log) | confirm which roles should get it |
 
 ## E. Authorisations required (never assumed)
 

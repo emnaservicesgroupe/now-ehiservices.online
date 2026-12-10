@@ -7,7 +7,8 @@ import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
-import { CandidateFields, type Draft } from "@/components/candidate-fields";
+import { CandidateFields } from "@/components/candidate-fields";
+import { draftPayload, emptyDraft, type Draft } from "@/lib/candidates";
 import type { Candidate, Entity } from "@/lib/candidates";
 
 export default function NewCandidate() {
@@ -15,7 +16,7 @@ export default function NewCandidate() {
   const router = useRouter();
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [entityId, setEntityId] = useState("");
-  const [draft, setDraft] = useState<Draft>({ givenNames: "", familyName: "", sex: "unknown" });
+  const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -35,7 +36,7 @@ export default function NewCandidate() {
     try {
       const c = await api<Candidate>("/api/v1/candidates", {
         method: "POST", idempotencyKey: idemKey.current,
-        body: { legalEntityId: entityId, givenNames: draft.givenNames, familyName: draft.familyName, sex: draft.sex },
+        body: { legalEntityId: entityId, ...draftPayload(draft) },
       });
       router.replace(`/candidates/${c.id}?created=1`);
     } catch (err) {

@@ -3,7 +3,7 @@
 //   node scripts/verify-bundle.mjs <admin-connection-url>        (run `node scripts/build-server.mjs` first)
 import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -52,8 +52,12 @@ try {
   const m1 = spawnSync(process.execPath, ["dist/api/migrate.mjs"], { env, encoding: "utf8" });
   assert.equal(m1.status, 0, m1.stderr);
   // Derived from the shipped files, so adding a migration never needs this script edited.
+  // Files the code reads at runtime must travel with the bundle (the Albania I-Form template).
+  const tpl = await readFile("dist/api/assets/i-form-template.docx");
+  assert.ok(((await stat("dist/api/assets/i-form-template.docx")).mode & 0o004) !== 0, "the template must be readable by the non-root container user");
+  assert.ok(tpl.length > 5_000 && tpl.subarray(0, 2).toString() === "PK", "I-Form template must be shipped in the bundle");
   const shipped = (await readdir("dist/api/migrations")).filter((f) => f.endsWith(".sql")).sort();
-  assert.ok(shipped.length >= 4, "migrations must be shipped in the bundle");
+  assert.ok(shipped.length >= 6, "migrations must be shipped in the bundle");
   assert.ok(m1.stdout.includes(`applied: ${shipped.join(", ")}`), `first run must apply every shipped migration in order (${shipped.join(", ")}); got: ${m1.stdout}`);
   assert.match(m1.stdout, /login enabled for role gb_app/);
   assert.match(m1.stdout, /login enabled for role gb_auth/);
