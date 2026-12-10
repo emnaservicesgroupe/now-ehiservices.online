@@ -67,7 +67,7 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | APP-03 | Employer-specific procedures/uploads → review queue | S1§7 | P5 | A5 | Not Started |
 | VISA-01 | Visa procedure; decision only by authorised confirmation | S3 | P5 | A6 | Not Started |
 | VISA-02 | Versioned route checklists with source + verified date; country-specific | S1§7,S2§7 | P5 | route tests | Not Started |
-| CAL-01 | One event edited from card & calendar; deduped reminders | S1§7 | P2/P5 | A6 | Not Started |
+| CAL-01 | One event edited from card & calendar; deduped reminders | S1§7 | P2/P5 | A6 | **Implemented** — migration 0013: `calendar_events` (one row edited from the candidate file and the calendar; candidate/creator fixed; linked application must be the same candidate's) and `reminders` (unique `(event, offset)`, written only by a trigger: rescheduling moves the same rows and makes them due again, cancelling stops them). Visibility follows the candidate (`candidate:view`/`candidate:update`); personal events stay with creator and assignee; `calendar:view_all` sees all without candidate names. CRM: week view Monday–Sunday in Europe/Tirane, appointments card on the file, reminders due now. Delivery by e-mail/WhatsApp waits for the outbox worker. `calendar.test.ts` + browser suite §13. |
 | ARCH-01 | Read-only Migration archive (empty), transition review | S1§11 | P9 | A8 | Not Started |
 
 ## Partners, selection, reservation
