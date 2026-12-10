@@ -48,7 +48,6 @@ const patchBody = z.strictObject({
   givenNames: Name.optional(),
   familyName: Name.optional(),
   sex: Sex.optional(),
-  departmentId: z.uuid().nullable().optional(),
   dateOfBirth: details.dateOfBirth.nullable().optional(), fatherGivenNames: details.fatherGivenNames.nullable().optional(), fatherFamilyName: details.fatherFamilyName.nullable().optional(),
   motherGivenNames: details.motherGivenNames.nullable().optional(), motherFamilyName: details.motherFamilyName.nullable().optional(), destinationCountry: details.destinationCountry.nullable().optional(),
   profession: details.profession.nullable().optional(), nationality: details.nationality.nullable().optional(), passportExpiry: details.passportExpiry.nullable().optional(),
@@ -187,7 +186,7 @@ export function registerCandidateRoutes(
     const { id } = parse(idParam, req.params);
     const { version, ...changes } = parse(patchBody, req.body);
     const map: Record<string, string> = {
-      givenNames: "given_names", familyName: "family_name", sex: "sex", departmentId: "department_id",
+      givenNames: "given_names", familyName: "family_name", sex: "sex",
       dateOfBirth: "date_of_birth", fatherGivenNames: "father_given_names", fatherFamilyName: "father_family_name",
       motherGivenNames: "mother_given_names", motherFamilyName: "mother_family_name", destinationCountry: "destination_country",
       profession: "profession", nationality: "nationality", passportExpiry: "passport_expiry",

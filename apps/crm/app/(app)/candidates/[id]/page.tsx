@@ -16,6 +16,7 @@ import { ApplicationsPanel } from "@/components/applications-panel";
 import { CandidateDetails } from "@/components/candidate-details";
 import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
+import { CandidateAssignment } from "@/components/candidate-assignment";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -49,6 +50,11 @@ function Detail() {
       const x = await api<Candidate>(`/api/v1/candidates/${id}`);
       setC(x); setDraft((d) => (d ? { ...d, passportExpiry: x.passportExpiry ?? "" } : toDraft(x)));
     } catch { /* the next save reports any problem */ }
+  }, [id]);
+
+  // A reassignment bumps the file's version: take the new version, keep any unsaved edits in the form.
+  const refreshVersion = useCallback(async () => {
+    try { setC(await api<Candidate>(`/api/v1/candidates/${id}`)); } catch { /* the next save reports any problem */ }
   }, [id]);
 
   async function save(e: FormEvent) {
@@ -85,6 +91,7 @@ function Detail() {
         </Alert>
       )}
       {!c.mergedInto && <DuplicatesNotice candidateId={c.id} refreshKey={`${c.version}:${detailsTick}`} />}
+      <CandidateAssignment candidateId={c.id} refreshKey={String(c.version)} onChanged={refreshVersion} />
       <CandidatePhoto candidateId={c.id} name={`${c.givenNames} ${c.familyName}`} canUpload={canEdit} onChanged={() => setPhotoTick((n) => n + 1)} />
       <Card className="p-4 sm:p-6">
         <form onSubmit={save} className="space-y-4" noValidate>

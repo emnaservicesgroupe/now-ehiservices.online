@@ -892,6 +892,38 @@ try {
   await calM.close();
   ok("calendar in Arabic on mobile with no overflow");
 
+  // ------------------------------------------------------------------ 14. REASSIGN: only the owner moves a file, with a reason and history
+  await bob.goto(otherUrl);
+  await bob.getByText("This record does not exist or you do not have access to it.").waitFor();
+  ok("before reassignment Bob cannot open the owner's file");
+  await owner.goto(otherUrl);
+  const asg = owner.getByTestId("candidate-assignment");
+  await asg.getByText("Demo Owner").first().waitFor();
+  await asg.getByRole("button", { name: "Reassign" }).click();
+  await asg.getByLabel("Assigned to").selectOption({ label: "Bob Staff" });
+  await asg.getByLabel("Owner", { exact: true }).selectOption({ label: "Bob Staff" });
+  await asg.getByLabel("Department").selectOption({ label: "Tirana desk" });
+  await asg.getByLabel("Reason").fill("Bob handles Tirana files now");
+  await asg.getByRole("button", { name: "Save reassignment" }).click();
+  await asg.getByText("Reassigned.").waitFor();
+  await asg.getByText("Tirana desk").first().waitFor();
+  await asg.getByText(/Assignment history \(1\)/).click();
+  await asg.getByTestId("assignment-history").getByText("Reason: Bob handles Tirana files now").waitFor();
+  await asg.getByTestId("assignment-history").getByText("Assigned to: Demo Owner → Bob Staff").waitFor();
+  await a11y(owner, "candidate assignment (EN)");
+  await owner.screenshot({ path: `${shotDir}/25-reassign.png`, fullPage: true });
+  ok("the owner reassigns a file to Bob and a department, with a reason kept in the history");
+  // the main form still saves after the reassignment (its version was refreshed)
+  await owner.getByLabel(/Given names/).fill("Nora A.");
+  await owner.getByRole("button", { name: "Save changes" }).first().click();
+  await owner.getByText("Saved.").first().waitFor();
+  ok("the file still saves after a reassignment (no false conflict)");
+  await bob.goto(otherUrl);
+  const basg = bob.getByTestId("candidate-assignment");
+  await basg.getByText("Bob Staff").first().waitFor();
+  assert.equal(await basg.getByRole("button", { name: "Reassign" }).count(), 0, "staff see no Reassign button");
+  ok("Bob now opens the file, sees who handles it, and cannot reassign it");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
