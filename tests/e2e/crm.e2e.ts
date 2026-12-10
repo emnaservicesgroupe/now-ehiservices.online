@@ -740,6 +740,50 @@ try {
   await a11y(m, "candidate details (mobile, AR RTL)");
   ok("candidate details in Arabic on mobile with no overflow");
 
+  // ------------------------------------------------------------------ 11. DUPLICATES: cross-staff match → fixed message for staff, owner reviews
+  const dupCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bd = await dupCtx.newPage();
+  await signIn(bd, seed.users.bob.email);
+  await bd.waitForURL(`${BASE}/`);
+  assert.equal(await bd.getByRole("link", { name: "Duplicate review" }).count(), 0, "staff have no duplicate queue");
+  await bd.goto(`${BASE}/candidates/new`);
+  await bd.getByLabel(/Given names/).fill("Sami");
+  await bd.getByLabel(/Family name/).fill("Gharbi");
+  await bd.getByRole("button", { name: "Create candidate" }).click();
+  await bd.waitForURL(/created=1$/);
+  const bobCandUrl = bd.url().split("?")[0]!;
+  const bc = bd.getByTestId("contacts");
+  await bc.getByRole("button", { name: "Add contact" }).click();
+  await bd.getByLabel(/^Number or address/).fill("+355 69 123 4567"); // the same personal number as Alice's candidate
+  await bc.getByRole("button", { name: "Add", exact: true }).click();
+  const dupBox = bd.getByTestId("duplicates");
+  await dupBox.getByText("An existing candidate record may already exist. Please contact administration.").waitFor();
+  const dupText = await bd.locator("main").innerText();
+  assert.ok(!/Ahmed|Ben Ali|Alice/.test(dupText), "no name, owner or file of the other candidate is shown");
+  await a11y(bd, "candidate with a hidden duplicate (EN)");
+  ok("BR-02: a match on another staff member's candidate shows only the fixed 'contact administration' message");
+
+  await owner.goto(`${BASE}/duplicates`);
+  const review = owner.getByTestId("duplicate-review").filter({ hasText: "Sami Gharbi" });
+  await review.waitFor();
+  await review.getByText("Phone", { exact: true }).waitFor();
+  await review.getByText("Ahmed Second-Editor Ben Ali").waitFor();
+  await owner.screenshot({ path: `${shotDir}/20-duplicate-review.png`, fullPage: true });
+  await a11y(owner, "duplicate review queue (EN)");
+  await review.getByLabel("Note (optional)").fill("Family members share this phone");
+  await review.getByRole("button", { name: "Not the same person" }).click();
+  await owner.getByText("Decision saved.").waitFor();
+  await owner.getByRole("tab", { name: /^Not the same person \(1\)/ }).click();
+  await owner.getByTestId("duplicate-review").filter({ hasText: "Family members share this phone" }).waitFor();
+  ok("the owner sees both candidates of the pair and records 'not the same person' with a note");
+
+  await bd.goto(bobCandUrl);
+  await bd.getByTestId("contacts").getByText("+355 69 123 4567").waitFor();
+  assert.equal(await bd.getByTestId("duplicates").count(), 0, "a dismissed pair no longer warns staff");
+  assert.equal(await bd.getByText("An existing candidate record may already exist.", { exact: false }).count(), 0, "nor does the contact row");
+  await dupCtx.close();
+  ok("after the decision, staff no longer see the warning");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

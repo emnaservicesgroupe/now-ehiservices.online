@@ -18,7 +18,8 @@ import {
  * the server returns and offers only the actions the server says this user may take on THIS candidate.
  */
 /** onPassportsChanged: the current passport's expiry is copied onto the candidate, so the page refreshes it. */
-export function CandidateDetails({ candidateId, onPassportsChanged }: { candidateId: string; onPassportsChanged?: () => void }) {
+/** onChanged: after any saved change (contacts, passports, family can create a duplicate match). */
+export function CandidateDetails({ candidateId, onPassportsChanged, onChanged }: { candidateId: string; onPassportsChanged?: () => void; onChanged?: () => void }) {
   const { t } = useI18n();
   const [d, setD] = useState<Details | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,8 +33,8 @@ export function CandidateDetails({ candidateId, onPassportsChanged }: { candidat
   if (!d) return error ? <Alert tone="danger">{error}</Alert> : <div role="status" aria-label={t.common.loading}><Skeleton className="h-40" /></div>;
   return (
     <>
-      <ContactsCard base={base} items={d.contacts} canEdit={d.can.edit} reload={load} />
-      <PassportsCard base={base} items={d.passports} can={d.can} reload={async () => { await load(); onPassportsChanged?.(); }} />
+      <ContactsCard base={base} items={d.contacts} canEdit={d.can.edit} reload={async () => { await load(); onChanged?.(); }} />
+      <PassportsCard base={base} items={d.passports} can={d.can} reload={async () => { await load(); onPassportsChanged?.(); onChanged?.(); }} />
       <FamilyCard base={base} items={d.family} canEdit={d.can.edit} reload={load} />
     </>
   );
