@@ -8,6 +8,7 @@ import { HttpError, notFound, parse } from "./errors";
 import { ageOn, todayIn } from "./age";
 import { buildIForm } from "./i-form";
 import { readImageInfo } from "./image-info";
+import { makeThumbnail } from "./photo-thumb";
 import type { AuthContext } from "./auth";
 
 // Candidate photo + the Albania I-Form. Everything runs as gb_app inside withActor(): the database decides which
@@ -68,6 +69,9 @@ export function registerCandidateFormRoutes(app: FastifyInstance, deps: { appPoo
     }
     if (info.width < MIN_PHOTO_PX || info.height < MIN_PHOTO_PX) throw new HttpError(422, "photo.too_small", `The photo must be at least ${MIN_PHOTO_PX}×${MIN_PHOTO_PX} pixels.`, { min: MIN_PHOTO_PX });
     const sha = createHash("sha256").update(bytes).digest("hex");
+    // A header that parses is not proof the picture decodes: make the thumbnail BEFORE touching the database.
+    const thumb = await makeThumbnail(bytes);
+    if (!thumb) throw new HttpError(422, "photo.invalid", "This file is not a valid JPEG or PNG image.");
 
     const out = await withActor(deps.appPool, ctx.userId, async (db) => {
       if (!(await db.query("SELECT 1 FROM candidates WHERE id=$1 AND archived_at IS NULL", [id])).rowCount) throw notFound("Candidate");
@@ -75,9 +79,9 @@ export function registerCandidateFormRoutes(app: FastifyInstance, deps: { appPoo
       // Uploading the very same picture again (double click, retry) changes nothing.
       if (latest && latest.sha256 === sha) return { status: 200, id: latest.id as string, uploadedAt: latest.uploaded_at as string, replayed: true };
       const ins = await db.query(
-        `INSERT INTO candidate_photos (candidate_id, content_type, width, height, byte_size, sha256, data, uploaded_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, uploaded_at`,
-        [id, info.contentType, info.width, info.height, bytes.length, sha, bytes, ctx.userId]);
+        `INSERT INTO candidate_photos (candidate_id, content_type, width, height, byte_size, sha256, data, thumb, uploaded_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, uploaded_at`,
+        [id, info.contentType, info.width, info.height, bytes.length, sha, bytes, thumb, ctx.userId]);
       await audit(db, ctx.userId, "candidate.photo_added", id, { photoId: ins.rows[0].id, bytes: bytes.length, contentType: info.contentType }, req.id);
       return { status: 201, id: ins.rows[0].id as string, uploadedAt: ins.rows[0].uploaded_at as string, replayed: false };
     });
@@ -92,6 +96,16 @@ export function registerCandidateFormRoutes(app: FastifyInstance, deps: { appPoo
       db.query("SELECT content_type, data FROM candidate_photos WHERE candidate_id=$1 ORDER BY uploaded_at DESC, id DESC LIMIT 1", [id]))).rows[0] as Row | undefined;
     if (!r) throw notFound("Photo"); // no photo, or a candidate this user cannot see: indistinguishable on purpose
     return reply.header("content-type", r.content_type).send(r.data);
+  });
+
+  /** Small list/card picture (≈10 KB). Same visibility rule as the full photo: whoever can see the candidate. */
+  app.get(`${base}/:id/photo/thumb`, async (req, reply) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    const r = (await withActor(deps.appPool, ctx.userId, (db) =>
+      db.query("SELECT thumb FROM candidate_photos WHERE candidate_id=$1 ORDER BY uploaded_at DESC, id DESC LIMIT 1", [id]))).rows[0] as Row | undefined;
+    if (!r?.thumb) throw notFound("Photo");
+    return reply.header("content-type", "image/jpeg").send(r.thumb);
   });
 
   app.get(`${base}/:id/i-form/status`, async (req) => {

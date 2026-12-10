@@ -133,13 +133,14 @@ export function registerCandidateRoutes(
         where.push(`(created_at, id) < (${p(c[0])}::timestamptz, ${p(c[1])}::uuid)`);
       }
       const rows = (await db.query(
-        `SELECT ${COLS}, created_at::text AS cursor_ts, ${HEADLINE_APPLICATION} AS headline FROM candidates WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ${p(q.limit + 1)}`,
+        `SELECT ${COLS}, created_at::text AS cursor_ts, ${HEADLINE_APPLICATION} AS headline,
+          (SELECT p.id FROM candidate_photos p WHERE p.candidate_id = candidates.id ORDER BY p.uploaded_at DESC, p.id DESC LIMIT 1) AS photo_id FROM candidates WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ${p(q.limit + 1)}`,
         params,
       )).rows;
       const page = rows.slice(0, q.limit);
       const last = page[page.length - 1];
       return {
-        items: page.map((r) => ({ ...toCandidate(r), employerApplication: r.headline ?? null })),
+        items: page.map((r) => ({ ...toCandidate(r), employerApplication: r.headline ?? null, photoId: r.photo_id ?? null })),
         total,
         nextCursor: rows.length > q.limit && last ? Buffer.from(JSON.stringify([last.cursor_ts, last.id])).toString("base64url") : null,
       };

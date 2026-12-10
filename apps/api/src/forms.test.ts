@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, Pool } from "pg";
 import { generateKeyPair } from "jose";
 import JSZip from "jszip";
+import sharp from "sharp";
 import { migrate } from "@globe-bridge/database";
 import { buildApp } from "./server";
 import { hashPassword } from "./security";
@@ -25,6 +26,9 @@ const jpeg = (w: number, h: number, salt = 0) => {
   const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
   return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, sof, Buffer.from([salt & 255, 0xff, 0xd9])]);
 };
+
+/** A real, decodable JPEG (the upload now makes a thumbnail, so a header alone is not enough). `salt` changes the colour. */
+const real = (w: number, h: number, salt = 0) => sharp({ create: { width: w, height: h, channels: 3, background: { r: salt & 255, g: 90, b: 160 } } }).jpeg().toBuffer();
 
 describe("image detection (from bytes only)", () => {
   it("reads size and type of JPEG and PNG", () => {
@@ -213,7 +217,7 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
 
   it("photo: stores versions, serves the latest, ignores an identical re-upload, keeps history", async () => {
     const c = j(await mk(tok["alice"]!, full));
-    const p1 = jpeg(360, 470, 1), p2 = jpeg(400, 500, 2);
+    const p1 = (await real(360, 470, 1)), p2 = (await real(400, 500, 2));
     const a = await photo(tok["alice"]!, c.id, p1);
     expect(a.statusCode).toBe(201);
     expect(j(a)).toMatchObject({ contentType: "image/jpeg", width: 360, height: 470, byteSize: p1.length });
@@ -229,15 +233,67 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     expect((await admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action='candidate.photo_added' AND subject_id=$1", [c.id])).rows[0].n).toBe(2);
   });
 
+  it("thumbnail: a small portrait JPEG is made at upload, served to those who may see the candidate, and the original is untouched", async () => {
+    const c = j(await mk(tok["alice"]!, full));
+    expect((await app.inject({ url: `/api/v1/candidates/${c.id}/photo/thumb`, headers: bearer(tok["alice"]!) })).statusCode).toBe(404); // none yet
+    const original = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "#808080", noise: { type: "gaussian" as const, mean: 128, sigma: 60 } } }).jpeg({ quality: 95 }).toBuffer();
+    expect((await photo(tok["alice"]!, c.id, original)).statusCode).toBe(201);
+    const t = await app.inject({ url: `/api/v1/candidates/${c.id}/photo/thumb`, headers: bearer(tok["alice"]!) });
+    expect(t.statusCode).toBe(200);
+    expect(t.headers["content-type"]).toBe("image/jpeg");
+    const meta = await sharp(t.rawPayload).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", 240, 320]);
+    expect(t.rawPayload.length).toBeLessThan(original.length / 4);
+    expect(Buffer.compare((await app.inject({ url: `/api/v1/candidates/${c.id}/photo`, headers: bearer(tok["alice"]!) })).rawPayload, original)).toBe(0);
+    expect((await app.inject({ url: `/api/v1/candidates/${c.id}/photo/thumb`, headers: bearer(tok["bob"]!) })).statusCode).toBe(404);
+    expect((await app.inject({ url: `/api/v1/candidates/${c.id}/photo/thumb` })).statusCode).toBe(401);
+  });
+
+  it("thumbnail: a phone photo stored sideways (EXIF orientation) comes out upright", async () => {
+    // Raw pixels are 400x200: left half red, right half blue. Orientation 6 means "rotate 90° clockwise to display",
+    // so on screen the red half is on TOP. Without honouring EXIF the top and bottom of the thumbnail would be the same colour.
+    const left = await sharp({ create: { width: 200, height: 200, channels: 3, background: "#ff0000" } }).png().toBuffer();
+    const right = await sharp({ create: { width: 200, height: 200, channels: 3, background: "#0000ff" } }).png().toBuffer();
+    const sideways = await sharp({ create: { width: 400, height: 200, channels: 3, background: "#000000" } })
+      .composite([{ input: left, left: 0, top: 0 }, { input: right, left: 200, top: 0 }]).jpeg({ quality: 95 }).withMetadata({ orientation: 6 }).toBuffer();
+    const c = j(await mk(tok["alice"]!, full));
+    expect((await photo(tok["alice"]!, c.id, sideways)).statusCode).toBe(201);
+    const t = await app.inject({ url: `/api/v1/candidates/${c.id}/photo/thumb`, headers: bearer(tok["alice"]!) });
+    const { data, info } = await sharp(t.rawPayload).raw().toBuffer({ resolveWithObject: true });
+    const px = (x: number, y: number) => [data[(y * info.width + x) * info.channels]!, data[(y * info.width + x) * info.channels + 2]!];
+    const [topR, topB] = px(120, 20), [botR, botB] = px(120, 300);
+    expect(topR).toBeGreaterThan(200); expect(topB).toBeLessThan(60);   // red on top
+    expect(botB).toBeGreaterThan(200); expect(botR).toBeLessThan(60);   // blue below
+  });
+
+  it("a file whose header parses but that cannot be decoded is refused and nothing is stored", async () => {
+    const c = j(await mk(tok["alice"]!, full));
+    const r = await photo(tok["alice"]!, c.id, jpeg(400, 400)); // header-only JPEG: valid size fields, no picture data
+    expect(r.statusCode).toBe(422);
+    expect(j(r).error.code).toBe("photo.invalid");
+    expect((await admin.query("SELECT count(*)::int AS n FROM candidate_photos WHERE candidate_id=$1", [c.id])).rows[0].n).toBe(0);
+  });
+
+  it("the candidate list says which photo to show (null when none) so the screen can fetch the right thumbnail", async () => {
+    const c = j(await mk(tok["alice"]!, { ...full, givenNames: "ListPhoto", familyName: "Probe" }));
+    const find = async () => j(await app.inject({ url: "/api/v1/candidates?q=ListPhoto", headers: bearer(tok["alice"]!) })).items.find((x: { id: string }) => x.id === c.id);
+    expect((await find()).photoId).toBeNull();
+    await photo(tok["alice"]!, c.id, await real(360, 470, 7));
+    const latest = (await admin.query("SELECT id FROM candidate_photos WHERE candidate_id=$1 ORDER BY uploaded_at DESC, id DESC LIMIT 1", [c.id])).rows[0].id;
+    expect((await find()).photoId).toBe(latest);
+    await photo(tok["alice"]!, c.id, await real(360, 470, 130)); // clearly different colour (near-identical flat colours encode to identical JPEGs)
+    expect((await find()).photoId).not.toBe(latest); // a new upload changes the id, so cached thumbnails refresh
+  });
+
   it("photo: refuses the wrong type, a lying type, a broken/tiny/huge file, and no-body requests", async () => {
     const c = j(await mk(tok["alice"]!, full));
     const t = tok["alice"]!;
     expect(j(await photo(t, c.id, png(300, 300), "image/jpeg")).error.code).toBe("photo.type_mismatch");
     expect(j(await photo(t, c.id, Buffer.from("not an image at all"), "image/jpeg")).error.code).toBe("photo.invalid");
-    expect(j(await photo(t, c.id, jpeg(50, 50))).error.code).toBe("photo.too_small");
+    expect(j(await photo(t, c.id, (await real(50, 50)))).error.code).toBe("photo.too_small");
     expect((await photo(t, c.id, Buffer.from("<svg/>"), "image/svg+xml")).statusCode).toBe(415);
     expect((await app.inject({ method: "POST", url: `/api/v1/candidates/${c.id}/photo`, headers: { ...bearer(t), "content-type": "application/json" }, payload: { a: 1 } })).statusCode).toBe(415);
-    const big = Buffer.concat([jpeg(500, 500), Buffer.alloc(3 * 1024 * 1024)]);
+    const big = Buffer.concat([(await real(500, 500)), Buffer.alloc(3 * 1024 * 1024)]);
     expect((await photo(t, c.id, big)).statusCode).toBe(413);
     expect((await admin.query("SELECT count(*)::int AS n FROM candidate_photos WHERE candidate_id=$1", [c.id])).rows[0].n).toBe(0);
     expect((await app.inject({ url: `/api/v1/candidates/${c.id}/photo`, headers: bearer(t) })).statusCode).toBe(404); // none yet
@@ -245,11 +301,11 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
 
   it("photo: another staff member cannot read or add photos to it; anonymous requests are refused; history cannot be rewritten", async () => {
     const c = j(await mk(tok["alice"]!, full));
-    await photo(tok["alice"]!, c.id, jpeg(360, 470));
+    await photo(tok["alice"]!, c.id, (await real(360, 470)));
     expect((await app.inject({ url: `/api/v1/candidates/${c.id}/photo`, headers: bearer(tok["bob"]!) })).statusCode).toBe(404);
-    expect((await photo(tok["bob"]!, c.id, jpeg(360, 470, 9))).statusCode).toBe(404);
+    expect((await photo(tok["bob"]!, c.id, (await real(360, 470, 9)))).statusCode).toBe(404);
     expect((await app.inject({ url: `/api/v1/candidates/${c.id}/photo` })).statusCode).toBe(401);
-    expect((await app.inject({ method: "POST", url: `/api/v1/candidates/${c.id}/photo`, headers: { "content-type": "image/jpeg" }, payload: jpeg(360, 470) })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: `/api/v1/candidates/${c.id}/photo`, headers: { "content-type": "image/jpeg" }, payload: (await real(360, 470)) })).statusCode).toBe(401);
     const cl = await appPool.connect();
     try {
       await cl.query("BEGIN"); await cl.query("SELECT set_config('app.actor_id',$1,true)", [ids.alice]);
@@ -272,7 +328,7 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
 
   it("I-Form: downloads a Word file with the candidate's name, father, mother, age and photo, and records the download", async () => {
     const c = j(await mk(tok["alice"]!, { ...full, givenNames: "Mohammed Amine", familyName: "Ben Salah" }));
-    await photo(tok["alice"]!, c.id, jpeg(360, 470, 3));
+    await photo(tok["alice"]!, c.id, (await real(360, 470, 3)));
     expect(j(await status(tok["alice"]!, c.id))).toEqual({ applicable: true, destinationCountry: "AL", canDownload: true, missing: [] });
     const r = await form(tok["alice"]!, c.id);
     expect(r.statusCode).toBe(200);
@@ -286,7 +342,7 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     expect(xml).toContain(">Ahmed<");
     expect(xml).toContain(">Fatma<");
     expect(xml).toContain(`>${yearNow - 1990}<`); // born 1 January 1990
-    expect((await z.file("word/media/gb-photo.jpg")!.async("nodebuffer")).equals(jpeg(360, 470, 3))).toBe(true);
+    expect((await z.file("word/media/gb-photo.jpg")!.async("nodebuffer")).equals((await real(360, 470, 3)))).toBe(true);
     const a = (await admin.query("SELECT actor_id FROM audit_events WHERE action='candidate.iform_downloaded' AND subject_id=$1", [c.id])).rows;
     expect(a).toHaveLength(1);
     expect(a[0].actor_id).toBe(ids.alice);

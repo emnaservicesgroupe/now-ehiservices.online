@@ -1,11 +1,11 @@
 // Bundles the API and the migration runner into self-contained files for the production image.
-// Only the native Argon2 binding stays external (it is installed per-platform inside the image).
+// Only the native bindings (Argon2, sharp/libvips) stay external (it is installed per-platform inside the image).
 import { build } from "esbuild";
 import { chmod, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 
 const common = {
   bundle: true, platform: "node", format: "esm", target: "node22", sourcemap: true, logLevel: "warning",
-  external: ["@node-rs/argon2", "pg-native"],
+  external: ["@node-rs/argon2", "sharp", "pg-native"],
   // some bundled CJS dependencies call require() on Node built-ins
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 };
@@ -23,5 +23,6 @@ await cp("apps/api/src/assets", "dist/api/assets", { recursive: true });
 for (const f of await readdir("dist/api/assets")) await chmod(`dist/api/assets/${f}`, 0o644);
 // The one external (native) dependency is pinned from the lockfile-resolved version; the image runs `npm install --omit=dev` here.
 const argon = JSON.parse(await readFile("apps/api/node_modules/@node-rs/argon2/package.json", "utf8")).version;
-await writeFile("dist/api/package.json", JSON.stringify({ name: "globe-bridge-api-dist", private: true, type: "module", dependencies: { "@node-rs/argon2": argon } }, null, 2));
+const sharpV = JSON.parse(await readFile("apps/api/node_modules/sharp/package.json", "utf8")).version;
+await writeFile("dist/api/package.json", JSON.stringify({ name: "globe-bridge-api-dist", private: true, type: "module", dependencies: { "@node-rs/argon2": argon, sharp: sharpV } }, null, 2));
 console.log("built dist/api/{main.mjs,migrate.mjs,migrations/,package.json}");

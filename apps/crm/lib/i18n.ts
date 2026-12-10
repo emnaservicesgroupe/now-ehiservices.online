@@ -48,7 +48,7 @@ const en = {
     searchPh: "Search name or file number", noResults: "No candidates match", noResultsBody: "Try a different search or clear the filters.",
     emptyTitle: "No candidates yet", emptyBody: "Candidates you create or are assigned will appear here.", scopeNote: "You only see candidates you are authorised to access.",
     newTitle: "New candidate", givenNames: "Given names (as in passport)", familyName: "Family name (as in passport)", entity: "Legal entity", create: "Create candidate", created_ok: "Candidate {no} created.",
-    detail: "Candidate", edit: "Edit details", saved: "Changes saved.", reload: "Reload latest", refNote: "Reference data from the database. Passport, documents, applications and finance arrive in later releases.",
+    viewLabel: "View", viewTable: "Table view", viewCards: "Card view", detail: "Candidate", edit: "Edit details", saved: "Changes saved.", reload: "Reload latest", refNote: "Reference data from the database. Passport, documents, applications and finance arrive in later releases.",
   },
   person: {
     title: "Personal details", dob: "Date of birth", dobHint: "Used to work out the age on the I-Form.",
@@ -144,7 +144,7 @@ const ar: Dict = {
     searchPh: "ابحث بالاسم أو رقم الملف", noResults: "لا توجد نتائج مطابقة", noResultsBody: "جرّب بحثًا مختلفًا أو أزل عوامل التصفية.",
     emptyTitle: "لا يوجد مترشحون بعد", emptyBody: "سيظهر هنا المترشحون الذين تُنشئهم أو تُسند إليك.", scopeNote: "ترى فقط المترشحين المصرّح لك بالوصول إليهم.",
     newTitle: "مترشح جديد", givenNames: "الاسم الأول (كما في جواز السفر)", familyName: "اللقب (كما في جواز السفر)", entity: "الكيان القانوني", create: "إنشاء المترشح", created_ok: "تم إنشاء المترشح {no}.",
-    detail: "المترشح", edit: "تعديل البيانات", saved: "تم حفظ التغييرات.", reload: "إعادة تحميل الأحدث", refNote: "بيانات مرجعية من قاعدة البيانات. تُضاف بيانات الجواز والمستندات والطلبات والمحاسبة في إصدارات لاحقة.",
+    viewLabel: "العرض", viewTable: "عرض جدول", viewCards: "عرض بطاقات", detail: "المترشح", edit: "تعديل البيانات", saved: "تم حفظ التغييرات.", reload: "إعادة تحميل الأحدث", refNote: "بيانات مرجعية من قاعدة البيانات. تُضاف بيانات الجواز والمستندات والطلبات والمحاسبة في إصدارات لاحقة.",
   },
   person: {
     title: "البيانات الشخصية", dob: "تاريخ الميلاد", dobHint: "يُستخدم لحساب العمر في نموذج I-Form.",

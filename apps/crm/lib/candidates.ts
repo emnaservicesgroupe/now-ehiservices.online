@@ -8,6 +8,8 @@ export type Candidate = {
   motherGivenNames: string | null; motherFamilyName: string | null; destinationCountry: string | null;
   /** Only present in list responses. null = not submitted to any employer (or not allowed to see applications). */
   employerApplication?: HeadlineApplication | null;
+  /** Only in list responses: id of the latest photo (the thumbnail cache key), or null. */
+  photoId?: string | null;
 };
 export type CandidatePage = { items: Candidate[]; total: number; nextCursor: string | null };
 export type Entity = { id: string; name: string };

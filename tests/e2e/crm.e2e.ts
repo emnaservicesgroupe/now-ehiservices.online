@@ -136,10 +136,20 @@ try {
   }
   await alice.goto(`${BASE}/candidates`);
   await alice.getByText("Showing 3 of 3").waitFor();
+  assert.equal(await alice.getByTestId("candidate-card").count(), 3);
+  assert.equal(await alice.locator("table").count(), 0);
+  await alice.screenshot({ path: `${shotDir}/06a-candidates-cards-desktop.png` });
+  await a11y(alice, "candidates list (card view, desktop)");
+  ok("list shows exactly the 3 candidates created (no duplicate from the double-click), as cards by default");
+  await alice.getByRole("button", { name: "Table view" }).click();
+  await alice.locator("tbody tr").nth(2).waitFor();
   assert.equal(await alice.locator("tbody tr").count(), 3);
+  assert.equal(await alice.locator('[data-testid="candidate-card"]:visible').count(), 0); // (the card list stays in the page for phones, hidden on desktop)
   await alice.screenshot({ path: `${shotDir}/06-candidates-desktop.png` });
-  await a11y(alice, "candidates list (desktop)");
-  ok("list shows exactly the 3 candidates created (no duplicate from the double-click)");
+  await a11y(alice, "candidates list (table view, desktop)");
+  await alice.reload();
+  await alice.locator("tbody tr").nth(2).waitFor();
+  ok("the Table view / Card view switch changes the layout and the choice is remembered after a reload");
 
   await alice.getByLabel("Sex").selectOption("female");
   await alice.getByText("Showing 1 of 1").waitFor();
@@ -318,11 +328,44 @@ try {
   await alice.getByText("Form downloaded.").waitFor();
   ok("downloads a Word I-Form containing the name, father, mother, age and the uploaded photo");
 
+  // ---- candidate list with a real photo: cards, table photo column, switching, opening a card
   await alice.goto(`${BASE}/candidates`);
-  await alice.locator("tbody tr").nth(1).getByRole("link").click();
+  await alice.locator("tbody tr").nth(2).waitFor(); // still in the table view chosen earlier
+  const trAhmed = alice.locator("tbody tr", { hasText: "Ahmed" });
+  await trAhmed.locator('[data-testid="avatar"][data-has-photo="true"] img').waitFor();
+  const box = await trAhmed.locator('[data-testid="avatar"]').boundingBox();
+  assert.ok(box && box.width >= 44 && box.width <= 48, `table photo is 44-48px (was ${box?.width})`);
+  assert.equal(await alice.locator('tbody [data-testid="avatar"][data-has-photo="false"]').count(), 2); // the other two show initials
+  await alice.screenshot({ path: `${shotDir}/19-candidates-table-photo.png` });
+  ok("table view: photo thumbnail is the first column (44-48px); candidates without a photo show initials");
+
+  await alice.getByRole("button", { name: "Card view" }).click();
+  const cardAhmed = alice.getByTestId("candidate-card").filter({ hasText: "Ahmed" });
+  await cardAhmed.locator('[data-testid="avatar"][data-has-photo="true"] img').waitFor();
+  assert.ok(await cardAhmed.locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth > 0), "the thumbnail really loaded");
+  // What did the browser actually download for the list? (resource timing of the API calls)
+  const photoCalls = await alice.evaluate(() => performance.getEntriesByType("resource")
+    .map((e) => ({ url: new URL(e.name).pathname, bytes: (e as PerformanceResourceTiming).encodedBodySize }))
+    .filter((e) => /\/photo(\/thumb)?$/.test(e.url)));
+  const thumbs = photoCalls.filter((e) => e.url.endsWith("/thumb"));
+  assert.ok(thumbs.length >= 1, "the card requested a thumbnail");
+  assert.ok(thumbs.every((e) => e.bytes > 0 && e.bytes < 60_000), `thumbnails are small (${thumbs.map((e) => e.bytes).join(", ")} bytes)`);
+  assert.equal(photoCalls.filter((e) => !e.url.endsWith("/thumb")).length, 0, "the list never downloads a full-size photo");
+  assert.equal(await alice.getByTestId("candidate-card").locator('[data-has-photo="false"]').count(), 2);
+  await cardAhmed.getByText("AHMED SECOND-EDITOR BEN ALI", { exact: false }).waitFor();
+  await cardAhmed.getByText("Albania").waitFor();
+  await cardAhmed.locator(".gb-tone-success").first().waitFor(); // the Applied-to-employer chip
+  await alice.screenshot({ path: `${shotDir}/20-candidates-cards-photo.png` });
+  await a11y(alice, "candidates list (card view, with a photo)");
+  await alice.reload();
+  await alice.getByTestId("candidate-card").nth(2).waitFor();
+  ok("card view: photo, name, file number, country and status chips; the card view is remembered after a reload");
+
+  await alice.getByTestId("candidate-card").nth(1).click(); // a candidate that is not Albania
+  await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
   await alice.getByRole("heading", { name: "Photo", exact: true }).waitFor();
   assert.equal(await alice.getByTestId("iform-panel").count(), 0);
-  ok("a candidate whose destination is not Albania has no I-Form");
+  ok("clicking a card opens the candidate's full details; a candidate whose destination is not Albania has no I-Form");
 
   const arCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const ar = await arCtx.newPage();
@@ -379,8 +422,9 @@ try {
   await m.getByRole("button", { name: "Menu" }).click();
   await m.getByRole("link", { name: "Candidates" }).first().click();
   await m.getByText("Showing 3 of 3").waitFor();
-  assert.equal(await m.locator("table").isVisible(), false);
-  assert.equal(await m.locator("ul.md\\:hidden li").count(), 3);
+  assert.equal(await m.locator("table").count(), 0);
+  assert.equal(await m.getByTestId("candidate-card").count(), 3);
+  assert.equal(await m.getByRole("button", { name: "Table view" }).isVisible(), false); // phones always get cards: no switch offered
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 1, `no horizontal scroll on mobile (overflow ${overflow}px)`);
   await m.screenshot({ path: `${shotDir}/09-candidates-mobile-cards.png` });

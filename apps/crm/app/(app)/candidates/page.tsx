@@ -2,16 +2,19 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Alert, Button, Card, EmptyState, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
-import { Plus, Search } from "lucide-react";
+import { Alert, Button, Card, EmptyState, Input, Select, Skeleton, StatusChip, cn } from "@globe-bridge/ui";
+import { LayoutGrid, Plus, Rows3, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
-import type { CandidatePage, Sex } from "@/lib/candidates";
+import type { Candidate, CandidatePage, Sex } from "@/lib/candidates";
 import { STATUS_TONE, type ApplicationStatus } from "@/lib/applications";
+import { CandidateAvatar } from "@/components/candidate-avatar";
 
 const STATUSES = Object.keys(STATUS_TONE) as ApplicationStatus[];
+type View = "cards" | "table";
+const VIEW_KEY = "gb.candidates.view";
 
 function CandidatesView() {
   const { t, date, f } = useI18n();
@@ -29,6 +32,17 @@ function CandidatesView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
+
+  // Cards are the default; the person's last choice is remembered on this device, and ?view=table|cards (a shared link) wins.
+  const [pref, setPref] = useState<View>("cards");
+  useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (v === "table" || v === "cards") setPref(v); } catch { /* storage blocked: keep the default */ } }, []);
+  const param = sp.get("view");
+  const view: View = param === "table" || param === "cards" ? param : pref;
+  const chooseView = (v: View) => {
+    setPref(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ }
+    if (param) { const p = new URLSearchParams(sp.toString()); p.delete("view"); router.replace(`${path}${p.size ? `?${p}` : ""}`); }
+  };
 
   const load = useCallback(async (after: string | null) => {
     const my = ++seq.current;
@@ -56,16 +70,28 @@ function CandidatesView() {
   };
   const filtered = Boolean(sex || q || appStatus);
   const showApps = can("application:view");
-  const employerChip = (c: CandidatePage["items"][number]) => {
+  const sexLabel = (s: Sex) => (s === "male" ? t.common.male : s === "female" ? t.common.female : t.common.unknown);
+  const fullName = (c: Candidate) => `${c.givenNames} ${c.familyName}`;
+  const country = (c: Candidate) => (c.destinationCountry ? (t.person.countries[c.destinationCountry] ?? c.destinationCountry) : null);
+  const employerChip = (c: Candidate) => {
     const a = c.employerApplication;
     return a ? (
       <span className="inline-flex flex-wrap items-center gap-1.5">
         <StatusChip tone={STATUS_TONE[a.status]}>{t.rec.statuses[a.status] ?? a.status}</StatusChip>
         <span className="text-xs text-slate-600">{a.employerName}{a.count > 1 ? ` · ${f(t.rec.severalApps, { n: a.count })}` : ""}</span>
       </span>
-    ) : <span className="text-xs text-slate-500">{t.rec.noEmployerStatus}</span>;
+    ) : <StatusChip tone="neutral">{t.rec.noEmployerStatus}</StatusChip>;
   };
-  const sexLabel = (s: Sex) => (s === "male" ? t.common.male : s === "female" ? t.common.female : t.common.unknown);
+
+  const toggle = (v: View, label: string, Icon: typeof LayoutGrid) => (
+    <button
+      type="button" aria-pressed={view === v} onClick={() => chooseView(v)}
+      className={cn("inline-flex min-h-11 items-center gap-2 px-4 text-sm font-medium transition-colors first:rounded-s-md last:rounded-e-md",
+        view === v ? "bg-navy-900 text-white" : "bg-white text-navy-900 hover:bg-brand-50")}
+    >
+      <Icon className="size-4" aria-hidden />{label}
+    </button>
+  );
 
   return (
     <div className="space-y-4">
@@ -92,50 +118,73 @@ function CandidatesView() {
           )}
           <Button type="submit" variant="secondary">{t.common.search}</Button>
         </form>
-        <p className="mt-3 text-sm text-slate-600" aria-live="polite">{total !== null && f(t.common.showing, { n: items.length, total })}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium text-slate-700" aria-live="polite">{total !== null && f(t.common.showing, { n: items.length, total })}</p>
+          {/* Table needs width: the switch is offered from tablet size up; phones always get cards. */}
+          <div role="group" aria-label={t.cand.viewLabel} className="hidden divide-x divide-slate-200 rounded-md border border-slate-300 md:inline-flex rtl:divide-x-reverse">
+            {toggle("table", t.cand.viewTable, Rows3)}
+            {toggle("cards", t.cand.viewCards, LayoutGrid)}
+          </div>
+        </div>
       </Card>
 
       {error && <Alert tone="danger">{error} <button className="font-semibold underline" onClick={() => load(null)}>{t.common.retry}</button></Alert>}
 
-      <Card className="overflow-hidden">
-        {loading && items.length === 0 ? (
-          <div className="space-y-3 p-4" role="status" aria-label={t.common.loading}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}</div>
-        ) : items.length === 0 && !error ? (
-          <EmptyState title={filtered ? t.cand.noResults : t.cand.emptyTitle} body={filtered ? t.cand.noResultsBody : t.cand.emptyBody} />
-        ) : (
-          <>
-            {/* >= md: table. < md: cards (docs/06 §4) */}
-            <table className="hidden w-full text-sm md:table">
-              <thead className="bg-brand-50 text-start text-xs uppercase tracking-wide text-slate-600">
-                <tr>{[t.cand.fileNo, t.cand.name, t.cand.sex, ...(showApps ? [t.rec.colEmployer] : []), t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((c) => (
-                  <tr key={c.id} className="hover:bg-brand-50/60">
-                    <td className="px-4 py-3"><span className="ltr-iso font-mono text-xs">{c.fileNo}</span></td>
-                    <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} className="font-medium text-navy-900 underline-offset-2 hover:underline">{c.givenNames} {c.familyName}</Link></td>
-                    <td className="px-4 py-3 text-slate-700">{sexLabel(c.sex)}</td>
-                    {showApps && <td className="px-4 py-3">{employerChip(c)}</td>}
-                    <td className="px-4 py-3 text-slate-600">{date(c.createdAt)}</td>
+      {loading && items.length === 0 ? (
+        <Card className="space-y-3 p-4" role="status" aria-label={t.common.loading}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}</Card>
+      ) : items.length === 0 && !error ? (
+        <Card><EmptyState title={filtered ? t.cand.noResults : t.cand.emptyTitle} body={filtered ? t.cand.noResultsBody : t.cand.emptyBody} /></Card>
+      ) : (
+        <>
+          {/* Cards: the whole card opens the candidate. Always used on phones. */}
+          <ul className={cn("grid gap-4 sm:grid-cols-2 xl:grid-cols-3", view === "table" && "md:hidden")} aria-label={t.cand.title}>
+            {items.map((c) => (
+              <li key={c.id}>
+                <Link
+                  href={`/candidates/${c.id}`} data-testid="candidate-card"
+                  className="flex h-full flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-navy-900/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
+                >
+                  <span className="flex items-center gap-3">
+                    <CandidateAvatar candidateId={c.id} photoId={c.photoId} name={fullName(c)} className="size-16 text-lg" />
+                    <span className="min-w-0">
+                      <span className="block truncate text-base font-semibold uppercase text-navy-900" title={fullName(c)}>{fullName(c)}</span>
+                      <span className="ltr-iso block font-mono text-xs text-slate-600">{c.fileNo}</span>
+                    </span>
+                  </span>
+                  <span className="text-sm text-slate-700">{sexLabel(c.sex)}{country(c) ? ` · ${country(c)}` : ""}</span>
+                  {showApps && <span className="mt-auto">{employerChip(c)}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          {view === "table" && (
+            <Card className="hidden overflow-hidden md:block">
+              <table className="w-full text-sm">
+                <thead className="bg-brand-50 text-start text-xs uppercase tracking-wide text-slate-600">
+                  <tr>
+                    <th scope="col" className="w-16 px-4 py-3 text-start font-semibold"><span className="sr-only">{t.photo.title}</span></th>
+                    {[t.cand.fileNo, t.cand.name, t.cand.sex, ...(showApps ? [t.rec.colEmployer] : []), t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            <ul className="divide-y divide-slate-100 md:hidden">
-              {items.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/candidates/${c.id}`} className="block px-4 py-3 active:bg-brand-50">
-                    <span className="block font-medium text-navy-900">{c.givenNames} {c.familyName}</span>
-                    <span className="mt-0.5 flex items-center justify-between text-xs text-slate-600"><span className="ltr-iso font-mono">{c.fileNo}</span><span>{sexLabel(c.sex)}</span></span>
-                    {showApps && <span className="mt-2 block">{employerChip(c)}</span>}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {cursor && <div className="border-t border-slate-100 p-3 text-center"><Button variant="secondary" loading={loading} onClick={() => load(cursor)}>{t.common.loadMore}</Button></div>}
-      </Card>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map((c) => (
+                    <tr key={c.id} className="hover:bg-brand-50/60">
+                      <td className="px-4 py-2"><CandidateAvatar candidateId={c.id} photoId={c.photoId} name={fullName(c)} className="size-11 text-sm" /></td>
+                      <td className="px-4 py-3"><span className="ltr-iso font-mono text-xs">{c.fileNo}</span></td>
+                      <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} className="font-medium text-navy-900 underline-offset-2 hover:underline">{fullName(c)}</Link></td>
+                      <td className="px-4 py-3 text-slate-700">{sexLabel(c.sex)}</td>
+                      {showApps && <td className="px-4 py-3">{employerChip(c)}</td>}
+                      <td className="px-4 py-3 text-slate-600">{date(c.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+          {cursor && <div className="text-center"><Button variant="secondary" loading={loading} onClick={() => load(cursor)}>{t.common.loadMore}</Button></div>}
+        </>
+      )}
     </div>
   );
 }
