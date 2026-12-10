@@ -4,6 +4,8 @@ export type Candidate = {
   id: string; fileNo: string; legalEntityId: string; givenNames: string; familyName: string; sex: Sex;
   departmentId: string | null; creatorUserId: string; ownerUserId: string | null; assigneeUserId: string | null;
   archivedAt: string | null; createdAt: string; updatedAt: string; version: number;
+  /** Set when this file was merged into another (the surviving file). The file is then archived. */
+  mergedInto?: string | null;
   dateOfBirth: string | null; fatherGivenNames: string | null; fatherFamilyName: string | null;
   motherGivenNames: string | null; motherFamilyName: string | null; destinationCountry: string | null;
   profession: string | null; nationality: string | null; passportExpiry: string | null;

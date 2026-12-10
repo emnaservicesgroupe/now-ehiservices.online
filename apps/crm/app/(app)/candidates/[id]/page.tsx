@@ -67,7 +67,7 @@ function Detail() {
   if (!c || !draft) {
     return error ? <Alert tone="danger">{error}</Alert> : <div className="space-y-3" role="status" aria-label={t.common.loading}><Skeleton className="h-8 w-64" /><Skeleton className="h-40" /></div>;
   }
-  const canEdit = can("candidate:update");
+  const canEdit = can("candidate:update") && !c.archivedAt;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -77,7 +77,13 @@ function Detail() {
         <h1 className="text-2xl font-semibold text-navy-900">{c.givenNames} {c.familyName}</h1>
         <p className="mt-1 text-sm text-slate-600"><span className="ltr-iso font-mono">{c.fileNo}</span> · {date(c.createdAt)} · {t.cand.version} {c.version}</p>
       </div>
-      <DuplicatesNotice candidateId={c.id} refreshKey={`${c.version}:${detailsTick}`} />
+      {c.mergedInto && (
+        <Alert tone="warning">
+          <span data-testid="merged-notice">{t.dup.mergedNotice}</span>{" "}
+          <Link href={`/candidates/${c.mergedInto}`} className="font-semibold underline">{t.dup.openSurvivor}</Link>
+        </Alert>
+      )}
+      {!c.mergedInto && <DuplicatesNotice candidateId={c.id} refreshKey={`${c.version}:${detailsTick}`} />}
       <CandidatePhoto candidateId={c.id} name={`${c.givenNames} ${c.familyName}`} canUpload={canEdit} onChanged={() => setPhotoTick((n) => n + 1)} />
       <Card className="p-4 sm:p-6">
         <form onSubmit={save} className="space-y-4" noValidate>

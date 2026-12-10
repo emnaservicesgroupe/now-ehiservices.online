@@ -70,7 +70,7 @@ const listQuery = z.strictObject({
 const idParam = z.strictObject({ id: z.uuid() });
 const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
 
-const COLS = `id, file_no, legal_entity_id, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id, archived_at, created_at, updated_at, version,
+const COLS = `id, file_no, legal_entity_id, given_names, family_name, sex, department_id, creator_user_id, owner_user_id, assignee_user_id, archived_at, merged_into, created_at, updated_at, version,
   date_of_birth::text AS date_of_birth, father_given_names, father_family_name, mother_given_names, mother_family_name, destination_country,
   profession, nationality, passport_expiry::text AS passport_expiry`;
 
@@ -85,7 +85,7 @@ type Row = Record<string, any>;
 export const toCandidate = (r: Row) => ({
   id: r.id, fileNo: r.file_no, legalEntityId: r.legal_entity_id, givenNames: r.given_names, familyName: r.family_name,
   sex: r.sex, departmentId: r.department_id, creatorUserId: r.creator_user_id, ownerUserId: r.owner_user_id,
-  assigneeUserId: r.assignee_user_id, archivedAt: r.archived_at, createdAt: r.created_at, updatedAt: r.updated_at, version: r.version,
+  assigneeUserId: r.assignee_user_id, archivedAt: r.archived_at, mergedInto: r.merged_into ?? null, createdAt: r.created_at, updatedAt: r.updated_at, version: r.version,
   dateOfBirth: r.date_of_birth ?? null, fatherGivenNames: r.father_given_names ?? null, fatherFamilyName: r.father_family_name ?? null,
   motherGivenNames: r.mother_given_names ?? null, motherFamilyName: r.mother_family_name ?? null, destinationCountry: r.destination_country ?? null,
   profession: r.profession ?? null, nationality: r.nationality ?? null, passportExpiry: r.passport_expiry ?? null,
