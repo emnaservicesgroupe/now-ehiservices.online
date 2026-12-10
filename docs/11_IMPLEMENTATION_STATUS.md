@@ -78,8 +78,8 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | EMP-01 | Worker requests (orders, profession lines, counters) → openings; Offer Desk lifecycle | S1§7 | P2–P3 | A4 | Not Started |
 | SEL-01 | Guest link: verified contact, job+line, expiry, revoke, delivery states | S1§8 | P2 | A5 | Not Started |
 | SEL-02 | Video-only, opaque ref; no PII in names/captions/metadata/responses | S1§8 | P2–P3 | A5 | Not Started |
-| SEL-03 | Selected ⇒ request; **owner-only atomic approval**; no overbooking; retries reuse | S1§8 | P2 | A5 | Not Started |
-| SEL-04 | Disclosure = separate owner-approved grant; consent; expiry | S1§8 | P3 | A5 | Not Started |
+| SEL-03 | Selected ⇒ request; **owner-only atomic approval**; no overbooking; retries reuse | S1§8 | P2 | A5 | **In Progress** — migration 0016: staff record employer requests (one live request per employer and candidate; a repeat returns the existing one). Several employers may request and interview the same candidate, but only **one active reservation** per candidate (unique index; approval locks the candidate row so two approvals at once cannot both win). Approve/reject/revoke/restore/release are owner-only; needs-info and withdraw need a reason; reservation 1–180 days, expired ones lapse automatically. Append-only request events. CRM: candidate panel with availability chip, requests page with filters. `employer-requests.test.ts` (T19, T20 race, T21, T25) + browser suite §16. Not yet: employer portal (requests come from staff for now), guest links |
+| SEL-04 | Disclosure = separate owner-approved grant; consent; expiry | S1§8 | P3 | A5 | **In Progress** — approval creates a separate access grant listing the fields shared (name and profession by default; passport, birth date, contact only if ticked); revoke ends it at once and restore makes a new grant. Not yet: candidate consent record, employer-side view |
 | VID-01 | Resumable upload, processing states, diagnostic "why not visible", sanitised copy | S2§6 | P3 | A5/A2 | Not Started |
 
 ## Finance & documents

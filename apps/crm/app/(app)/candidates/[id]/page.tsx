@@ -12,6 +12,7 @@ import { draftPayload, toDraft, type Candidate, type Draft } from "@/lib/candida
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { IFormPanel } from "@/components/iform-panel";
 import { ApplicationsPanel } from "@/components/applications-panel";
+import { EmployerRequestsPanel } from "@/components/employer-requests-panel";
 import { CandidateDetails } from "@/components/candidate-details";
 import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
@@ -108,6 +109,7 @@ function Detail() {
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
+      <EmployerRequestsPanel candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
     </div>

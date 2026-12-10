@@ -985,6 +985,55 @@ try {
   ok("the owner moves another request to Inside Albania and sees who, when and by whom, with the history");
   await iw.close();
 
+  // ------------------------------------------------------------------ 16. EMPLOYER REQUESTS: many may ask, one reservation at a time
+  await owner.goto(otherUrl);
+  const rq = owner.getByTestId("employer-requests");
+  await rq.getByText("Available", { exact: true }).waitFor();
+  for (const emp of ["Sunrise Construction", "Harbor Metalworks"]) {
+    await rq.getByRole("button", { name: "Record an employer request" }).click();
+    await rq.getByLabel("Employer", { exact: true }).selectOption({ label: emp });
+    await rq.getByLabel("Employer contact").fill("Ana HR");
+    await rq.getByLabel("Comment").fill(`${emp} asked by email`);
+    await rq.getByRole("button", { name: "Save request" }).click();
+    await rq.getByTestId("employer-request").filter({ hasText: emp }).getByText("Waiting for office approval").waitFor();
+  }
+  ok("two employers' requests for the same candidate are recorded and wait for the office");
+  const sun = rq.getByTestId("employer-request").filter({ hasText: "Sunrise Construction" });
+  await sun.getByRole("button", { name: "Approve and reserve" }).click();
+  await sun.getByLabel("Reservation period (days)").fill("14");
+  await sun.getByRole("button", { name: "Confirm" }).click();
+  await sun.getByText("Approved", { exact: true }).waitFor();
+  await rq.getByText(/^Reserved for Sunrise Construction until /).waitFor();
+  await sun.getByText("Employer may see: Name, Professional details").waitFor();
+  const har = rq.getByTestId("employer-request").filter({ hasText: "Harbor Metalworks" });
+  await har.getByRole("button", { name: "Approve and reserve" }).click();
+  await har.getByRole("button", { name: "Confirm" }).click();
+  await har.getByText(/already reserved for Sunrise Construction until/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/27-employer-requests.png`, fullPage: true });
+  await a11y(owner, "employer requests on the candidate");
+  ok("approving reserves the candidate; a second employer is told who holds the reservation and until when");
+  await har.getByRole("button", { name: "Cancel" }).click();
+  await sun.getByRole("button", { name: "Revoke access" }).click();
+  await sun.getByText("Sunrise Construction will no longer see Nora").waitFor();
+  await sun.getByLabel("Reason (optional)").fill("Candidate declined");
+  await sun.getByRole("button", { name: "Confirm" }).click();
+  await sun.getByText("Access revoked", { exact: true }).waitFor();
+  await sun.getByText(/^Employer access revoked on /).waitFor();
+  await rq.getByText("Available", { exact: true }).waitFor();
+  await sun.getByText("History").click();
+  await sun.getByTestId("request-history").getByText(/Access revoked · Demo Owner · Candidate declined/).waitFor();
+  ok("revoking access ends the reservation, keeps the request and its history");
+  await har.getByRole("button", { name: "Approve and reserve" }).click();
+  await har.getByRole("button", { name: "Confirm" }).click();
+  await rq.getByText(/^Reserved for Harbor Metalworks until /).waitFor();
+  await owner.goto(`${BASE}/requests`);
+  await owner.getByRole("heading", { name: "Employer requests" }).waitFor();
+  await owner.getByText("No requests here").waitFor();
+  await owner.getByLabel("Employer requests").selectOption("approved");
+  await owner.getByTestId("employer-request").filter({ hasText: "Harbor Metalworks" }).waitFor();
+  await a11y(owner, "employer requests page");
+  ok("once released, the other employer can be approved; the office page lists requests by state");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

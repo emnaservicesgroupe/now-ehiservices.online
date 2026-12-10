@@ -71,7 +71,7 @@ await admin.query("INSERT INTO system_settings (key, value, updated_by) VALUES (
 // Recruitment: both may work with employers and applications, but an application is only ever visible through its candidate,
 // so Bob (who owns no candidate Alice can see) still cannot reach Alice's applications.
 for (const u of [users.alice, users.bob]) {
-  for (const p of ["employer:view", "employer:create", "employer:update", "application:view", "application:create", "application:update", "job:view", "job:create", "job:update"]) {
+  for (const p of ["employer_request:view", "employer_request:create", "employer_request:update", "employer:view", "employer:create", "employer:update", "application:view", "application:create", "application:update", "job:view", "job:create", "job:update"]) {
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [u.id, p]);
   }
 }
