@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
+import { registerRecruitmentRoutes } from "./recruitment";
 import { HttpError, forbidden, parse, unauthorized } from "./errors";
 
 export type AppDeps = AuthDeps & Readonly<{
@@ -103,7 +104,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -176,6 +177,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
+  registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   return app;
 }
