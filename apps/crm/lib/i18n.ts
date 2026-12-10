@@ -37,7 +37,7 @@ const en = {
   } as Record<string, string>,
   login: { title: "Sign in", subtitle: "Staff access to the Globe Bridge platform", email: "Email", password: "Password", code: "Verification code", codeHint: "6 digits from your authenticator app", submit: "Sign in", restricted: "Authorised staff only. Activity is logged." },
   mfa: { title: "Set up two-factor authentication", intro: "Your role requires a second factor. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code to confirm.", start: "Start setup", secret: "Can't scan? Enter this key manually", code: "6-digit code", confirm: "Confirm and continue", done: "Two-factor authentication is on." },
-  nav: { dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", jobs: "Jobs", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
+  nav: { dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", jobs: "Jobs", duplicates: "Duplicate review", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
   dash: { title: "Dashboard", subtitle: "Live figures from the database, limited to the records you are allowed to see.", total: "Candidates", male: "Male", female: "Female", unitHint: "Unique people (applications are counted separately once they exist)", filter: "Filter: {f}", recent: "Recently added", none: "No candidates yet", noneBody: "Add the first candidate to see figures here.", add: "Add candidate", tz: "Times shown in Europe/Tirane" },
   inq: {
     title: "Website inquiries", subtitle: "Messages sent through the public website contact form. Each one records the privacy notice the visitor accepted.",
@@ -138,6 +138,17 @@ const en = {
     inCare: "Dependent (in the candidate's care)", asPrinted: "Names copied exactly from an official document",
     years: "{n} years", dependent: "Dependent", added: "Saved.", removed: "Removed.",
   },
+  dup: {
+    title: "Possible duplicates", note: "Matched on passport, personal phone, WhatsApp, e-mail, or full name with date of birth. Administration reviews every match.",
+    signals: { passport: "Passport", phone: "Phone", whatsapp: "WhatsApp", email: "E-mail", name_dob: "Name + date of birth" } as Record<string, string>,
+    queueTitle: "Duplicate review", queueSubtitle: "Candidates that share a passport, personal contact, or full name with date of birth. Decide whether they are the same person.",
+    states: { open: "To review", same_person: "Same person", not_duplicate: "Not the same person" } as Record<string, string>,
+    matchedOn: "Matched on", noDob: "No date of birth", archived: "Archived candidate", createdBy: "Added by {name} on {date}",
+    noteLabel: "Note (optional)", samePerson: "Same person", notDuplicate: "Not the same person", reopen: "Reopen",
+    decided: "Decision saved.", decidedLine: "{state}, decided by {name} on {date}",
+    empty: "Nothing here", emptyBody: "New matches appear here automatically when a candidate, contact or passport is saved.",
+    mergeLater: "Marking two files as the same person does not merge them yet. Merging comes in a later release.",
+  },
 };
 
 type Dict = typeof en;
@@ -176,7 +187,7 @@ const ar: Dict = {
   },
   login: { title: "تسجيل الدخول", subtitle: "دخول الموظفين إلى منصة غلوب بريدج", email: "البريد الإلكتروني", password: "كلمة المرور", code: "رمز التحقق", codeHint: "6 أرقام من تطبيق المصادقة", submit: "دخول", restricted: "للموظفين المصرّح لهم فقط. يتم تسجيل كل النشاط." },
   mfa: { title: "تفعيل التحقق بخطوتين", intro: "يتطلب دورك عاملًا ثانيًا للتحقق. امسح رمز QR بتطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو 1Password…) ثم أدخل الرمز المكوّن من 6 أرقام للتأكيد.", start: "بدء الإعداد", secret: "تعذّر المسح؟ أدخل هذا المفتاح يدويًا", code: "رمز من 6 أرقام", confirm: "تأكيد والمتابعة", done: "تم تفعيل التحقق بخطوتين." },
-  nav: { dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", jobs: "الوظائف", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
+  nav: { dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", jobs: "الوظائف", duplicates: "مراجعة التكرار", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
   dash: { title: "لوحة التحكم", subtitle: "أرقام حيّة من قاعدة البيانات، مقتصرة على السجلات المسموح لك برؤيتها.", total: "المترشحون", male: "ذكور", female: "إناث", unitHint: "أشخاص فريدون (تُحسب الطلبات بشكل منفصل عند إضافتها)", filter: "التصفية: {f}", recent: "أُضيفوا مؤخرًا", none: "لا يوجد مترشحون بعد", noneBody: "أضف أول مترشح لتظهر الأرقام هنا.", add: "إضافة مترشح", tz: "التوقيت المعروض: أوروبا/تيرانا" },
   inq: {
     title: "طلبات الموقع", subtitle: "رسائل أُرسلت عبر نموذج التواصل في الموقع العام. يسجّل كل طلب إشعار الخصوصية الذي وافق عليه الزائر.",
@@ -276,6 +287,17 @@ const ar: Dict = {
     givenNames: "الاسم", familyName: "اللقب", dob: "تاريخ الميلاد", birthPlace: "مكان الميلاد", gender: "الجنس",
     inCare: "مُعال (في كفالة المترشح)", asPrinted: "الأسماء منقولة حرفيًا من وثيقة رسمية",
     years: "{n} سنة", dependent: "مُعال", added: "تم الحفظ.", removed: "تمت الإزالة.",
+  },
+  dup: {
+    title: "ملفات مكرّرة محتملة", note: "المطابقة تتم على جواز السفر أو الهاتف الشخصي أو واتساب أو البريد الإلكتروني أو الاسم الكامل مع تاريخ الميلاد. تراجع الإدارة كل مطابقة.",
+    signals: { passport: "جواز السفر", phone: "الهاتف", whatsapp: "واتساب", email: "البريد الإلكتروني", name_dob: "الاسم + تاريخ الميلاد" } as Record<string, string>,
+    queueTitle: "مراجعة التكرار", queueSubtitle: "مترشحون يشتركون في جواز سفر أو وسيلة اتصال شخصية أو الاسم الكامل مع تاريخ الميلاد. قرّر إن كانوا الشخص نفسه.",
+    states: { open: "للمراجعة", same_person: "الشخص نفسه", not_duplicate: "ليس الشخص نفسه" } as Record<string, string>,
+    matchedOn: "المطابقة على", noDob: "لا يوجد تاريخ ميلاد", archived: "مترشح مؤرشف", createdBy: "أضافه {name} في {date}",
+    noteLabel: "ملاحظة (اختياري)", samePerson: "الشخص نفسه", notDuplicate: "ليس الشخص نفسه", reopen: "إعادة فتح",
+    decided: "تم حفظ القرار.", decidedLine: "{state}، قرّره {name} في {date}",
+    empty: "لا شيء هنا", emptyBody: "تظهر المطابقات الجديدة هنا تلقائيًا عند حفظ مترشح أو وسيلة اتصال أو جواز سفر.",
+    mergeLater: "تحديد ملفين على أنهما للشخص نفسه لا يدمجهما بعد. يأتي الدمج في إصدار لاحق.",
   },
 };
 

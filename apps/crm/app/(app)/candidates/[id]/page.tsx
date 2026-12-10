@@ -14,6 +14,7 @@ import { CandidatePhoto } from "@/components/candidate-photo";
 import { IFormPanel } from "@/components/iform-panel";
 import { ApplicationsPanel } from "@/components/applications-panel";
 import { CandidateDetails } from "@/components/candidate-details";
+import { DuplicatesNotice } from "@/components/duplicates-notice";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +29,7 @@ function Detail() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [detailsTick, setDetailsTick] = useState(0); // bumps after contacts/passports change so duplicate matches refresh
   const [photoTick, setPhotoTick] = useState(0); // bumps when the photo changes so the I-Form checklist refreshes
 
   const load = useCallback(async () => {
@@ -75,6 +77,7 @@ function Detail() {
         <h1 className="text-2xl font-semibold text-navy-900">{c.givenNames} {c.familyName}</h1>
         <p className="mt-1 text-sm text-slate-600"><span className="ltr-iso font-mono">{c.fileNo}</span> · {date(c.createdAt)} · {t.cand.version} {c.version}</p>
       </div>
+      <DuplicatesNotice candidateId={c.id} refreshKey={`${c.version}:${detailsTick}`} />
       <CandidatePhoto candidateId={c.id} name={`${c.givenNames} ${c.familyName}`} canUpload={canEdit} onChanged={() => setPhotoTick((n) => n + 1)} />
       <Card className="p-4 sm:p-6">
         <form onSubmit={save} className="space-y-4" noValidate>
@@ -89,7 +92,7 @@ function Detail() {
         </form>
       </Card>
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
-      <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} />
+      <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
     </div>
