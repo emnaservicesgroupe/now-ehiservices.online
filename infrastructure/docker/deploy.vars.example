@@ -5,6 +5,12 @@ SITE_HOST=www.example.com
 CRM_HOST=crm.example.com
 ACME_EMAIL=ops@example.com
 TAG=local
+# Off-site backup (Cloudflare R2, decision D-06). Credentials go in SECRETS_DIR/backup_s3_key_id and backup_s3_secret.
+# See infrastructure/backup/RESTORE.md. Start with: --profile backup up -d backup
+BACKUP_S3_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
+BACKUP_S3_BUCKET=globe-bridge-backups
+BACKUP_AGE_RECIPIENT=age1replace-with-the-owner-public-key
+
 # Private bucket for candidate documents (Cloudflare R2 or any S3-compatible service). Leave both empty to keep files in PostgreSQL.
 # The two access keys go in SECRETS_DIR/s3_access_key_id and SECRETS_DIR/s3_secret_access_key (files, never in this file).
 S3_ENDPOINT=

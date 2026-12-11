@@ -62,7 +62,7 @@ describe.skipIf(!adminUrl)("Postgres RLS & foundation (docs/04, docs/03)", () =>
       [expired, "expired", false, "active"], [revoked, "revoked", false, "active"], [sharedUser, "shared", false, "active"],
     ];
     for (const [uid, name, isOwner, status] of users) {
-      await admin.query("INSERT INTO users (id, email, display_name, is_owner, status) VALUES ($1,$2,$3,$4,$5)", [uid, `${name}@test.invalid`, name, isOwner, status]);
+      await admin.query("INSERT INTO users (id, email, display_name, is_owner, status, mfa_required) VALUES ($1,$2,$3,$4,$5,false)", [uid, `${name}@test.invalid`, name, isOwner, status]);
     }
     // candidates: (id, file, dept, creator, owner, assignee)
     const cands: [string, string, string, string, string | null, string | null][] = [

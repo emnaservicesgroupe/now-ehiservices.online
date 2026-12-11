@@ -50,6 +50,7 @@ const en = {
     "auth.mfa_required": "Enter the 6-digit code from your authenticator app.",
     "auth.forbidden": "You do not have permission to do this.",
     "auth.mfa_enrollment_required": "Set up two-factor authentication to continue.",
+    "mfa.enrollment_code_required": "This setup code is missing, wrong or expired. Ask the owner for a new one.",
     "conflict.version": "Someone else changed this record while you were editing. Reload to see the latest version, then apply your change again.",
     "rate_limited": "Too many attempts. Please wait a minute and try again.",
     "not_found": "This record does not exist or you do not have access to it.",
@@ -171,7 +172,7 @@ const en = {
     "iform.not_applicable": "The I-Form applies only to candidates whose destination is Albania.",
   } as Record<string, string>,
   login: { title: "Sign in", subtitle: "Staff access to the Globe Bridge platform", email: "Email", password: "Password", code: "Verification code", codeHint: "6 digits from your authenticator app", submit: "Sign in", restricted: "Authorised staff only. Activity is logged." },
-  mfa: { title: "Set up two-factor authentication", intro: "Your role requires a second factor. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code to confirm.", start: "Start setup", secret: "Can't scan? Enter this key manually", code: "6-digit code", confirm: "Confirm and continue", done: "Two-factor authentication is on." },
+  mfa: { title: "Set up two-factor authentication", intro: "Your role requires a second factor. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code to confirm.", start: "Start setup", secret: "Can't scan? Enter this key manually", code: "6-digit code", confirm: "Confirm and continue", done: "Two-factor authentication is on.", setupCode: "Setup code from the owner", setupCodeHint: "The owner gives you a one-time setup code (valid 24 hours). Enter it to link your authenticator app." },
   nav: { requests: "Employer requests", dashboard: "Dashboard", candidates: "Candidates", inquiries: "Website inquiries", employers: "Employers", jobs: "Jobs", duplicates: "Duplicate review", calendar: "Calendar", agencies: "Agencies", services: "Service prices", recruiters: "Recruitment companies", prices: "Partner prices", ledger: "Ledger", finance: "Invoices and payments", spending: "Spending", salaries: "Salaries", reports: "Reports", missingDocs: "Missing documents", shares: "Shared with employers", team: "Team and access", groupOverview: "Overview", groupRecruitment: "Recruitment", security: "Two-factor security" },
   dash: { title: "Dashboard", subtitle: "Live figures from the database, limited to the records you are allowed to see.", total: "Candidates", male: "Male", female: "Female", unitHint: "Unique people (applications are counted separately once they exist)", filter: "Filter: {f}", recent: "Recently added", none: "No candidates yet", noneBody: "Add the first candidate to see figures here.", add: "Add candidate", tz: "Times shown in Europe/Tirane" },
   inq: {
@@ -584,7 +585,7 @@ const en = {
     message: "Hello {name}, here is your link to set your password for the Globe Bridge CRM: {url}", mailSubject: "Your Globe Bridge CRM account",
     owner: "Owner", status: { active: "Active", disabled: "Disabled" }, awaiting: "Waiting for password (link until {date})", noPassword: "No password yet",
     agencyAccount: "Agency account: {name}", access: "Access", noAccess: "No access yet.", remove: "Remove {what}",
-    giveAccess: "Give access", showAll: "Show all {n}", showLess: "Show fewer", done: "Done", newLink: "New setup link", disable: "Disable account", disableConfirm: "They will be signed out and cannot sign in.", enable: "Enable account",
+    giveAccess: "Give access", showAll: "Show all {n}", showLess: "Show fewer", done: "Done", newLink: "New setup link", mfaCode: "Issue two-factor setup code", mfaCodeConfirm: "Their current authenticator stops working and they are signed out until they link a new one with this code.", mfaCodeReady: "Two-factor setup code for {name}, valid until {until}", mfaCodeHow: "Give it to them in person or by phone, never by e-mail. They sign in, open Two-factor security and enter it there. It works once.", disable: "Disable account", disableConfirm: "They will be signed out and cannot sign in.", enable: "Enable account",
     permission: "Can", scope: "For", department: "Department", agency: "Agency", add: "Add",
     scopes: { all: "Everything", department: "One department", created: "Only what they added", assigned: "Only what is assigned to them", agency: "One agency" },
     perms: {
@@ -757,6 +758,7 @@ const ar: Dict = {
     "auth.mfa_required": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.",
     "auth.forbidden": "ليست لديك صلاحية لتنفيذ هذا الإجراء.",
     "auth.mfa_enrollment_required": "فعّل التحقق بخطوتين للمتابعة.",
+    "mfa.enrollment_code_required": "رمز الإعداد غير موجود أو غير صحيح أو منتهي الصلاحية. اطلب رمزًا جديدًا من المالك.",
     "conflict.version": "قام مستخدم آخر بتعديل هذا السجل أثناء تعديلك. أعد التحميل لرؤية أحدث نسخة ثم طبّق تعديلك مرة أخرى.",
     "rate_limited": "محاولات كثيرة. انتظر دقيقة ثم حاول مجددًا.",
     "not_found": "هذا السجل غير موجود أو لا تملك صلاحية الوصول إليه.",
@@ -878,7 +880,7 @@ const ar: Dict = {
     "iform.not_applicable": "نموذج I-Form خاص بالمترشحين الذين وجهتهم ألبانيا فقط.",
   },
   login: { title: "تسجيل الدخول", subtitle: "دخول الموظفين إلى منصة غلوب بريدج", email: "البريد الإلكتروني", password: "كلمة المرور", code: "رمز التحقق", codeHint: "6 أرقام من تطبيق المصادقة", submit: "دخول", restricted: "للموظفين المصرّح لهم فقط. يتم تسجيل كل النشاط." },
-  mfa: { title: "تفعيل التحقق بخطوتين", intro: "يتطلب دورك عاملًا ثانيًا للتحقق. امسح رمز QR بتطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو 1Password…) ثم أدخل الرمز المكوّن من 6 أرقام للتأكيد.", start: "بدء الإعداد", secret: "تعذّر المسح؟ أدخل هذا المفتاح يدويًا", code: "رمز من 6 أرقام", confirm: "تأكيد والمتابعة", done: "تم تفعيل التحقق بخطوتين." },
+  mfa: { title: "تفعيل التحقق بخطوتين", intro: "يتطلب دورك عاملًا ثانيًا للتحقق. امسح رمز QR بتطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو 1Password…) ثم أدخل الرمز المكوّن من 6 أرقام للتأكيد.", start: "بدء الإعداد", secret: "تعذّر المسح؟ أدخل هذا المفتاح يدويًا", code: "رمز من 6 أرقام", confirm: "تأكيد والمتابعة", done: "تم تفعيل التحقق بخطوتين.", setupCode: "رمز الإعداد من المالك", setupCodeHint: "يعطيك المالك رمز إعداد يُستخدم مرة واحدة (صالح 24 ساعة). أدخله لربط تطبيق المصادقة." },
   nav: { requests: "طلبات الشركات", dashboard: "لوحة التحكم", candidates: "المترشحون", inquiries: "طلبات الموقع", employers: "أصحاب العمل", jobs: "الوظائف", duplicates: "مراجعة التكرار", calendar: "التقويم", agencies: "الوكالات", services: "أسعار الخدمات", recruiters: "شركات التوظيف", prices: "أسعار الشركاء", ledger: "دفتر الأستاذ", finance: "الفواتير والدفعات", spending: "المصروفات", salaries: "الرواتب", reports: "التقارير", missingDocs: "الوثائق الناقصة", shares: "المشاركات مع أصحاب العمل", team: "الفريق والصلاحيات", groupOverview: "نظرة عامة", groupRecruitment: "التوظيف", security: "الأمان والتحقق بخطوتين" },
   dash: { title: "لوحة التحكم", subtitle: "أرقام حيّة من قاعدة البيانات، مقتصرة على السجلات المسموح لك برؤيتها.", total: "المترشحون", male: "ذكور", female: "إناث", unitHint: "أشخاص فريدون (تُحسب الطلبات بشكل منفصل عند إضافتها)", filter: "التصفية: {f}", recent: "أُضيفوا مؤخرًا", none: "لا يوجد مترشحون بعد", noneBody: "أضف أول مترشح لتظهر الأرقام هنا.", add: "إضافة مترشح", tz: "التوقيت المعروض: أوروبا/تيرانا" },
   inq: {
@@ -1291,7 +1293,7 @@ const ar: Dict = {
     message: "مرحبًا {name}، هذا رابطك لتعيين كلمة المرور في نظام غلوب بريدج: {url}", mailSubject: "حسابك في نظام غلوب بريدج",
     owner: "المالك", status: { active: "نشط", disabled: "موقوف" }, awaiting: "بانتظار كلمة المرور (الرابط حتى {date})", noPassword: "لا توجد كلمة مرور بعد",
     agencyAccount: "حساب وكالة: {name}", access: "الصلاحيات", noAccess: "لا توجد صلاحيات بعد.", remove: "إزالة {what}",
-    giveAccess: "منح صلاحية", showAll: "عرض الكل ({n})", showLess: "عرض أقل", done: "تم", newLink: "رابط إعداد جديد", disable: "إيقاف الحساب", disableConfirm: "سيتم تسجيل خروجه ولن يستطيع الدخول.", enable: "تفعيل الحساب",
+    giveAccess: "منح صلاحية", showAll: "عرض الكل ({n})", showLess: "عرض أقل", done: "تم", newLink: "رابط إعداد جديد", mfaCode: "إصدار رمز إعداد التحقق بخطوتين", mfaCodeConfirm: "سيتوقف تطبيق المصادقة الحالي لديه ويُسجَّل خروجه حتى يربط تطبيقًا جديدًا بهذا الرمز.", mfaCodeReady: "رمز إعداد التحقق بخطوتين لـ {name}، صالح حتى {until}", mfaCodeHow: "سلّمه له شخصيًا أو بالهاتف، وليس بالبريد الإلكتروني. يسجّل الدخول ويفتح صفحة الأمان والتحقق بخطوتين ويدخله هناك. يُستخدم مرة واحدة.", disable: "إيقاف الحساب", disableConfirm: "سيتم تسجيل خروجه ولن يستطيع الدخول.", enable: "تفعيل الحساب",
     permission: "يستطيع", scope: "على", department: "القسم", agency: "الوكالة", add: "إضافة",
     scopes: { all: "كل شيء", department: "قسم واحد", created: "ما أضافه فقط", assigned: "ما أُسند إليه فقط", agency: "وكالة واحدة" },
     perms: {

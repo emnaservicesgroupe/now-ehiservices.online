@@ -12,6 +12,27 @@ import { day } from "@/lib/prices";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PERMISSIONS, SCOPES, setupUrl, type ScopeKind, type SetupLink, type TeamAccount, type TeamOverview } from "@/lib/team";
 
+type MfaCode = { enrollmentCode: string; expiresAt: string };
+
+/** The two-factor setup code, shown once right after the owner issues it (security audit A2/A3). */
+function MfaCodeBox({ name, code }: { name: string; code: MfaCode }) {
+  const { t, locale } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const until = new Date(code.expiresAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Tirane" });
+  return (
+    <Alert tone="success">
+      <div className="space-y-2" data-testid="mfa-code-box">
+        <p className="font-semibold">{fmt(t.tm.mfaCodeReady, { name, until })}</p>
+        <p className="font-mono text-lg tracking-wider" dir="ltr" data-testid="mfa-code">{code.enrollmentCode}</p>
+        <p className="text-sm">{t.tm.mfaCodeHow}</p>
+        <Button variant="secondary" onClick={() => { void navigator.clipboard?.writeText(code.enrollmentCode).then(() => setCopied(true)); }}>
+          <Copy className="size-4" aria-hidden />{copied ? t.sh.copied : t.sh.copy}
+        </Button>
+      </div>
+    </Alert>
+  );
+}
+
 /** The setup link, shown once right after it is made, with copy / WhatsApp / e-mail. */
 function LinkBox({ name, email, link }: { name: string; email: string; link: SetupLink }) {
   const { t, locale } = useI18n();
@@ -84,6 +105,7 @@ function GrantForm({ account, data, onSaved }: { account: TeamAccount; data: Tea
 function AccountRow({ a, data, onChange }: { a: TeamAccount; data: TeamOverview; onChange: (o: TeamOverview) => void }) {
   const { t, locale } = useI18n();
   const [link, setLink] = useState<SetupLink | null>(null);
+  const [mfa, setMfa] = useState<MfaCode | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -95,6 +117,7 @@ function AccountRow({ a, data, onChange }: { a: TeamAccount; data: TeamOverview;
     setBusy(key); setError(null);
     try { return await fn(); } catch (e) { setError(errorMessage(t, e)); return null; } finally { setBusy(null); }
   }
+  const mfaCode = () => run("mfa", async () => setMfa(await api<MfaCode>(`/api/v1/users/${a.id}/mfa-enrollment`, { method: "POST", body: {} })));
   const newLink = () => run("link", async () => setLink(await api<SetupLink>(`/api/v1/team/${a.id}/setup-link`, { method: "POST", body: {} })));
   const status = (active: boolean) => run("status", async () => onChange(await api<TeamOverview>(`/api/v1/team/${a.id}/status`, { method: "POST", body: { active } })));
   const revoke = (g: string) => run(g, async () => onChange(await api<TeamOverview>(`/api/v1/team/grants/${g}/revoke`, { method: "POST", body: {} })));
@@ -115,6 +138,7 @@ function AccountRow({ a, data, onChange }: { a: TeamAccount; data: TeamOverview;
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       {link && <LinkBox name={a.displayName} email={a.email} link={link} />}
+      {mfa && <MfaCodeBox name={a.displayName} code={mfa} />}
       {!a.isOwner && (
         <>
           <div>
@@ -138,6 +162,7 @@ function AccountRow({ a, data, onChange }: { a: TeamAccount; data: TeamOverview;
           {open ? <GrantForm account={a} data={data} onSaved={(o) => { onChange(o); }} /> : null}
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setOpen((x) => !x)} data-testid="grant-toggle">{open ? t.tm.done : t.tm.giveAccess}</Button>
+            {a.hasPassword && a.status === "active" && <ConfirmButton label={t.tm.mfaCode} confirm={t.tm.mfaCodeConfirm} busy={busy === "mfa"} onConfirm={() => void mfaCode()} />}
             {!a.hasPassword && <Button variant="ghost" loading={busy === "link"} onClick={() => void newLink()} data-testid="new-setup-link">{t.tm.newLink}</Button>}
             {a.status === "active"
               ? <ConfirmButton label={t.tm.disable} confirm={t.tm.disableConfirm} busy={busy === "status"} onConfirm={() => void status(false)} />

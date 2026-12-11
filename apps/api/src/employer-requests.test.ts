@@ -55,7 +55,7 @@ describe.skipIf(!adminUrl)("API: employer requests and reservations", () => {
     await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Test Entity')", [E1]);
     const hash = await hashPassword(PW);
     for (const [k, id] of Object.entries(ids)) {
-      await admin.query("INSERT INTO users (id, email, display_name, is_owner) VALUES ($1,$2,$3,$4)", [id, `${k}@as.test`, k, k === "owner"]);
+      await admin.query("INSERT INTO users (id, email, display_name, is_owner, mfa_required) VALUES ($1,$2,$3,$4,false)", [id, `${k}@as.test`, k, k === "owner"]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
     }
     const grant = (u: string, p: string, kind: string) =>

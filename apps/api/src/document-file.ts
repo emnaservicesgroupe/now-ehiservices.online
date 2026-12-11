@@ -1,5 +1,6 @@
 import { readImageInfo } from "./image-info";
 import { makeThumbnail } from "./photo-thumb";
+import { findPdfActiveContent } from "./pdf-active-content";
 
 /** What a document upload really is, decided from its BYTES (never from the file name or the claimed type). */
 export type DocumentFile = { contentType: "application/pdf" | "image/jpeg" | "image/png" };
@@ -7,18 +8,13 @@ export class DocumentRejected extends Error {
   constructor(readonly code: "empty" | "unsupported" | "broken" | "active_content") { super(code); }
 }
 
-/** PDF features that can run code or open other files. Passports, CVs and certificates never need them. */
-const ACTIVE_PDF = [/\/JavaScript\b/, /\/JS\b/, /\/Launch\b/, /\/EmbeddedFile\b/, /\/RichMedia\b/, /\/XFA\b/, /\/OpenAction\b/, /\/AA\b/];
-/** Obfuscated names (/J#61vaScript) are written with #xx escapes; refuse any name that uses them for the keys above. */
-const OBFUSCATED_NAME = /\/[A-Za-z]*#[0-9A-Fa-f]{2}/;
-
 export async function inspectDocument(bytes: Buffer): Promise<DocumentFile> {
   if (bytes.length === 0) throw new DocumentRejected("empty");
   if (bytes.subarray(0, 5).toString("latin1") === "%PDF-") {
     // A real PDF ends with %%EOF (a little trailing whitespace is allowed); a cut-off upload does not.
     if (!bytes.subarray(Math.max(0, bytes.length - 1024)).toString("latin1").includes("%%EOF")) throw new DocumentRejected("broken");
-    const text = bytes.toString("latin1");
-    if (ACTIVE_PDF.some((re) => re.test(text)) || OBFUSCATED_NAME.test(text)) throw new DocumentRejected("active_content");
+    // scripts, launch actions, embedded files, forms that send data, encryption; compressed streams are inflated too
+    if (findPdfActiveContent(bytes)) throw new DocumentRejected("active_content");
     return { contentType: "application/pdf" };
   }
   const img = readImageInfo(bytes);

@@ -25,6 +25,7 @@ networks:
   edge: {}                     # Traefik <-> web / crm / api
   data: { internal: true }     # PostgreSQL: no route to or from the internet
   socket: { internal: true }   # Traefik <-> docker-socket-proxy only
+  backup_out: {}               # backup container -> off-site storage (outbound only; nothing listens on it)
   scan: { internal: true }     # API <-> ClamAV only: no route to or from the internet
   egress: {}                   # ClamAV only, to download virus signatures (the API is not on it)
 
@@ -38,6 +39,9 @@ secrets:
   jwt_private_key:    { file: "${SECRETS_DIR}/jwt_private_key" }
   jwt_public_key:     { file: "${SECRETS_DIR}/jwt_public_key" }
   mfa_enc_key:        { file: "${SECRETS_DIR}/mfa_enc_key" }
+  # off-site backup (profile "backup"): created by the owner, see infrastructure/backup/RESTORE.md
+  backup_s3_key_id:   { file: "${SECRETS_DIR}/backup_s3_key_id" }
+  backup_s3_secret:   { file: "${SECRETS_DIR}/backup_s3_secret" }
   s3_access_key_id:     { file: "${SECRETS_DIR}/s3_access_key_id" }       # empty until a document bucket is configured
   s3_secret_access_key: { file: "${SECRETS_DIR}/s3_secret_access_key" }
 
@@ -130,6 +134,28 @@ services:
     depends_on: { postgres: { condition: service_healthy } }
     networks: [data]
 
+  # ------------------------------------------------------------------ off-site backup (audit A10, decision D-06: Cloudflare R2)
+  # Daily full dump, encrypted on this host to the owner's age PUBLIC key, uploaded to R2; 30-day retention.
+  # Opt-in until the bucket exists: `--profile backup up -d backup` (infrastructure/backup/RESTORE.md).
+  backup:
+    profiles: ["backup"]
+    build: { context: ../.., dockerfile: infrastructure/docker/Dockerfile.backup }
+    image: globe-bridge/backup:${TAG:-local}
+    <<: *hardened
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL_FILE: /run/secrets/db_owner_url
+      BACKUP_S3_KEY_ID_FILE: /run/secrets/backup_s3_key_id
+      BACKUP_S3_SECRET_FILE: /run/secrets/backup_s3_secret
+      BACKUP_S3_ENDPOINT: "${BACKUP_S3_ENDPOINT:-}"
+      BACKUP_S3_BUCKET: "${BACKUP_S3_BUCKET:-}"
+      BACKUP_S3_PROVIDER: "${BACKUP_S3_PROVIDER:-Cloudflare}"
+      BACKUP_AGE_RECIPIENT: "${BACKUP_AGE_RECIPIENT:-}"
+      BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-30}"
+    secrets: [db_owner_url, backup_s3_key_id, backup_s3_secret]
+    networks: [data, backup_out]   # database (internal) + an outbound-only network for the upload; no inbound route
+    deploy: { resources: { limits: { memory: 512m, cpus: "0.5" } } }
+
   # ------------------------------------------------------------------ stateless application tier (scaled)
   api:
     image: globe-bridge/api:${TAG:-local}
@@ -138,7 +164,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "4000"
-      TRUST_PROXY: "true"                           # only Traefik can reach this container (internal network + no published port)
+      TRUST_PROXY: "1"                              # one hop: the client address is the one Traefik saw, never one the client sent
       ALLOWED_ORIGINS: "https://${SITE_HOST:?set SITE_HOST},https://${CRM_HOST:?set CRM_HOST}"
       DATABASE_URL_FILE: /run/secrets/db_app_url
       AUTH_DATABASE_URL_FILE: /run/secrets/db_auth_url
@@ -164,8 +190,9 @@ services:
       traefik.http.services.gb-api.loadbalancer.healthcheck.interval: 10s
       traefik.http.middlewares.gb-edge-limit.ratelimit.average: "100"
       traefik.http.middlewares.gb-edge-limit.ratelimit.burst: "200"
-      # the API is reachable under /api/ on BOTH public hosts, so the browser only ever talks to its own origin
-      traefik.http.routers.gb-api-site.rule: Host(`${SITE_HOST}`) && PathPrefix(`/api/`)
+      # The public website only needs the public endpoints (contact form, job list), so its host routes ONLY those;
+      # the staff API (sign-in, candidates, ...) is reachable on the CRM host alone (audit S-04).
+      traefik.http.routers.gb-api-site.rule: Host(`${SITE_HOST}`) && PathPrefix(`/api/v1/public/`)
       traefik.http.routers.gb-api-site.entrypoints: websecure
       traefik.http.routers.gb-api-site.priority: "100"
       traefik.http.routers.gb-api-site.middlewares: gb-edge-limit

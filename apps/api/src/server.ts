@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import type { Server } from "node:http";
+import Fastify, { type FastifyHttpOptions, type FastifyInstance, type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
@@ -39,8 +40,10 @@ export type AppDeps = AuthDeps & Readonly<{
   appPool: Pool; // connects as gb_app — subject to row-level security
   allowedOrigins: readonly string[];
   cookieSecure: boolean;
-  trustProxy: boolean;
-  rateLimit: { global: number; login: number; public: number };
+  /** false, a hop count (1 = only Traefik), or trusted addresses / CIDR ranges. See main.ts. */
+  trustProxy: boolean | number | string;
+  /** Requests per minute (global, login, public); `passportReveals` is per user per hour (default 30). */
+  rateLimit: { global: number; login: number; public: number; passportReveals?: number };
   logger: boolean;
   /** 32 bytes from the key store for personal identifiers; when absent, derived (HKDF, own labels) from mfaKey. */
   piiKey?: Buffer;
@@ -64,16 +67,19 @@ const loginBody = z.strictObject({
 });
 const codeBody = z.strictObject({ code: z.string().regex(/^\d{6}$/, "must be 6 digits") });
 const userIdParam = z.strictObject({ id: z.uuid() });
+const enrollBody = z.strictObject({ enrollmentCode: z.string().trim().min(1).max(40).optional() }).optional();
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({
-    trustProxy: deps.trustProxy,
+  const options: FastifyHttpOptions<Server> = {
+    // a hop count trusts exactly that many proxies nearest to us (Fastify types take it as a function)
+    trustProxy: typeof deps.trustProxy === "number" ? ((n) => (_addr: string, hop: number) => hop < n)(deps.trustProxy) : deps.trustProxy,
     genReqId: () => randomUUID(),
     bodyLimit: 1_048_576,
     logger: deps.logger
       ? { level: "info", redact: ["req.headers.authorization", "req.headers.cookie", "res.headers['set-cookie']"] }
       : false,
-  });
+  };
+  const app = Fastify(options);
   const auth = new AuthService(deps);
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });
@@ -192,7 +198,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get(`${AUTH_PATH}/me`, async (req) => auth.me(await authenticate(req, true)));
 
-  app.post(`${AUTH_PATH}/mfa/enroll`, async (req) => auth.enrollMfa(await authenticate(req, true)));
+  app.post(`${AUTH_PATH}/mfa/enroll`, { config: { rateLimit: { max: deps.rateLimit.login, timeWindow: "1 minute" } } }, async (req) => {
+    const ctx = await authenticate(req, true);
+    return auth.enrollMfa(ctx, parse(enrollBody, req.body ?? undefined)?.enrollmentCode);
+  });
   app.post(`${AUTH_PATH}/mfa/confirm`, async (req, reply) => {
     const ctx = await authenticate(req, true);
     await auth.confirmMfa(ctx, parse(codeBody, req.body).code);
@@ -205,6 +214,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { id } = parse(userIdParam, req.params);
     if (id !== ctx.userId && !ctx.isOwner) throw forbidden();
     return { revoked: await auth.revokeAllSessions(id, ctx.userId, id === ctx.userId ? "self_revoke_all" : "admin_revoke") };
+  });
+
+  // Owner issues a one-time two-factor setup code for a staff account (new member, lost phone). Signs that account out.
+  app.post("/api/v1/users/:id/mfa-enrollment", async (req) => {
+    const ctx = guard(req);
+    if (!ctx.isOwner) throw forbidden();
+    const { id } = parse(userIdParam, req.params);
+    return auth.issueMfaEnrollment(id, ctx.userId);
   });
 
   // ---- reference data (non-sensitive lookups for form pickers) -------------------------------------------------------
@@ -234,7 +251,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerRecruiterRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
-  registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
+  registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey, ...(deps.rateLimit.passportReveals ? { revealsPerHour: deps.rateLimit.passportReveals } : {}) }, guard);
   registerDuplicateRoutes(app, { appPool: deps.appPool }, guard);
   registerAssignmentRoutes(app, { appPool: deps.appPool }, guard);
   registerCalendarRoutes(app, { appPool: deps.appPool, now: deps.now }, guard);

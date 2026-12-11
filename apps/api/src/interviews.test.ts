@@ -56,7 +56,7 @@ describe.skipIf(!adminUrl)("API: interviews and employer documents", () => {
     await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Test Entity')", [E1]);
     const hash = await hashPassword(PW);
     for (const [k, id] of Object.entries(ids)) {
-      await admin.query("INSERT INTO users (id, email, display_name, is_owner) VALUES ($1,$2,$3,$4)", [id, `${k}@as.test`, k, k === "owner"]);
+      await admin.query("INSERT INTO users (id, email, display_name, is_owner, mfa_required) VALUES ($1,$2,$3,$4,false)", [id, `${k}@as.test`, k, k === "owner"]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
     }
     const grant = (u: string, p: string, kind: string) =>
@@ -196,7 +196,7 @@ describe.skipIf(!adminUrl)("API: interviews and employer documents", () => {
     expect(j(await upload("alice", r.id, "visa", Buffer.from("hello, not a pdf"), "visa.pdf")).error.code).toBe("document.unsupported_type");
     // active content is stored for the record but blocked: plain, #-escaped and hidden in a compressed stream
     const js = j(await upload("alice", r.id, "visa", pdf("/OpenAction << /S /JavaScript /JS (app.alert(1)) >>")));
-    expect(js).toMatchObject({ scanState: "blocked", scanNote: "active content: /JavaScript" });
+    expect(js).toMatchObject({ scanState: "blocked", scanNote: "active content: /OpenAction" }); // shared check (pdf-active-content.ts) names the first active key
     const esc = j(await upload("alice", r.id, "visa", pdf("/OpenAction << /S /Java#53cript >>")));
     expect(esc.scanState).toBe("blocked");
     const z = deflateSync(Buffer.from("<< /Type /Action /S /Launch /F (cmd.exe) >>", "latin1"));

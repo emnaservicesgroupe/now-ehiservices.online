@@ -16,6 +16,7 @@ await mkdir("dist/api", { recursive: true });
 await build({ ...common, entryPoints: ["apps/api/src/main.ts"], outfile: "dist/api/main.mjs" });
 await build({ ...common, entryPoints: ["packages/database/src/cli.ts"], outfile: "dist/api/migrate.mjs" });
 await build({ ...common, entryPoints: ["apps/api/src/provision-owner.ts"], outfile: "dist/api/provision-owner.mjs" });
+await build({ ...common, entryPoints: ["apps/api/src/rekey-pii-cli.ts"], outfile: "dist/api/rekey-pii.mjs" });
 await cp("packages/database/migrations", "dist/api/migrations", { recursive: true });
 // Files the code reads at runtime (the I-Form template) live next to the bundle: new URL("./assets/…", import.meta.url).
 await cp("apps/api/src/assets", "dist/api/assets", { recursive: true });

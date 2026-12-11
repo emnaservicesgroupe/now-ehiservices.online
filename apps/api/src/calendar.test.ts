@@ -63,7 +63,7 @@ describe.skipIf(!adminUrl)("API: calendar", () => {
     await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Test Entity')", [E1]);
     const hash = await hashPassword(PW);
     for (const [k, id] of Object.entries(ids)) {
-      await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,$2,$3)", [id, `${k}@cal.test`, k]);
+      await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,$2,$3,false)", [id, `${k}@cal.test`, k]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
     }
     const grant = (u: string, p: string, kind: string) =>

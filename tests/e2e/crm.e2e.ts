@@ -1130,7 +1130,7 @@ try {
   await harb.getByRole("button", { name: "Upload" }).click();
   const bad = harb.getByTestId("employer-document").filter({ hasText: "visa.pdf" });
   await bad.getByText("Blocked", { exact: true }).waitFor();
-  await bad.getByText("Failed the safety check: active content: /JavaScript").waitFor();
+  await bad.getByText("Failed the safety check: active content: /OpenAction").waitFor();
   if (await bad.getByRole("button", { name: "Download" }).count()) throw new Error("a blocked file offers a download");
   await harb.getByText("Approved", { exact: true }).waitFor(); // reviewing documents never moves the request
   await owner.screenshot({ path: `${shotDir}/28-interviews-documents.png`, fullPage: true });
@@ -1730,11 +1730,47 @@ try {
 
   // ------------------------------------------------------------------ 30. TEAM AND ACCESS: accounts, one-time setup link, department access, agency portal
   const TEAM_PW = "Erion-Setup-Pass-2026";
+  // New accounts need two-factor (security audit A1/A2): the owner issues a one-time setup code on the Team page and the
+  // person links an authenticator with it. Each later sign-in uses a fresh time-step (a step is single-use).
+  const factors = new Map<string, { key: string; step: bigint }>();
+  const nextCode = (email: string) => {
+    const f = factors.get(email)!;
+    const now = BigInt(Math.floor(Date.now() / 1000 / 30));
+    f.step = now > f.step ? now : f.step + 1n;
+    return hotp(base32Decode(f.key), f.step);
+  };
   async function signInWith(page: import("playwright").Page, email: string, pw: string) {
     await page.goto(`${BASE}/login`);
     await page.getByLabel(/^Email$/).fill(email);
     await page.getByLabel(/^Password$/).fill(pw);
     await page.getByRole("button", { name: "Sign in" }).click();
+    if (factors.has(email)) {
+      await page.getByLabel("Verification code").fill(nextCode(email));
+      await page.getByRole("button", { name: "Sign in" }).click();
+    }
+  }
+  // Issuing a code signs the person out everywhere, so the owner issues it before they sign in.
+  async function issueSetupCode(email: string) {
+    await owner.goto(`${BASE}/team`);
+    const row = owner.locator(`[data-testid="team-account"][data-email="${email}"]`);
+    await row.getByRole("button", { name: "Issue two-factor setup code" }).click();
+    await row.getByRole("button", { name: "Issue two-factor setup code" }).click(); // the inline confirm
+    const setupCode = (await row.getByTestId("mfa-code").innerText()).trim();
+    assert.match(setupCode, /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/);
+    return setupCode;
+  }
+  async function enrolWithOwnerCode(page: import("playwright").Page, email: string, setupCode: string) {
+    await page.waitForURL(/\/security\/mfa$/);
+    const startBtn = page.getByRole("button", { name: "Start setup" });
+    assert.equal(await startBtn.isDisabled(), true, "no setup without the owner's code");
+    await page.getByLabel("Setup code from the owner").fill(setupCode);
+    await startBtn.click();
+    await page.getByText("Can't scan? Enter this key manually").click();
+    const key = (await page.locator("details p").innerText()).trim();
+    factors.set(email, { key, step: 0n });
+    await page.getByLabel("6-digit code").fill(nextCode(email));
+    await page.getByRole("button", { name: "Confirm and continue" }).click();
+    await page.getByText("Two-factor authentication is on.").waitFor();
   }
   await owner.goto(`${BASE}/team`);
   const tmForm = owner.getByTestId("account-form");
@@ -1768,8 +1804,11 @@ try {
   await erion.getByText("This link is not valid any more. Ask the office for a new one.").waitFor();
   ok("the person chooses their own password from the link; the link works only once");
 
+  const erionCode = await issueSetupCode("erion@demo.test");
   await signInWith(erion, "erion@demo.test", TEAM_PW);
+  await enrolWithOwnerCode(erion, "erion@demo.test", erionCode);
   await erion.waitForURL(`${BASE}/`);
+  ok("a new account must link two-factor first, with a one-time code the owner issues on the Team page");
   assert.equal(await erion.locator("aside").first().getByRole("link", { name: "Candidates" }).count(), 0, "no access before the owner gives it");
   await owner.reload();
   const erionRow2 = owner.locator('[data-testid="team-account"][data-email="erion@demo.test"]');
@@ -1801,7 +1840,9 @@ try {
   await agPage.getByLabel("Repeat password").fill(TEAM_PW);
   await agPage.getByRole("button", { name: "Save password" }).click();
   await agPage.getByTestId("setup-done").waitFor();
+  const ramCode = await issueSetupCode("ram.portal@demo.test");
   await signInWith(agPage, "ram.portal@demo.test", TEAM_PW);
+  await enrolWithOwnerCode(agPage, "ram.portal@demo.test", ramCode);
   await agPage.waitForURL(`${BASE}/`);
   await agPage.getByTestId("agency-banner").getByText(/Kathmandu Manpower/).waitFor();
   await agPage.goto(`${BASE}/candidates`);

@@ -56,7 +56,7 @@ describe.skipIf(!adminUrl)("API: team and access", () => {
     await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Test Entity')", [E1]);
     const hash = await hashPassword(PW);
     for (const [k, id] of Object.entries(ids)) {
-      await admin.query("INSERT INTO users (id, email, display_name, is_owner) VALUES ($1,$2,$3,$4)", [id, `${k}@team.test`, k, k === "owner"]);
+      await admin.query("INSERT INTO users (id, email, display_name, is_owner, mfa_required) VALUES ($1,$2,$3,$4,false)", [id, `${k}@team.test`, k, k === "owner"]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
     }
     const grant = (u: string, p: string) => admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [u, p]);
@@ -113,6 +113,13 @@ describe.skipIf(!adminUrl)("API: team and access", () => {
     const l = await login("dina@team.test", NEWPW);
     expect(l.statusCode).toBe(200);
     dinaTok = j(l).accessToken;
+    // New accounts need two-factor (security audit A1): until it is set up nothing else opens, and only the owner can
+    // hand out the one-time setup code (A2). The rest of this file is about access, so the factor is marked done here.
+    expect(code(await as(dinaTok, "/api/v1/candidates"))).toBe("auth.mfa_enrollment_required");
+    expect((await post("alice", `/api/v1/users/${dina}/mfa-enrollment`, {})).statusCode).toBe(403);
+    expect(j(await post("owner", `/api/v1/users/${dina}/mfa-enrollment`, {})).enrollmentCode).toMatch(/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/);
+    await admin.query("UPDATE users SET mfa_required = false WHERE id = $1", [dina]);
+    dinaTok = j(await login("dina@team.test", NEWPW)).accessToken;
     expect(j(await get("owner", "/api/v1/team")).accounts.find((a: any) => a.id === dina).hasPassword).toBe(true);
   });
 
@@ -163,6 +170,7 @@ describe.skipIf(!adminUrl)("API: team and access", () => {
     const r = await post("owner", "/api/v1/team/accounts", { email: "agent@everest.test", displayName: "Everest desk", agencyId: A });
     expect(r.statusCode).toBe(201);
     expect((await setup(j(r).setupCode, NEWPW)).statusCode).toBe(200);
+    await admin.query("UPDATE users SET mfa_required = false WHERE id = $1", [j(r).id]); // two-factor is covered above
     const tok = j(await login("agent@everest.test", NEWPW)).accessToken as string;
     expect(j(await as(tok, "/api/v1/me/agency")).agency).toMatchObject({ id: A, name: "Everest Manpower" });
     expect(j(await get("alice", "/api/v1/me/agency")).agency).toBeNull();
