@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, Input, Select, Skeleton } from "@globe-bridge/ui";
 import { UserCog } from "lucide-react";
@@ -86,26 +87,26 @@ export function CandidateAssignment({ candidateId, refreshKey, onChanged }: { ca
         {opts && (
           <form onSubmit={save} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-3" noValidate>
             <Field label={t.asg.assignee} htmlFor="asg-assignee">
-              <Select id="asg-assignee" value={form.assignee} onChange={(e) => setForm({ ...form, assignee: e.target.value })}>
+              <Select id="asg-assignee" value={form.assignee} onChange={(e) => setForm(patch({ assignee: e.target.value }))}>
                 <option value="">{t.asg.none}</option>
                 {opts.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </Field>
             <Field label={t.asg.owner} htmlFor="asg-owner">
-              <Select id="asg-owner" value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })}>
+              <Select id="asg-owner" value={form.owner} onChange={(e) => setForm(patch({ owner: e.target.value }))}>
                 <option value="">{t.asg.none}</option>
                 {opts.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </Field>
             <Field label={t.asg.department} htmlFor="asg-dept">
-              <Select id="asg-dept" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
+              <Select id="asg-dept" value={form.department} onChange={(e) => setForm(patch({ department: e.target.value }))}>
                 <option value="">{t.asg.noDept}</option>
                 {opts.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </Select>
             </Field>
             <div className="sm:col-span-3">
               <Field label={t.asg.reason} htmlFor="asg-reason" hint={t.asg.reasonHint}>
-                <Input id="asg-reason" required minLength={3} maxLength={500} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+                <Input id="asg-reason" required minLength={3} maxLength={500} value={form.reason} onChange={(e) => setForm(patch({ reason: e.target.value }))} />
               </Field>
             </div>
             <div className="flex flex-wrap justify-end gap-2 sm:col-span-3">

@@ -11,10 +11,21 @@ export type CandidateContact = {
 };
 export type Passport = {
   id: string; candidateId: string; numberMasked: string; issuingCountry: string; authority: string | null;
-  issueDate: string | null; expiryDate: string; expired: boolean; expiresSoon: boolean;
+  issueDate: string | null; expiryDate: string; expiryConfirmed: boolean; expired: boolean; expiresSoon: boolean;
   verificationStatus: "unverified" | "verified" | "rejected"; verifiedBy: string | null; verifiedAt: string | null;
   isCurrent: boolean; archivedAt: string | null; createdAt: string; version: number;
 };
+/** ISO day plus whole calendar years. 29 February lands on 28 February in a non-leap year (Date would roll to 1 March). */
+export function addYears(iso: string, years: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return "";
+  const y = Number(m[1]) + years, mo = Number(m[2]), d = Number(m[3]);
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  return `${String(y).padStart(4, "0")}-${m[2]}-${String(Math.min(d, last)).padStart(2, "0")}`;
+}
+/** Passports are suggested to expire 5 calendar years after issue (a suggestion only: it must be checked against the passport). */
+export const PASSPORT_SUGGESTED_YEARS = 5;
+
 /** Father and mother are fields on the candidate (I-Form); this list holds the rest of the family. */
 export type Relation = "spouse" | "child" | "sibling" | "other";
 export const RELATIONS: readonly Relation[] = ["spouse", "child", "sibling", "other"];

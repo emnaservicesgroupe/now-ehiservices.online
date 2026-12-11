@@ -36,6 +36,8 @@ const passportFields = {
   authority: optText(120),
   issueDate: day.nullable().optional(),
   expiryDate: day,
+  // false = the expiry is only the "issue date + 5 years" suggestion and nobody has checked it against the passport yet.
+  expiryConfirmed: z.boolean().default(true),
 };
 const passportCreate = z.strictObject({ ...passportFields, isCurrent: z.boolean().default(true) });
 const passportPatch = z.strictObject({
@@ -45,6 +47,7 @@ const passportPatch = z.strictObject({
   authority: optText(120),
   issueDate: day.nullable().optional(),
   expiryDate: day.optional(),
+  expiryConfirmed: z.boolean().optional(),
   isCurrent: z.boolean().optional(),
   verificationStatus: z.enum(["unverified", "verified", "rejected"]).optional(),
   archived: z.boolean().optional(),
@@ -116,12 +119,12 @@ const toContact = (r: Row) => ({
 });
 
 const PASSPORT_COLS = `id, candidate_id, number_last4, issuing_country, authority, issue_date::text AS issue_date,
-  expiry_date::text AS expiry_date, (expiry_date < current_date) AS expired,
+  expiry_date::text AS expiry_date, expiry_confirmed, (expiry_date < current_date) AS expired,
   (expiry_date >= current_date AND expiry_date < current_date + 180) AS expires_soon,
   verification_status, verified_by, verified_at, is_current, archived_at, created_at, version`;
 const toPassport = (r: Row) => ({
   id: r.id, candidateId: r.candidate_id, numberMasked: `•••• ${r.number_last4}`, issuingCountry: r.issuing_country,
-  authority: r.authority, issueDate: r.issue_date, expiryDate: r.expiry_date, expired: r.expired, expiresSoon: r.expires_soon,
+  authority: r.authority, issueDate: r.issue_date, expiryDate: r.expiry_date, expiryConfirmed: r.expiry_confirmed, expired: r.expired, expiresSoon: r.expires_soon,
   verificationStatus: r.verification_status, verifiedBy: r.verified_by, verifiedAt: r.verified_at, isCurrent: r.is_current,
   archivedAt: r.archived_at, createdAt: r.created_at, version: r.version,
 });
@@ -281,9 +284,9 @@ export function registerCandidateDetailRoutes(
           await db.query("UPDATE passports SET is_current=false WHERE candidate_id=$1 AND is_current AND archived_at IS NULL", [id]);
         }
         const r = await db.query(
-          `INSERT INTO passports (candidate_id, number_enc, number_hash, number_last4, issuing_country, authority, issue_date, expiry_date, is_current, creator_user_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${PASSPORT_COLS}`,
-          [id, sealed.enc, sealed.hash, sealed.last4, body.issuingCountry, body.authority ?? null, body.issueDate ?? null, body.expiryDate, body.isCurrent, ctx.userId],
+          `INSERT INTO passports (candidate_id, number_enc, number_hash, number_last4, issuing_country, authority, issue_date, expiry_date, expiry_confirmed, is_current, creator_user_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${PASSPORT_COLS}`,
+          [id, sealed.enc, sealed.hash, sealed.last4, body.issuingCountry, body.authority ?? null, body.issueDate ?? null, body.expiryDate, body.expiryConfirmed, body.isCurrent, ctx.userId],
         ).catch(uniqueViolation);
         await audit(db, ctx.userId, "candidate.passport_added", "candidate", id, { passportId: r.rows[0].id, country: body.issuingCountry }, req.id);
         return { status: 201, body: toPassport(r.rows[0]) };
@@ -311,7 +314,7 @@ export function registerCandidateDetailRoutes(
       }
       const params: unknown[] = [];
       const sets = setClause({ ...rest, isCurrent }, {
-        issuingCountry: "issuing_country", authority: "authority", issueDate: "issue_date", expiryDate: "expiry_date",
+        issuingCountry: "issuing_country", authority: "authority", issueDate: "issue_date", expiryDate: "expiry_date", expiryConfirmed: "expiry_confirmed",
         verificationStatus: "verification_status", isCurrent: "is_current",
       }, params);
       if (sealed) {

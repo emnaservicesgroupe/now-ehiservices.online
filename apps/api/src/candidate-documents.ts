@@ -42,8 +42,9 @@ const toItem = (r: Row) => ({
 export type DocumentDeps = { appPool: Pool; scanner?: Scanner | undefined; fileStore?: FileStore | undefined };
 
 export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: DocumentDeps, guard: (req: any) => AuthContext) {
-  // The browser sends the file as-is; what it really is gets decided from its bytes. Limit enforced by the parser itself.
-  app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: MAX_DOCUMENT_BYTES }, (_req, body, done) => done(null, body));
+  // The browser sends the file as-is; what it really is gets decided from its bytes. The size limit is the upload route's bodyLimit.
+  // Shared with employer documents (interviews.ts), logos and the employer portal; each upload route sets its own bodyLimit.
+  if (!app.hasContentTypeParser("application/octet-stream")) app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
 
   app.get("/api/v1/candidates/:id/documents", async (req) => {
     const ctx = guard(req);
@@ -58,7 +59,7 @@ export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: Docu
     return { items: rows.map(toItem) };
   });
 
-  app.post("/api/v1/candidates/:id/documents", async (req, reply) => {
+  app.post("/api/v1/candidates/:id/documents", { bodyLimit: MAX_DOCUMENT_BYTES }, async (req, reply) => {
     const ctx = guard(req);
     const { id } = parse(idParam, req.params);
     const q = parse(uploadQuery, req.query);

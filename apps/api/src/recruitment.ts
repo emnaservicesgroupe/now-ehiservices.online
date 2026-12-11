@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { withActor } from "@globe-bridge/database";
-import { APPLICATION_STATUSES, REASON_REQUIRED, TRANSITIONS, canTransition, type ApplicationStatus } from "@globe-bridge/workflows";
+import { ACCEPTED_OR_LATER, APPLICATION_STATUSES, REASON_REQUIRED, TRANSITIONS, canTransition, type ApplicationStatus } from "@globe-bridge/workflows";
 import { HttpError, notFound, parse } from "./errors";
 import { idempotent } from "./idempotency";
 import { sha256Hex } from "./security";
@@ -202,7 +202,7 @@ export function registerRecruitmentRoutes(app: FastifyInstance, deps: { appPool:
       const cur = (await db.query("SELECT candidate_id, status, version FROM employer_applications WHERE id=$1", [id])).rows[0];
       if (!cur) throw notFound("Application");
       if (cur.version !== b.version) throw new HttpError(409, "conflict.version", "This application was changed by someone else.", { currentVersion: cur.version });
-      if (cur.status !== "accepted") throw new HttpError(422, "workflow.primary_requires_accepted", "Only an accepted application can be the primary one.");
+      if (!ACCEPTED_OR_LATER.has(cur.status)) throw new HttpError(422, "workflow.primary_requires_accepted", "Only an accepted application (or one further along: contract, visa, travel) can be the primary one.");
       await db.query("UPDATE employer_applications SET is_primary=false WHERE candidate_id=$1 AND is_primary AND id<>$2", [cur.candidate_id, id]);
       const r = await db.query("UPDATE employer_applications SET is_primary=true WHERE id=$1 AND version=$2 RETURNING id", [id, b.version]);
       if (!r.rowCount) throw await lostUpdate(db, id, b.version, "choose the primary application");

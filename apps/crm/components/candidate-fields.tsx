@@ -6,7 +6,7 @@ import type { Draft, Sex } from "@/lib/candidates";
 export type { Draft };
 
 /** Countries offered as a destination. A managed reference list replaces this later (docs/10); the stored value is an ISO code. */
-const DESTINATIONS = ["AL", "RO", "CA", "HU", "BG", "HR", "SK", "GR", "CY", "AM"] as const;
+const DESTINATIONS = ["AL", "IT", "RO", "CA", "HU", "BG", "HR", "SK", "GR", "CY", "AM"] as const;
 /** Nationalities offered (ISO codes). A managed reference list replaces this later (docs/10). */
 export const NATIONALITIES = ["TN", "DZ", "MA", "EG", "LY", "PK", "IN", "BD", "NP", "LK", "PH", "ID", "VN", "TR", "UA", "GE", "MD", "AL", "RO", "BG", "HU", "HR", "SK", "GR", "CY", "AM"] as const;
 export const DESTINATION_CODES = DESTINATIONS;

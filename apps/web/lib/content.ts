@@ -98,7 +98,7 @@ const en = {
   contact: {
     title: "Contact us",
     lead: "Tell us what you need and we will get back to you. This form is the fastest way to reach us.",
-    interest: "I am interested in", name: "Full name", email: "Email", phone: "Phone / WhatsApp (optional)", country: "Country of residence (optional)", message: "Message (optional)",
+    interest: "I am interested in", name: "Full name", email: "Email", phone: "Phone / WhatsApp (optional)", country: "Country of residence (optional)", nationality: "Nationality (optional)", message: "Message (optional)",
     consent: "I agree that Globe Bridge Solutions may use these details to contact me about my request, as described in the", consentLink: "privacy notice",
     submit: "Send message", sending: "Sending…", required: "required",
     success: "Thank you. We have received your message and will get back to you.", successNote: "If you do not hear from us, please check that the email address is correct and try again.",
@@ -213,7 +213,7 @@ const ar: Dict = {
   contact: {
     title: "تواصل معنا",
     lead: "أخبرنا بما تحتاجه وسنعود إليك. هذا النموذج أسرع طريقة للوصول إلينا.",
-    interest: "أنا مهتم بـ", name: "الاسم الكامل", email: "البريد الإلكتروني", phone: "الهاتف / واتساب (اختياري)", country: "بلد الإقامة (اختياري)", message: "الرسالة (اختياري)",
+    interest: "أنا مهتم بـ", name: "الاسم الكامل", email: "البريد الإلكتروني", phone: "الهاتف / واتساب (اختياري)", country: "بلد الإقامة (اختياري)", nationality: "الجنسية (اختياري)", message: "الرسالة (اختياري)",
     consent: "أوافق على أن تستخدم غلوب بريدج سوليوشنز هذه البيانات للتواصل معي بخصوص طلبي، كما هو موضح في", consentLink: "إشعار الخصوصية",
     submit: "إرسال", sending: "جارٍ الإرسال…", required: "مطلوب",
     success: "شكرًا لك. استلمنا رسالتك وسنعود إليك.", successNote: "إن لم نتواصل معك، فتأكد من صحة البريد الإلكتروني وحاول مرة أخرى.",

@@ -19,8 +19,17 @@ describe("application state machine", () => {
     expect(canTransition("rejected", "accepted")).toBe(false);
     expect(canTransition("rejected", "waiting_review")).toBe(false);
   });
-  it("every terminal state is reachable only with a reason", () => {
-    expect([...REASON_REQUIRED].sort()).toEqual(["cancelled", "rejected", "withdrawn"]);
+  it("every negative ending needs a reason; the successful ending (travelled) does not", () => {
+    expect([...REASON_REQUIRED].sort()).toEqual(["cancelled", "rejected", "visa_refused", "withdrawn"]);
+    const terminal = APPLICATION_STATUSES.filter(isTerminal);
+    expect(terminal.sort()).toEqual(["cancelled", "rejected", "travelled", "visa_refused", "withdrawn"]);
+  });
+  it("after approval the procedure runs contract -> visa -> travel, with no shortcut to travelled", () => {
+    expect(canTransition("accepted", "contract_signed")).toBe(true);
+    expect(canTransition("contract_signed", "visa_applied")).toBe(true);
+    expect(canTransition("visa_applied", "visa_received")).toBe(true);
+    expect(canTransition("visa_received", "travelled")).toBe(true);
+    for (const s of ["accepted", "contract_signed", "visa_applied"] as const) expect(canTransition(s, "travelled")).toBe(false);
   });
   it("a freshly applied application can reach every other state, and accepted needs a prior decision path", () => {
     expect(TRANSITIONS.applied).not.toContain("applied");

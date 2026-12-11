@@ -11,6 +11,11 @@ export const OWNER_ONLY: ReadonlySet<Permission> = new Set([
   "disclosure:approve",
   "permission:manage",
   "candidate:reassign",
+  "inquiry:assign",
+  "price:manage",
+  "price:apply_settlement",
+  "ledger:manage",
+  "ledger:reopen",
 ]);
 
 export type Scope =

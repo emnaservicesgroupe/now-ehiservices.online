@@ -1,14 +1,16 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Star } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { ApplicationPrice } from "@/components/application-price";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import {
-  newKey, REASON_REQUIRED, STATUS_TONE,
+  ACCEPTED_OR_LATER, newKey, REASON_REQUIRED, STATUS_TONE,
   type ApplicationStatus, type Employer, type EmployerApplication, type HistoryEntry, type Job } from "@/lib/applications";
 
 /** Fill {placeholders} with values wrapped in <bdi>, so a Latin name or a date never scrambles an Arabic sentence (and vice versa). */
@@ -123,13 +125,17 @@ function ApplicationCard({ app, onChanged, onStale }: { app: EmployerApplication
       {canChange && options.length === 0 && !isOwner && <p className="mt-3 text-xs text-slate-600">{t.rec.noAllowed}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {app.status === "accepted" && !app.isPrimary && can("application:set_primary") && (
+        {ACCEPTED_OR_LATER.has(app.status) && !app.isPrimary && can("application:set_primary") && (
           <Button variant="secondary" onClick={makePrimary} loading={busy}>{t.rec.makePrimary}</Button>
         )}
         {isOwner && !correcting && <Button variant="ghost" onClick={() => { setCorrecting(true); setNext(""); }}>{t.rec.correct}</Button>}
         {isOwner && correcting && <Button variant="ghost" onClick={() => { setCorrecting(false); setNext(""); }}>{t.common.cancel}</Button>}
       </div>
 
+      <details className="mt-3" data-testid="application-price-toggle">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-navy-900">{t.pr.card}</summary>
+        <ApplicationPrice applicationId={app.id} />
+      </details>
       <details className="mt-3" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && !history) void loadHistory(); }}>
         <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-navy-900">{t.rec.history}</summary>
         {!history ? <Skeleton className="h-10" /> : (
@@ -226,7 +232,7 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t.rec.employer} htmlFor={`${uid}-e`} error={errors["employerId"]}>
-                <Select id={`${uid}-e`} value={form.employerId} onChange={(e) => setForm({ ...form, employerId: e.target.value, jobId: "" })} required>
+                <Select id={`${uid}-e`} value={form.employerId} onChange={(e) => setForm(patch({ employerId: e.target.value, jobId: "" }))} required>
                   <option value="">{t.rec.chooseEmployer}</option>
                   {employers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.country ? ` · ${x.country}` : ""}</option>)}
                 </Select>
@@ -243,7 +249,7 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
                 </Field>
               )}
               <Field label={t.rec.position} htmlFor={`${uid}-p`} error={errors["position"]}>
-                <Input id={`${uid}-p`} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} maxLength={120} required />
+                <Input id={`${uid}-p`} value={form.position} onChange={(e) => setForm(patch({ position: e.target.value }))} maxLength={120} required />
               </Field>
             </div>
           )}

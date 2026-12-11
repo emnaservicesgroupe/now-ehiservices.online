@@ -8,11 +8,25 @@ import { z } from "zod";
 import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
+import { registerEmployerRequestRoutes } from "./employer-requests";
+import { registerInterviewRoutes } from "./interviews";
+import { registerAgencyRoutes } from "./agencies";
+import { registerPriceRoutes } from "./prices";
+import { registerLedgerRoutes } from "./ledger";
+import { registerFinanceRoutes } from "./finance";
+import { registerServiceRoutes } from "./services";
+import { registerRecruiterRoutes } from "./recruiters";
+import { registerLogoRoutes } from "./logos";
+import { registerSpendingRoutes } from "./spending";
 import { registerRecruitmentRoutes } from "./recruitment";
 import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
 import { registerCandidateFormRoutes } from "./candidate-forms";
 import { registerCandidateDocumentRoutes } from "./candidate-documents";
+import { registerRequiredDocumentRoutes } from "./required-documents";
+import { registerCandidateShareRoutes } from "./candidate-shares";
+import { registerTeamRoutes } from "./team";
+import { registerTrackingRoutes } from "./tracking";
 import type { FileStore, Scanner } from "./document-services";
 import { registerCandidateDetailRoutes } from "./candidate-details";
 import { registerDuplicateRoutes } from "./duplicates";
@@ -88,6 +102,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       case "23514": case "22P02": return send(422, "validation.failed", "The request is invalid.");
       case "40001": case "40P01": return send(409, "conflict.retry", "The operation conflicted with another change; retry.");
     }
+    // A business rule enforced in the database (RAISE ... HINT = 'rule.x') that no module mapped more precisely.
+    if (err.code === "P0001" && typeof err.hint === "string" && /^rule\.[a-z_]+$/.test(err.hint)) {
+      return send(409, err.hint, "This action is not allowed by a business rule.");
+    }
+    if (err.code === "P0002") return send(404, "not_found", "Not found.");
     if (err.statusCode === 413) return send(413, "payload_too_large", "The upload is too large.");
     if (typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 500) {
       return send(err.statusCode, "request.invalid", "The request could not be processed.");
@@ -123,7 +142,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/documents")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/documents") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders") || req.url.startsWith("/api/v1/recruiters") || req.url.startsWith("/api/v1/logos") || req.url.startsWith("/api/v1/spending") || req.url.startsWith("/api/v1/salaries") || req.url.startsWith("/api/v1/reports") || req.url.startsWith("/api/v1/required-documents") || req.url.startsWith("/api/v1/missing-documents") || req.url.startsWith("/api/v1/candidate-shares") || req.url.startsWith("/api/v1/team") || req.url.startsWith("/api/v1/me/agency")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -197,8 +216,22 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateFormRoutes(app, { appPool: deps.appPool }, guard);
-  registerCandidateDocumentRoutes(app, { appPool: deps.appPool, scanner: deps.scanner, fileStore: deps.fileStore }, guard);
+  registerLogoRoutes(app, { appPool: deps.appPool }, guard);
+  registerSpendingRoutes(app, { appPool: deps.appPool }, guard);
+  registerRequiredDocumentRoutes(app, { appPool: deps.appPool }, guard);
+  registerCandidateShareRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public }, guard);
+  registerTeamRoutes(app, { appPool: deps.appPool, authPool: deps.authPool, publicRateLimit: deps.rateLimit.public }, guard);
+  registerTrackingRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public }, guard);
+    registerCandidateDocumentRoutes(app, { appPool: deps.appPool, scanner: deps.scanner, fileStore: deps.fileStore }, guard);
   registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
+  registerEmployerRequestRoutes(app, { appPool: deps.appPool }, guard);
+  registerInterviewRoutes(app, { appPool: deps.appPool }, guard);
+  registerAgencyRoutes(app, { appPool: deps.appPool }, guard);
+  registerPriceRoutes(app, { appPool: deps.appPool }, guard);
+  registerLedgerRoutes(app, { appPool: deps.appPool }, guard);
+  registerFinanceRoutes(app, { appPool: deps.appPool }, guard);
+  registerServiceRoutes(app, { appPool: deps.appPool }, guard);
+  registerRecruiterRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
