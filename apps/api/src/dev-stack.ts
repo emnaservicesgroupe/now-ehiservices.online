@@ -119,6 +119,14 @@ const demoReceipt = (await admin.query("SELECT gb.record_payment($1,'received','
   [entity, demoAgency, ledgerAcc["1000"]])).rows[0].id;
 await admin.query("SELECT gb.payment_action($1,1,'confirm',NULL)", [demoReceipt]);
 await admin.query("SELECT gb.allocate_payment($1,$2,500)", [demoReceipt, demoInvoice]);
+// Service price list (Mohamed's §15): Work Inside Albania at 500 EUR with a 200 EUR first advance, one tourism service, and a
+// cash box for staff to record money received. Requests take the price in force on the day they are made.
+await admin.query("SELECT gb.create_ledger_account($1,'1010','Cash box Tirana','asset')", [entity]);
+const wia = (await admin.query("SELECT gb.create_service($1,$2::jsonb) AS id", [entity, JSON.stringify({ country: "AL", kind: "employment", name: "Work Inside Albania" })])).rows[0].id;
+await admin.query("SELECT gb.set_service_price($1,$2::jsonb)", [wia, JSON.stringify({ candidatePrice: "500", agencyPrice: "400", currency: "EUR", requiredAdvance: "200" })]);
+const tour = (await admin.query("SELECT gb.create_service($1,$2::jsonb) AS id", [entity, JSON.stringify({ country: "IT", kind: "tourism", name: "Tourist visa Italy" })])).rows[0].id;
+await admin.query("SELECT gb.set_service_price($1,$2::jsonb)", [tour, JSON.stringify({ candidatePrice: "150", currency: "EUR" })]);
+await admin.query("SELECT gb.create_service($1,$2::jsonb)", [entity, JSON.stringify({ country: "IT", kind: "employment", name: "Seasonal work Italy" })]);
 await admin.query("COMMIT");
 // Alice also reviews employer documents (contracts, visas); Bob can add them but not review them.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'employer_document:review','all')", [users.alice.id]);

@@ -15,6 +15,7 @@ import { IFormPanel } from "@/components/iform-panel";
 import { ApplicationsPanel } from "@/components/applications-panel";
 import { EmployerRequestsPanel } from "@/components/employer-requests-panel";
 import { CandidateAgency } from "@/components/candidate-agency";
+import { ServiceOrdersPanel } from "@/components/service-orders-panel";
 import { CandidateDetails } from "@/components/candidate-details";
 import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
@@ -116,6 +117,7 @@ function Detail() {
       </Card>
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
       <CandidateAgency candidateId={c.id} canEdit={canEdit} />
+      <ServiceOrdersPanel candidateId={c.id} legalEntityId={c.legalEntityId} destinationCountry={c.destinationCountry} canEdit={canEdit} />
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
       <EmployerRequestsPanel candidateId={c.id} />

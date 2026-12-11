@@ -1323,6 +1323,54 @@ try {
     await owner.screenshot({ path: `${shotDir}/36-finance-owner.png`, fullPage: true });
   ok("the owner drafts an invoice from a saved price, posts the staff invoice, confirms the payment and allocates it: 500 stays open");
 
+  // ------------------------------------------------------------------ 22. SERVICE PRICES: locked price, first advance, Paid in Full
+  await alice.goto(`${BASE}/services`);
+  const wiaRow = alice.getByTestId("service-row").filter({ hasText: "Work Inside Albania" });
+  await wiaRow.getByTestId("service-price").getByText("500.00 EUR").waitFor();
+  assert.equal(await wiaRow.getByText("Agency price").count(), 0, "staff never see the agency price");
+  assert.equal(await alice.getByRole("button", { name: "Add service" }).count(), 0, "only the owner adds services");
+  await alice.goto(detailUrl);
+  const svp = alice.getByTestId("service-orders");
+  await svp.getByRole("button", { name: "Add service" }).click();
+  await svp.getByLabel("Country", { exact: true }).selectOption("AL");
+  await svp.getByLabel("Service", { exact: true }).selectOption({ label: "Work Inside Albania (Employment)" });
+  await svp.getByTestId("locked-price").getByText("500.00 EUR").waitFor();
+  await svp.getByLabel("Amount received").fill("200");
+  await svp.getByLabel("Cash box or bank account").selectOption({ label: "1010 Cash box Tirana" });
+  await svp.getByLabel("Receipt number (optional)").fill("R-0001");
+  await svp.getByRole("button", { name: "Save request" }).click();
+  await svp.getByText("Request saved.").waitFor();
+  const so = () => svp.getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await so().getByTestId("agreed-price").getByText("500.00 EUR").waitFor();
+  await so().getByTestId("pending-paid").getByText("200.00 EUR").waitFor();
+  await so().getByTestId("remaining").getByText("500.00 EUR").waitFor();
+  assert.equal(await so().getByTestId("confirm-payment").count(), 0, "staff cannot confirm money they recorded");
+  await alice.screenshot({ path: `${shotDir}/37-service-request-staff.png`, fullPage: true });
+  ok("staff add Work Inside Albania with the owner's locked 500 EUR and a 200 EUR first advance waiting for confirmation");
+
+  await owner.goto(detailUrl);
+  const osp = owner.getByTestId("service-orders");
+  const oso = () => osp.getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await oso().getByTestId("confirm-payment").click();
+  await oso().getByTestId("confirmed-paid").getByText("200.00 EUR").waitFor();
+  await oso().getByTestId("remaining").getByText("300.00 EUR").waitFor();
+  await oso().getByRole("button", { name: "Record money received" }).click();
+  await oso().getByLabel("Amount received").fill("300");
+  await oso().getByRole("button", { name: "Save payment" }).click();
+  await oso().getByTestId("pending-paid").getByText("300.00 EUR").waitFor();
+  await oso().getByTestId("confirm-payment").click();
+  await oso().getByTestId("paid-in-full").waitFor();
+  await oso().getByTestId("remaining").getByText("0.00 EUR").waitFor();
+  await oso().getByTestId("agreed-price").getByText("500.00 EUR").waitFor();
+  await owner.screenshot({ path: `${shotDir}/38-service-paid-in-full.png`, fullPage: true });
+  await a11y(owner, "candidate file with services and payments");
+  await owner.goto(`${BASE}/services`);
+  await owner.getByTestId("service-row").filter({ hasText: "Seasonal work Italy" }).getByText("Price not set").waitFor();
+  await owner.getByTestId("service-row").filter({ hasText: "Work Inside Albania" }).getByText(/Agency price/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/39-service-prices-owner.png`, fullPage: true });
+  await a11y(owner, "service prices");
+  ok("200 confirmed leaves 300; 300 more makes it Paid in Full with the price still 500");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
