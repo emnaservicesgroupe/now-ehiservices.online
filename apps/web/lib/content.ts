@@ -98,6 +98,7 @@ const en = {
   contact: {
     title: "Contact us",
     lead: "Tell us what you need and we will get back to you. This form is the fastest way to reach us.",
+    directTitle: "Prefer to talk directly?", directLead: "You can also reach us on WhatsApp or by email.", whatsappLabel: "WhatsApp", whatsappCta: "Chat on WhatsApp", emailLabel: "Email",
     interest: "I am interested in", name: "Full name", email: "Email", phone: "Phone / WhatsApp (optional)", country: "Country of residence (optional)", nationality: "Nationality (optional)", message: "Message (optional)",
     consent: "I agree that Globe Bridge Solutions may use these details to contact me about my request, as described in the", consentLink: "privacy notice",
     submit: "Send message", sending: "Sending…", required: "required",
@@ -213,6 +214,7 @@ const ar: Dict = {
   contact: {
     title: "تواصل معنا",
     lead: "أخبرنا بما تحتاجه وسنعود إليك. هذا النموذج أسرع طريقة للوصول إلينا.",
+    directTitle: "تفضّل التحدث مباشرة؟", directLead: "يمكنك أيضًا التواصل معنا عبر واتساب أو البريد الإلكتروني.", whatsappLabel: "واتساب", whatsappCta: "ابدأ محادثة على واتساب", emailLabel: "البريد الإلكتروني",
     interest: "أنا مهتم بـ", name: "الاسم الكامل", email: "البريد الإلكتروني", phone: "الهاتف / واتساب (اختياري)", country: "بلد الإقامة (اختياري)", nationality: "الجنسية (اختياري)", message: "الرسالة (اختياري)",
     consent: "أوافق على أن تستخدم غلوب بريدج سوليوشنز هذه البيانات للتواصل معي بخصوص طلبي، كما هو موضح في", consentLink: "إشعار الخصوصية",
     submit: "إرسال", sending: "جارٍ الإرسال…", required: "مطلوب",

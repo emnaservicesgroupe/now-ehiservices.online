@@ -85,8 +85,9 @@ export function DocumentsPanel({ candidateId, canUpload, canReview }: { candidat
               {KINDS.map((k) => <option key={k} value={k}>{t.docs.kinds[k] ?? k}</option>)}
             </Select>
           </Field>
-          <Field label={t.docs.file} htmlFor={`${uid}-file`}>
-            <input ref={fileInput} id={`${uid}-file`} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+          <Field label={t.docs.file} htmlFor={`${uid}-file`} hint={kind === "passport_scan" ? t.docs.passportPdfHint : undefined}>
+            <input ref={fileInput} id={`${uid}-file`} type="file"
+              accept={kind === "passport_scan" ? ".pdf,application/pdf" : ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"}
               className="block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 file:me-3 file:rounded file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-navy-900"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>

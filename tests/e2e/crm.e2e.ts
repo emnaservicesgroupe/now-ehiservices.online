@@ -596,6 +596,12 @@ try {
   const uniq = `visitor.${Date.now()}@example.test`;
   await w.goto(`${WEB}/en/contact?interest=canada_job_search`);
   assert.equal(await w.getByLabel(/I am interested in/).inputValue(), "canada_job_search");
+  // the company's public contact details: a click-to-chat WhatsApp link and an e-mail link, in the page and in the footer
+  assert.equal(await w.locator('main a[href="https://wa.me/355684451527"]').getAttribute("target"), "_blank");
+  assert.equal(await w.locator('main a[href="https://wa.me/355684451527"]').getAttribute("rel"), "noopener noreferrer");
+  assert.ok((await w.locator('main a[href="mailto:info@globebridgesolutions.cloud"]').innerText()).includes("info@globebridgesolutions.cloud"));
+  assert.equal(await w.locator('footer a[href="https://wa.me/355684451527"]').count(), 1);
+  ok("the contact page and footer show the WhatsApp and e-mail contact details");
   await w.getByLabel(/Full name/).fill("Sami Visitor");
   await w.getByLabel(/^Email/).fill(uniq);
   await w.getByLabel(/Phone/).fill("+216 20 123 456");
@@ -659,6 +665,8 @@ try {
   await mp.goto(`${WEB}/ar`);
   await mp.screenshot({ path: `${shotDir}/15-site-mobile-ar.png` });
   await mp.goto(`${WEB}/ar/contact`);
+  await mp.getByText("تفضّل التحدث مباشرة؟").waitFor();
+  assert.equal(await mp.locator('main a[href="https://wa.me/355684451527"] span[dir="ltr"]').innerText(), "+355 68 445 1527");
   await a11y(mp, "website contact (mobile, AR RTL)");
   ok("website mobile + Arabic: menu works and no page overflows horizontally");
 
