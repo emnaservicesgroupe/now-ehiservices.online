@@ -354,6 +354,11 @@ try {
   await sendDoc(pdfBytes("3", "/JavaScript (app.alert(1)) "));
   await docs.getByText(/contains scripts or embedded files/).waitFor();
   assert.equal(await docs.getByText("Version 3").count(), 0, "a refused file is not stored");
+  await docs.getByText("Virus-checked").first().waitFor(); // the clean uploads carry the scan result
+  const eicar = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join(""); // the harmless industry test string
+  await sendDoc(Buffer.concat([pdfBytes("4"), Buffer.from(eicar, "latin1")]));
+  await docs.getByText(/virus check found a threat/).waitFor();
+  assert.equal(await docs.getByText("Version 3").count(), 0, "an infected file is not stored");
   const [docDl] = await Promise.all([alice.waitForEvent("download"), docs.getByRole("button", { name: /^Download/ }).first().click()]);
   assert.equal(docDl.suggestedFilename(), "passport.pdf");
   ok("documents: each upload is a new version, the same file adds nothing, a PDF with scripts is refused, an expired document is flagged, and the file downloads");

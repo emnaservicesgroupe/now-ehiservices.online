@@ -5,3 +5,7 @@ SITE_HOST=www.example.com
 CRM_HOST=crm.example.com
 ACME_EMAIL=ops@example.com
 TAG=local
+# Private bucket for candidate documents (Cloudflare R2 or any S3-compatible service). Leave both empty to keep files in PostgreSQL.
+# The two access keys go in SECRETS_DIR/s3_access_key_id and SECRETS_DIR/s3_secret_access_key (files, never in this file).
+S3_ENDPOINT=
+S3_BUCKET=

@@ -13,6 +13,7 @@ import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
 import { registerCandidateFormRoutes } from "./candidate-forms";
 import { registerCandidateDocumentRoutes } from "./candidate-documents";
+import type { FileStore, Scanner } from "./document-services";
 import { registerCandidateDetailRoutes } from "./candidate-details";
 import { registerDuplicateRoutes } from "./duplicates";
 import { registerAssignmentRoutes } from "./assignments";
@@ -29,6 +30,10 @@ export type AppDeps = AuthDeps & Readonly<{
   logger: boolean;
   /** 32 bytes from the key store for personal identifiers; when absent, derived (HKDF, own labels) from mfaKey. */
   piiKey?: Buffer;
+  /** Virus scanner for uploaded documents (ClamAV). Absent = documents are stored without a scan result. */
+  scanner?: Scanner;
+  /** Private S3-compatible bucket for document files. Absent = the bytes stay in PostgreSQL. */
+  fileStore?: FileStore;
 }>;
 
 declare module "fastify" {
@@ -192,7 +197,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateFormRoutes(app, { appPool: deps.appPool }, guard);
-  registerCandidateDocumentRoutes(app, { appPool: deps.appPool }, guard);
+  registerCandidateDocumentRoutes(app, { appPool: deps.appPool, scanner: deps.scanner, fileStore: deps.fileStore }, guard);
   registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
