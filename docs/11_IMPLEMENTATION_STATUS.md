@@ -25,7 +25,7 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | AZ-05 | Owner-only: assignment, shared views, final reservation, pricing, protected disclosure | S1§3 | P2–P6 | T-RBAC-06 | **Reservation/disclosure/permission-manage owner-only rule implemented + tested** (non-delegable); reassignment owner-only and a single owner enforced by the database (migration 0014, the app roles cannot set/clear the owner flag or disable the owner); rest not started |
 | AZ-06 | Per-user workspace + explicit Shared workspace | user, S5§19 | P3 | A3 | Not Started |
 | AUD-01 | Append-only audit; no secrets/PII in logs | S1§3 | P1 | log redaction test | **Append-only table implemented + tested** (UPDATE/DELETE/TRUNCATE blocked even for owner role; app role insert-only). Hash chain, audit writer service, log redaction: not started |
-| SEC-01 | Upload validation + malware scan + versions + signed short URLs | S1§6 | P1 | EICAR, IDOR tests | Not Started |
+| SEC-01 | Upload validation + malware scan + versions + signed short URLs | S1§6 | P1 | EICAR, IDOR tests | **In Progress** — documents (migration 0021): type decided from the bytes (PDF/JPEG/PNG only; empty, cut-off, undecodable or renamed files refused), PDFs with scripts, launch actions or embedded files refused (including # -obfuscated names), 10 MB cap, file names cleaned, append-only versions with SHA-256, identical re-upload ignored, downloads only through the API with attachment + nosniff + no-store and an audit record: **implemented + tested**. **Blocked, not done:** an antivirus scan (needs a scanner service such as ClamAV; the screen says so) and short-lived signed URLs / object storage (files are in PostgreSQL for now) |
 | SEC-02 | Defensive review programme + findings register | S1§11 | P1–P9 | `05` §9 | Not Started |
 
 ## Public website & intake
@@ -102,7 +102,7 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | FORM-01 | Albania I-Form from official template, verified fields only | S1§10,F | P6 | A7 | **Blocked** (D-23 file) |
 | PAY-01 | Payroll, staff advances ≠ candidate advances, commissions once | S1§10 | P6 | payroll tests | Not Started |
 | ATT-01 | Attendance: idle lock, breaks, tab dedupe | S1§10 | P6 | attendance tests | Not Started |
-| DOC-01 | Document types incl. reserved ICAN; versions; checklist per route | S2§6 | P3 | A2 | Not Started (D-16) |
+| DOC-01 | Document types incl. reserved ICAN; versions; checklist per route | S2§6 | P3 | A2 | **In Progress** — 14 document types incl. reserved ICAN (label says its meaning is to be confirmed, D-16); append-only versions per type; printed expiry date with the same expired / within-7-months flag as passports; review decisions (verified / needs review / rejected + required reason) kept as history; separate permissions `document:view` / `document:upload` / `document:review` enforced by row-level security, so a user who can see a candidate (e.g. an accountant) still cannot see its documents without `document:view`: **tested in API (11 tests, one deliberately weakened policy failed) and in a real browser (EN)**. Not yet: per-route required-document checklist, video, OCR, sharing with employers/agencies |
 
 ## Integrations & AI
 | ID | Requirement | Src | Phase | Acceptance test | Status |

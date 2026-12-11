@@ -115,7 +115,8 @@ const toDocument = (r: Row) => ({
 export function registerInterviewRoutes(app: FastifyInstance, deps: { appPool: Pool }, guard: (req: any) => AuthContext) {
   // Employer documents arrive as raw bytes; their type is decided from the bytes, so the declared type is not trusted.
   // No parser-level limit: the route's own bodyLimit applies, and every other route keeps the server's 1 MB default.
-  app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+  // Shared with candidate documents, which may have registered it first.
+  if (!app.hasContentTypeParser("application/octet-stream")) app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
 
   const oneInterview = async (db: any, id: string) => {
     const row = (await db.query(`SELECT ${ICOLS} ${IFROM} WHERE i.id=$1`, [id])).rows[0];

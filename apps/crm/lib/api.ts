@@ -104,6 +104,13 @@ export async function apiUpload<T>(path: string, file: File, contentType: string
   return (await res.json()) as T;
 }
 
+/** Upload a document as raw bytes. The server decides what the file really is from its content, so the browser's idea of its type is not sent. */
+export async function apiUploadBinary<T>(path: string, file: File): Promise<T & { replayed: boolean }> {
+  const res = await authed(path, () => ({ method: "POST", headers: { "content-type": "application/octet-stream" }, body: file }));
+  if (!res.ok) throw await toError(res);
+  return { ...((await res.json()) as T), replayed: res.headers.get("idempotency-replayed") === "true" };
+}
+
 export async function loginRequest(email: string, password: string, totp?: string) {
   const res = await send("/api/v1/auth/login", { method: "POST", headers: jsonHeaders, body: JSON.stringify({ email, password, ...(totp ? { totp } : {}) }) });
   if (!res.ok) throw await toError(res);

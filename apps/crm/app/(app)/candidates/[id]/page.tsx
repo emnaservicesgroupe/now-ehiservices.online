@@ -23,6 +23,7 @@ import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
 import { CandidateAssignment } from "@/components/candidate-assignment";
 import { ResultsNav } from "@/components/results-nav";
+import { DocumentsPanel } from "@/components/documents-panel";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -124,6 +125,7 @@ function Detail() {
       <CandidateSource key={`s${agencyTick}`} candidateId={c.id} legalEntityId={c.legalEntityId} canEdit={canEdit} />
       <ServiceOrdersPanel candidateId={c.id} legalEntityId={c.legalEntityId} destinationCountry={c.destinationCountry} canEdit={canEdit} />
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
+      {can("document:view") && <DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} />}
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
       <EmployerRequestsPanel candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
