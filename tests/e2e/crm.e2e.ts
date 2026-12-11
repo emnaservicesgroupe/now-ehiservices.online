@@ -1476,6 +1476,60 @@ try {
   await alice.screenshot({ path: `${shotDir}/45-employer-logo.png`, fullPage: true });
   ok("staff add, check and remove logos on the agencies and employers they may edit; a non-image is refused");
 
+  // ------------------------------------------------------------------ 26. SPENDING, SALARIES, REPORTS
+  await alice.goto(`${BASE}/spending`);
+  await alice.getByRole("button", { name: "Record spending" }).click();
+  const xsp = alice.getByRole("form", { name: "Record spending" });
+  await xsp.getByLabel("Amount").fill("45");
+  await xsp.getByLabel("What was it for").fill("Printer paper and toner");
+  assert.equal(await xsp.getByLabel("Category").locator("option", { hasText: "Staff salaries" }).count(), 0, "staff cannot pick a salary category");
+  await xsp.getByRole("button", { name: "Save spending" }).click();
+  await alice.getByText("Spending saved. It waits for confirmation.").waitFor();
+  const xap = alice.getByTestId("expense").filter({ hasText: "Printer paper and toner" });
+  await xap.getByText("Waiting", { exact: true }).waitFor();
+  assert.equal(await xap.getByRole("button", { name: "Confirm" }).count(), 0, "the person who recorded it cannot confirm it");
+  await alice.goto(`${BASE}/salaries`);
+  await alice.getByRole("alert").waitFor();
+  assert.equal(await alice.getByTestId("salary-sheet").count(), 0, "staff do not see the salary sheet");
+  ok("staff record spending that waits for someone else's confirmation; salaries stay hidden from them");
+
+  await owner.goto(`${BASE}/spending`);
+  const xop = owner.getByTestId("expense").filter({ hasText: "Printer paper and toner" });
+  await xop.getByRole("button", { name: "Confirm" }).click();
+  await xop.getByText("Confirmed", { exact: true }).waitFor();
+  await owner.getByRole("button", { name: "Record spending" }).click();
+  const xos = owner.getByRole("form", { name: "Record spending" });
+  await xos.getByLabel("Category").selectOption({ label: "Staff salaries" });
+  await xos.getByLabel("Person").selectOption({ label: "Alice Staff" });
+  await xos.getByLabel("Amount").fill("600");
+  await xos.getByLabel("What was it for").fill("Salary");
+  await xos.getByRole("button", { name: "Save spending" }).click();
+  await owner.getByText("Spending saved. It waits for confirmation.").waitFor();
+  await owner.getByTestId("expense").filter({ hasText: "Salary" }).filter({ hasText: "600" }).getByRole("button", { name: "Confirm" }).click();
+  await owner.getByTestId("expense").filter({ hasText: "Salary" }).filter({ hasText: "600" }).getByText("Confirmed", { exact: true }).waitFor();
+  await owner.getByTestId("spend-totals").getByText(/645/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/46-spending.png`, fullPage: true });
+  await a11y(owner, "spending");
+  await owner.goto(`${BASE}/salaries`);
+  const salRow = owner.getByTestId("salary-row").filter({ hasText: "Alice" });
+  await salRow.getByText("Paid in full").waitFor();
+  await owner.screenshot({ path: `${shotDir}/47-salaries.png`, fullPage: true });
+  await a11y(owner, "salaries");
+  ok("the owner confirms spending, pays a salary as a salary spending line, and the sheet shows it paid in full");
+
+  await owner.goto(`${BASE}/reports`);
+  await owner.getByRole("tab", { name: "Month" }).click();
+  const xcats = owner.getByTestId("report-categories");
+  await xcats.getByText("Office costs").waitFor();
+  await xcats.locator("li", { hasText: "Staff salaries" }).getByText(/600/).waitFor();
+  await owner.getByTestId("report-activity").waitFor();
+  await owner.screenshot({ path: `${shotDir}/48-report-month.png`, fullPage: true });
+  await a11y(owner, "reports");
+  await bob.goto(`${BASE}/reports`);
+  await bob.getByRole("alert").waitFor();
+  assert.equal(await bob.getByTestId("report").count(), 0, "bob has no report:view");
+  ok("the monthly report shows confirmed spending per category and the work done; staff without report access are refused");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

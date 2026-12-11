@@ -135,6 +135,12 @@ await admin.query("SELECT gb.set_recruiter_deal($1,$2::jsonb)", [demoRecruiter, 
 await admin.query("SELECT gb.set_agency_deal($1,$2::jsonb)", [demoAgency, JSON.stringify({ buyPrice: "400", sellPrice: "700", currency: "EUR", advance: "150", fullPaymentDays: 30, validFrom: "2026-01-01" })]);
 await admin.query(`INSERT INTO agencies (legal_entity_id, name, country, city, contact_person, phone, email, status, owner_user_id, creator_user_id, parent_agency_id)
   VALUES ($1,'Pokhara Sub-agent (demo)','NP','Pokhara','Bina Rai','+9776100000','bina@example.test','active',$2,$2,$3)`, [entity, users.alice.id, demoAgency]);
+// Spending (item 6): two expense accounts, office and salary categories, and a 600 EUR monthly salary for Alice.
+const officeAcc = (await admin.query("SELECT gb.create_ledger_account($1,'6000','Office costs','expense') AS id", [entity])).rows[0].id;
+const wagesAcc = (await admin.query("SELECT gb.create_ledger_account($1,'6100','Salaries','expense') AS id", [entity])).rows[0].id;
+await admin.query("SELECT gb.set_expense_category($1,NULL,$2::jsonb)", [entity, JSON.stringify({ name: "Office costs", accountId: officeAcc })]);
+await admin.query("SELECT gb.set_expense_category($1,NULL,$2::jsonb)", [entity, JSON.stringify({ name: "Staff salaries", accountId: wagesAcc, isSalary: true })]);
+await admin.query("SELECT gb.set_staff_salary($1,$2,$3::jsonb)", [entity, users.alice.id, JSON.stringify({ monthlyAmount: "600", currency: "EUR", validFrom: "2026-01-01" })]);
 await admin.query("COMMIT");
 // Staff see and manage recruitment companies; amounts stay with the owner.
 for (const u of [users.alice, users.bob]) {
