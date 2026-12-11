@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2 } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { api } from "@/lib/api";
@@ -25,6 +25,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     api<{ items: { id: string }[] }>("/api/v1/reference/entities").then((r) => setEntityId(r.items[0]?.id ?? null)).catch(() => setEntityId(null));
   }, [authed]);
   const companyLogo = useLogo("entity", entityId);
+  // Agency accounts see a banner: they only reach their own agency's candidates.
+  const [agency, setAgency] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!authed) return;
+    api<{ agency: { id: string; name: string } | null }>("/api/v1/me/agency").then((r) => setAgency(r.agency)).catch(() => setAgency(null));
+  }, [authed]);
   useEffect(() => {
     if (state.status === "anon") router.replace("/login");
     // Server enforces this too (403 auth.mfa_enrollment_required); redirecting is just the friendly path.
@@ -61,6 +67,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/reports", label: t.nav.reports, icon: BarChart3, group: t.nav.groupRecruitment, show: me.isOwner || can("report:view") },
     { href: "/inquiries", label: t.nav.inquiries, icon: Inbox, group: t.nav.groupRecruitment, show: can("inquiry:view") },
     { href: "/duplicates", label: t.nav.duplicates, icon: CopyCheck, group: t.nav.groupRecruitment, show: can("duplicate:review") },
+    { href: "/team", label: t.nav.team, icon: KeyRound, group: t.nav.groupOverview, show: me.isOwner },
   ].filter((i) => i.show);
   const groups = [...new Set(items.map((i) => i.group))];
 
@@ -128,7 +135,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">{children}</main>
+        <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+          {agency && <p className="mb-4 rounded-md bg-gold-100 px-4 py-2 text-sm font-medium text-navy-900 print:hidden" data-testid="agency-banner">{t.tm.agencyBanner.replace("{name}", agency.name)}</p>}
+          {children}
+        </main>
       </div>
     </div>
   );
