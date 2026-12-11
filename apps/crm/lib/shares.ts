@@ -15,3 +15,10 @@ export type SharedPage = {
 
 /** The link the employer opens. The token is shown only once, right after the share is made. */
 export const shareUrl = (token: string) => `${typeof window === "undefined" ? "" : window.location.origin}/s/${token}`;
+
+/** What the employer selected through the link, with the files they sent (employer portal). */
+export type PortalRequest = {
+  id: string; candidateId: string; state: "pending" | "needs_info" | "approved" | "rejected"; createdAt: string; canUpload: boolean;
+  documents: { id: string; kind: "contract" | "visa" | "work_permit" | "other"; version: number; fileName: string; uploadedAt: string;
+               review: "pending" | "needs_replacement" | "accepted" | "rejected" | "blocked" }[];
+};

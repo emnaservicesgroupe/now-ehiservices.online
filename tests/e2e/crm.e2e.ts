@@ -1793,6 +1793,57 @@ try {
   await agCtx.close();
   ok("an agency account signs in to its own portal and sees only its agency's work");
 
+  // ------------------------------------------------------------------ 31. EMPLOYER PORTAL: select from the link, office approves, employer sends the contract
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  await alice.getByTestId("pick-candidate").nth(2).check();
+  await alice.getByTestId("share-open").click();
+  const epForm = alice.getByTestId("share-form");
+  await epForm.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction" });
+  await epForm.getByRole("button", { name: "Create link for 1" }).click();
+  const epLink = await alice.getByTestId("share-link").inputValue();
+
+  const epCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const epPage = await epCtx.newPage();
+  await epPage.goto(epLink);
+  const epCard = epPage.getByTestId("shared-candidate").first();
+  const epName = (await epCard.locator("p.font-semibold").first().innerText()).trim();
+  await epCard.getByTestId("portal-select").click();
+  await epCard.getByLabel("Message to the office (optional)").fill("Can start in March");
+  await epCard.getByTestId("portal-select-confirm").click();
+  await epCard.locator('[data-testid="portal-request"][data-state="pending"]').getByText("Selection received").waitFor();
+  await epPage.screenshot({ path: `${shotDir}/62-employer-portal-selected.png`, fullPage: true });
+  await a11y(epPage, "employer portal");
+  ok("the employer selects a candidate from the shared link; it arrives as a request waiting for the office");
+
+  await owner.goto(`${BASE}/candidates`);
+  await owner.getByPlaceholder("Search name or file number").fill(epName.split(" ")[0]!);
+  await owner.getByRole("button", { name: "Search", exact: true }).click();
+  await owner.getByRole("link", { name: new RegExp(epName.split(" ")[0]!, "i") }).first().click();
+  const epRq = owner.getByTestId("employer-requests").getByTestId("employer-request").filter({ hasText: "Employer portal" }).filter({ hasText: "Sunrise Construction" });
+  await epRq.getByText("Can start in March").waitFor();
+  await epRq.getByRole("button", { name: "Approve and reserve" }).click();
+  await epRq.getByRole("button", { name: "Confirm" }).click();
+  await epRq.getByText("Approved", { exact: true }).waitFor();
+  ok("the office sees the selection marked as coming from the employer portal and approves it as usual");
+
+  await epPage.reload();
+  const epCard2 = epPage.getByTestId("shared-candidate").first();
+  await epCard2.locator('[data-testid="portal-request"][data-state="approved"]').waitFor();
+  await epCard2.getByTestId("portal-upload").getByLabel("File").setInputFiles({
+    name: "contract.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"),
+  });
+  await epCard2.getByTestId("portal-upload-send").click();
+  await epCard2.getByText("Document received. The office will check it.").waitFor();
+  await epCard2.getByTestId("portal-documents").getByText("Contract v1").waitFor();
+  await epPage.screenshot({ path: `${shotDir}/63-employer-portal-upload.png`, fullPage: true });
+  await a11y(epPage, "employer portal upload");
+  await epCtx.close();
+  await owner.reload();
+  await owner.getByText(/Sent by the employer through the portal/).first().waitFor();
+  ok("after approval the employer sends the contract from the same page; the office sees it came through the portal");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

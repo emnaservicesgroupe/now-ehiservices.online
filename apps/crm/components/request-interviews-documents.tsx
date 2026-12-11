@@ -258,7 +258,7 @@ function DocumentItem({ d, onChanged }: { d: EmployerDocument; onChanged: () => 
           : <StatusChip tone={REVIEW_TONE[d.reviewState]}>{t.edoc.review[d.reviewState]}</StatusChip>}
       </div>
       <p className="text-xs text-slate-500">
-        {f(t.edoc.uploaded, { by: d.uploadedByName, date: date(d.uploadedAt) })}
+        {d.uploadedVia === "portal" ? f(t.edoc.uploadedPortal, { date: date(d.uploadedAt) }) : f(t.edoc.uploaded, { by: d.uploadedByName, date: date(d.uploadedAt) })}
         {d.reviewedAt && d.reviewedByName && <> · {f(t.edoc.reviewed, { by: d.reviewedByName, date: date(d.reviewedAt) })}</>}
       </p>
       {blocked && <p className="text-sm text-red-800">{f(t.edoc.scanBlocked, { note: d.scanNote ?? "" })}</p>}

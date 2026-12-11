@@ -31,6 +31,6 @@ export type EmployerDocument = {
   id: string; requestId: string; kind: "contract" | "visa" | "work_permit" | "other"; versionNo: number; supersedes: string | null;
   fileName: string; contentType: string; byteSize: number; scanState: "passed" | "blocked"; scanNote: string | null;
   reviewState: ReviewState; reviewReason: string | null; reviewedAt: string | null; reviewedByName: string | null;
-  uploadedAt: string; uploadedByName: string;
+  uploadedAt: string; uploadedByName: string; uploadedVia?: "staff" | "portal";
 };
 export const REVIEW_TONE: Record<ReviewState, Tone> = { pending: "warning", needs_replacement: "attention", accepted: "success", rejected: "danger" };

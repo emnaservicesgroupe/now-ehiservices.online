@@ -158,4 +158,61 @@ describe.skipIf(!adminUrl)("API: candidate shares", () => {
     await expect(admin.query("DELETE FROM candidate_share_views")).rejects.toThrow();
     await expect(admin.query("DELETE FROM candidate_shares")).rejects.toThrow();
   });
+
+  it("employer portal: select a candidate from the link, follow it, and upload the contract once approved", async () => {
+    const s = j(await post("alice", "/api/v1/candidate-shares", { legalEntityId: E1, employerId: emp, candidateIds: [c1, c2], days: 7 }));
+    const k = s.token as string;
+    const anonPost = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+    const upload = (req: string, kind: string, data: Buffer) => app.inject({
+      method: "POST", url: `/api/v1/public/shares/${k}/requests/${req}/documents?kind=${kind}&fileName=contract.pdf`,
+      headers: { "content-type": "application/octet-stream" }, payload: data,
+    });
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
+
+    // Selecting makes a normal pending request; selecting again returns the same one.
+    const sel = await anonPost(`/api/v1/public/shares/${k}/select`, { candidateId: c1, comment: "Start in March" });
+    expect(sel.statusCode).toBe(201);
+    const reqId = j(sel).id as string;
+    expect(j(await anonPost(`/api/v1/public/shares/${k}/select`, { candidateId: c1 })).id).toBe(reqId);
+    expect((await anonPost(`/api/v1/public/shares/${k}/select`, { candidateId: randomUUID() })).statusCode).toBe(404);
+    expect((await anonPost(`/api/v1/public/shares/${k.slice(0, -2)}xx/select`, { candidateId: c1 })).statusCode).toBe(404);
+    const row = (await admin.query("SELECT channel, state, comment, created_by FROM employer_requests WHERE id = $1", [reqId])).rows[0];
+    expect(row).toMatchObject({ channel: "portal", state: "pending", comment: "Start in March", created_by: ids.alice });
+
+    let mine = j(await anon(`/api/v1/public/shares/${k}/requests`)).items;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ id: reqId, candidateId: c1, state: "pending", canUpload: false, documents: [] });
+
+    // Nothing can be uploaded before the office approves.
+    const early = await upload(reqId, "contract", pdf);
+    expect(early.statusCode).toBe(409);
+    expect(j(early).error.code).toBe("rule.document_no_access");
+
+    expect((await post("owner", `/api/v1/employer-requests/${reqId}/decision`, { version: 1, action: "approve", reservationDays: 14 })).statusCode).toBe(200);
+    mine = j(await anon(`/api/v1/public/shares/${k}/requests`)).items;
+    expect(mine[0]).toMatchObject({ state: "approved", canUpload: true });
+
+    expect((await upload(reqId, "contract", Buffer.from("not a document"))).statusCode).toBe(422);
+    const up = await upload(reqId, "contract", pdf);
+    expect(up.statusCode).toBe(201);
+    expect(j(up).scan).toBe("passed");
+    const again = await upload(reqId, "contract", pdf);
+    expect(again.statusCode).toBe(201);
+    mine = j(await anon(`/api/v1/public/shares/${k}/requests`)).items;
+    expect(mine[0].documents.map((d: any) => [d.kind, d.version, d.review])).toEqual([["contract", 2, "pending"], ["contract", 1, "pending"]]);
+    const doc = (await admin.query("SELECT uploaded_via, uploaded_by FROM employer_documents WHERE id = $1", [j(up).id])).rows[0];
+    expect(doc).toMatchObject({ uploaded_via: "portal", uploaded_by: ids.alice });
+
+    // Another employer's request can never be reached through this link.
+    const other = j(await post("alice", "/api/v1/employers", { legalEntityId: E1, name: `Other ${randomUUID().slice(0, 4)}` })).id;
+    const s2 = j(await post("alice", "/api/v1/candidate-shares", { legalEntityId: E1, employerId: other, candidateIds: [c2] }));
+    const otherReq = j(await anonPost(`/api/v1/public/shares/${s2.token}/select`, { candidateId: c2 })).id;
+    expect((await upload(otherReq, "contract", pdf)).statusCode).toBe(404);
+
+    // Once the link is revoked, the portal is closed.
+    await post("alice", `/api/v1/candidate-shares/${s.id}/revoke`, {});
+    expect((await anon(`/api/v1/public/shares/${k}/requests`)).statusCode).toBe(404);
+    expect((await anonPost(`/api/v1/public/shares/${k}/select`, { candidateId: c2 })).statusCode).toBe(404);
+    expect((await upload(reqId, "visa", pdf)).statusCode).toBe(404);
+  });
 });

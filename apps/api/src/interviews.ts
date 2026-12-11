@@ -100,7 +100,7 @@ const toInterview = (r: Row) => ({
 
 const DCOLS = `d.id, d.request_id, d.candidate_id, d.employer_id, e.name AS employer_name, c.file_no, c.given_names, c.family_name,
   d.kind, d.version_no, d.supersedes, d.file_name, d.content_type, d.byte_size, d.scan_state, d.scan_note, d.review_state,
-  d.review_reason, d.reviewed_at, d.uploaded_at,
+  d.review_reason, d.reviewed_at, d.uploaded_at, d.uploaded_via,
   (SELECT display_name FROM users u WHERE u.id = d.uploaded_by) AS uploaded_by_name,
   (SELECT display_name FROM users u WHERE u.id = d.reviewed_by) AS reviewed_by_name`;
 const DFROM = `FROM employer_documents d JOIN employers e ON e.id = d.employer_id JOIN candidates c ON c.id = d.candidate_id`;
@@ -109,7 +109,7 @@ const toDocument = (r: Row) => ({
   candidate: { id: r.candidate_id, fileNo: r.file_no, name: `${r.given_names} ${r.family_name}` },
   kind: r.kind, versionNo: r.version_no, supersedes: r.supersedes, fileName: r.file_name, contentType: r.content_type,
   byteSize: r.byte_size, scanState: r.scan_state, scanNote: r.scan_note, reviewState: r.review_state, reviewReason: r.review_reason,
-  reviewedAt: r.reviewed_at, reviewedByName: r.reviewed_by_name, uploadedAt: r.uploaded_at, uploadedByName: r.uploaded_by_name,
+  reviewedAt: r.reviewed_at, reviewedByName: r.reviewed_by_name, uploadedAt: r.uploaded_at, uploadedByName: r.uploaded_by_name, uploadedVia: r.uploaded_via,
 });
 
 export function registerInterviewRoutes(app: FastifyInstance, deps: { appPool: Pool }, guard: (req: any) => AuthContext) {

@@ -215,7 +215,7 @@ const en = {
     version: "Version {n}", scanBlocked: "Failed the safety check: {note}", scanBlockedShort: "Blocked",
     review: { pending: "Waiting for review", needs_replacement: "Replacement needed", accepted: "Accepted", rejected: "Rejected" } as Record<string, string>,
     accept: "Accept", reject: "Reject", needsReplacement: "Ask for a replacement", reason: "Reason", download: "Download",
-    uploaded: "Added by {by} · {date}", reviewed: "Reviewed by {by} · {date}", noAccess: "Documents can be added once the request is approved.",
+    uploaded: "Added by {by} · {date}", uploadedPortal: "Sent by the employer through the portal · {date}", reviewed: "Reviewed by {by} · {date}", noAccess: "Documents can be added once the request is approved.",
   },
   ia: {
     route: "Path", allRoutes: "All paths", routes: { inside_albania: "Inside Albania", abroad: "Outside Albania", general: "General" } as Record<string, string>,
@@ -593,6 +593,21 @@ const en = {
     repeatPassword: "Repeat password", setupSubmit: "Save password", setupDone: "Your password is saved. You can sign in now.",
     pwShort: "Use at least 12 characters.", pwMismatch: "The two passwords are not the same.",
   },
+  ep: {
+    select: "Select this candidate", comment: "Message to the office (optional)", confirm: "Send selection",
+    since: "Selected on {date}",
+    states: { pending: "Selection received", needs_info: "Office needs information", approved: "Approved", rejected: "Not available" },
+    stateHelp: {
+      pending: "The office will confirm shortly.",
+      needs_info: "The office will contact you with a question.",
+      approved: "Approved. You can now send the contract, visa or work permit here.",
+      rejected: "This candidate is not available for you. Contact us for alternatives.",
+    },
+    kind: "Document", kinds: { contract: "Contract", visa: "Visa", work_permit: "Work permit", other: "Other document" },
+    file: "File", fileHint: "PDF, JPEG or PNG, up to 8 MB.", send: "Send document", sent: "Document received. The office will check it.",
+    review: { pending: "Being checked", needs_replacement: "Please send a new version", accepted: "Accepted", rejected: "Not accepted", blocked: "Could not be opened safely" },
+    howItWorks: "Select the candidates you want. The office confirms each one; once approved, you can send the contract or visa from this page. You can also contact us and quote the file number.",
+  },
   lo: {
     title: "Logo", company: "Company logo", logoOf: "Logo of", none: "No logo yet", upload: "Upload logo", replace: "Replace logo", remove: "Remove logo",
     saved: "Logo saved.", removed: "Logo removed.",
@@ -883,7 +898,7 @@ const ar: Dict = {
     version: "النسخة {n}", scanBlocked: "لم يجتز فحص الأمان: {note}", scanBlockedShort: "محظور",
     review: { pending: "بانتظار المراجعة", needs_replacement: "يحتاج بديلًا", accepted: "مقبول", rejected: "مرفوض" },
     accept: "قبول", reject: "رفض", needsReplacement: "طلب نسخة بديلة", reason: "السبب", download: "تنزيل",
-    uploaded: "أضافه {by} · {date}", reviewed: "راجعه {by} · {date}", noAccess: "تُضاف الوثائق بعد اعتماد الطلب.",
+    uploaded: "أضافه {by} · {date}", uploadedPortal: "أرسله صاحب العمل عبر البوابة · {date}", reviewed: "راجعه {by} · {date}", noAccess: "تُضاف الوثائق بعد اعتماد الطلب.",
   },
   ia: {
     route: "المسار", allRoutes: "كل المسارات", routes: { inside_albania: "داخل ألبانيا", abroad: "خارج ألبانيا", general: "عام" },
@@ -1260,6 +1275,21 @@ const ar: Dict = {
     setupTitle: "تعيين كلمة المرور", setupIntro: "اختر كلمة مرور لحسابك في نظام غلوب بريدج.", newPassword: "كلمة المرور الجديدة", pwHint: "12 حرفًا على الأقل.",
     repeatPassword: "أعد كتابة كلمة المرور", setupSubmit: "حفظ كلمة المرور", setupDone: "تم حفظ كلمة المرور. يمكنك تسجيل الدخول الآن.",
     pwShort: "استخدم 12 حرفًا على الأقل.", pwMismatch: "كلمتا المرور غير متطابقتين.",
+  },
+  ep: {
+    select: "اختيار هذا المترشح", comment: "رسالة إلى المكتب (اختياري)", confirm: "إرسال الاختيار",
+    since: "تم الاختيار في {date}",
+    states: { pending: "تم استلام الاختيار", needs_info: "المكتب يحتاج معلومات", approved: "تمت الموافقة", rejected: "غير متاح" },
+    stateHelp: {
+      pending: "سيؤكد المكتب قريبًا.",
+      needs_info: "سيتواصل معك المكتب بسؤال.",
+      approved: "تمت الموافقة. يمكنك الآن إرسال العقد أو التأشيرة أو تصريح العمل من هنا.",
+      rejected: "هذا المترشح غير متاح لك. تواصل معنا لبدائل.",
+    },
+    kind: "الوثيقة", kinds: { contract: "عقد", visa: "تأشيرة", work_permit: "تصريح عمل", other: "وثيقة أخرى" },
+    file: "الملف", fileHint: "PDF أو JPEG أو PNG، حتى 8 ميغابايت.", send: "إرسال الوثيقة", sent: "تم استلام الوثيقة. سيتحقق منها المكتب.",
+    review: { pending: "قيد التحقق", needs_replacement: "يرجى إرسال نسخة جديدة", accepted: "مقبولة", rejected: "غير مقبولة", blocked: "تعذر فتحها بأمان" },
+    howItWorks: "اختر المترشحين الذين تريدهم. يؤكد المكتب كل اختيار؛ وبعد الموافقة يمكنك إرسال العقد أو التأشيرة من هذه الصفحة. يمكنك أيضًا التواصل معنا مع ذكر رقم الملف.",
   },
   lo: {
     title: "الشعار", company: "شعار الشركة", logoOf: "شعار", none: "لا يوجد شعار بعد", upload: "رفع الشعار", replace: "تغيير الشعار", remove: "حذف الشعار",

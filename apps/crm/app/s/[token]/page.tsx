@@ -1,12 +1,13 @@
 "use client";
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import { Alert, Card, Skeleton } from "@globe-bridge/ui";
 import { useI18n } from "@/lib/i18n-context";
 import { fmt } from "@/lib/i18n";
 import { countryName } from "@/lib/details";
 import { day } from "@/lib/prices";
 import { OFFICE } from "@/lib/brand";
-import type { SharedPage } from "@/lib/shares";
+import type { PortalRequest, SharedPage } from "@/lib/shares";
+import { PortalActions } from "@/components/portal-actions";
 
 /** What an employer sees from a shared link: no login, read only, nothing but the profile the sender chose to share. */
 export default function SharedCandidatesPage({ params }: { params: Promise<{ token: string }> }) {
@@ -20,6 +21,14 @@ export default function SharedCandidatesPage({ params }: { params: Promise<{ tok
       .then(async (r) => { if (!r.ok) { setGone(true); return; } setPage(await r.json() as SharedPage); })
       .catch(() => setGone(true));
   }, [token]);
+  // Employer portal: what this employer already selected, and where each one stands.
+  const [requests, setRequests] = useState<PortalRequest[]>([]);
+  const loadRequests = useCallback(() => {
+    fetch(`/api/v1/public/shares/${encodeURIComponent(token)}/requests`, { credentials: "omit", cache: "no-store" })
+      .then(async (r) => { if (r.ok) setRequests(((await r.json()) as { items: PortalRequest[] }).items); })
+      .catch(() => undefined);
+  }, [token]);
+  useEffect(() => { loadRequests(); }, [loadRequests]);
 
   return (
     <main id="main" className="mx-auto max-w-5xl space-y-6 p-4 sm:p-8">
@@ -40,7 +49,8 @@ export default function SharedCandidatesPage({ params }: { params: Promise<{ tok
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {page.candidates.map((c) => (
               <li key={c.id}>
-                <Card className="flex h-full gap-3 p-4" data-testid="shared-candidate">
+                <Card className="h-full space-y-3 p-4" data-testid="shared-candidate">
+                  <div className="flex gap-3">
                   {c.hasPhoto
                     // eslint-disable-next-line @next/next/no-img-element
                     ? <img src={`/api/v1/public/shares/${encodeURIComponent(token)}/photo/${c.id}`} alt="" className="size-20 shrink-0 rounded-lg object-cover" />
@@ -62,12 +72,14 @@ export default function SharedCandidatesPage({ params }: { params: Promise<{ tok
                       </ul>
                     )}
                   </div>
+                  </div>
+                  <PortalActions link={token} candidateId={c.id} request={requests.find((r) => r.candidateId === c.id)} onChange={loadRequests} />
                 </Card>
               </li>
             ))}
           </ul>
           <footer className="border-t border-slate-200 pt-4 text-sm text-slate-700">
-            {page.hideContacts && <Alert tone="info">{t.sh.contactUs}</Alert>}
+            <Alert tone="info">{t.ep.howItWorks}</Alert>
             <p className="mt-2" dir="ltr">{page.company} · {OFFICE.address}, {OFFICE.city} · {OFFICE.email} · {OFFICE.whatsapp}</p>
           </footer>
         </>
