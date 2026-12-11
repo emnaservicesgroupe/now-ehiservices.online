@@ -16,7 +16,7 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 
 | Prompt phase | State here | Next local step |
 |---|---|---|
-| A — safe sharing with employers (cancel mid-send, withdrawn consent, hidden name/phone/e-mail everywhere) | Sharing, hiding e-mail/phone and employer portal exist (migrations 0031, 0033). The prompt's **regression list has not been run against them** | Write the failing-first tests for each listed case, then fix what fails |
+| A — safe sharing with employers (cancel mid-send, withdrawn consent, hidden name/phone/e-mail everywhere) | **Done for links; two gaps found and fixed (0035).** Safety suite added. Not applicable yet: queued e-mail (no mail adapter). **Not built: consent withdrawal (D-45)** | Decide D-45; when a mail adapter exists, add the queued-message cases |
 | B — AI candidate intake (OCR, review screen, no overwriting human text) | Not started (INT-01…05) | Intake service with a mock provider first; real providers only with owner consent per document type |
 | C — public application form (draft, server-side completeness, passport as PDF, dynamic checklist per job and country) | Required-documents checklist exists (0030); public application form not started (WEB-03). **Passport = PDF only is now enforced** (see below) | Draft → submit flow, with the server rechecking every required field and document |
 | D — Albania I-Form | Filled from the owner's own template, tested (FRM-01). **Marked `DRAFT – NOT OFFICIAL FORM`** (D-44, decided) | Replace the label only when the official blank form is supplied and approved |
@@ -29,7 +29,15 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 | K — dashboard (greeting, world clocks, drill-down) | Real counts that open the same lists exist (DASH-01); clocks not started (DASH-02) | Greeting, owner-chosen clocks with daylight saving |
 | L — chat and contact | Internal chat not started (COM-05). **Public contact details are now on the site** | Internal chat with scoped members and scanned attachments |
 
-## Done in this change
+## Phase A results (sharing with employers, 2026-12-11)
+
+Tests written first, then the fix. What the suite proves, on every public door of a link (page, photo, requests, select, upload): revoked and expired links answer "not found" alike and log nothing; hidden e-mail and phone never appear in any answer, before or after approval; a link reaches only its own candidates, never another candidate's photo or requests, and never another employer's request; answers are never cached by a shared cache and never echo the token. The candidate tracking page (the other no-login door) was already safe and is now locked by a test: it shows only a first name and file number, closes on expiry and when the person is archived.
+
+Two real gaps were found and fixed in migration `0035_share_link_safety.sql`: (1) a link kept working after its employer was deactivated; (2) an archived or merged candidate's photo was still served and the person could still receive an employer's files. Checked by removing the migration (the tests fail) and restoring it.
+
+Not covered, and why: messages waiting in a queue (no mail adapter yet, D-27) and withdrawn candidate consent (no consent record exists, D-45).
+
+## Done in the earlier change (passport and contact details)
 
 1. **Passport as a scanned PDF only.** The server decides the type from the file's own bytes: a picture is refused for `passport_scan` even if it is named `.pdf`; other document types still accept pictures. The file picker shows only PDF for passports and explains why (English and Arabic). Test added and proved able to fail (rule switched off → test fails).
    *Limit, as the prompt itself says:* a PDF's metadata cannot prove it came from a scanner. Quality checks (pages, clarity, cropping) and a "scanner source unverified" flag are **not built yet**.
@@ -44,7 +52,7 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 
 ## Proposed order (each slice local, tested, its own pull request)
 
-1. Sharing regression suite (phase A), because it protects passports, photos and contact details.
+1. ~~Sharing regression suite (phase A)~~ — done, see "Phase A results"; consent withdrawal waits on D-45.
 2. Public application form with server-side completeness (phase C), reusing the checklist and the PDF rule.
 3. Dashboard greeting and world clocks (phase K).
 4. Internal chat (phase L).

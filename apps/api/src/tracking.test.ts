@@ -177,4 +177,34 @@ describe.skipIf(!adminUrl)("API: candidate tracking portal", () => {
     await expect(admin.query("DELETE FROM candidate_tracking_links")).rejects.toThrow();
     await expect(admin.query("DELETE FROM candidate_tracking_views")).rejects.toThrow();
   });
+
+  it("safety: the page shows only a first name and file number (no surname, contacts, passport), and closes when the link expires or the person is archived", async () => {
+    const c = await candidate();
+    await post("alice", `/api/v1/candidates/${c}/contacts`, { kind: "email", value: "arben.private@example.test" });
+    await post("alice", `/api/v1/candidates/${c}/contacts`, { kind: "whatsapp", value: "+355 69 777 8888" });
+    const code1 = j(await post("alice", `/api/v1/candidates/${c}/tracking-link`, { days: 30 })).code as string;
+    const anon = (u: string) => app.inject({ url: u });
+    const views = async () => Number((await admin.query(
+      "SELECT count(*) FROM candidate_tracking_views v JOIN candidate_tracking_links l ON l.id = v.link_id WHERE l.candidate_id = $1", [c])).rows[0].count);
+
+    const live = await anon(`/api/v1/public/track/${code1}`);
+    expect(live.statusCode).toBe(200);
+    // exactly these fields and no others: a new field must be added here on purpose, never leak by accident
+    expect(Object.keys(j(live)).sort()).toEqual(["applications", "company", "destinationCountry", "expiresAt", "fileNo", "givenNames", "services"]);
+    for (const secret of ["Hoxha", "arben.private", "777 8888", "@example.test"]) expect(live.body).not.toContain(secret);
+    const seen = await views();
+
+    // expired: dead, and no view is logged for it
+    await admin.query("UPDATE candidate_tracking_links SET created_at = now() - interval '40 days', expires_at = now() - interval '1 day' WHERE candidate_id = $1", [c]);
+    expect((await anon(`/api/v1/public/track/${code1}`)).statusCode).toBe(404);
+    expect(await views()).toBe(seen);
+
+    // a fresh link works, then the person is archived: the same link is dead at once
+    const code2 = j(await post("alice", `/api/v1/candidates/${c}/tracking-link`, { days: 30 })).code as string;
+    expect((await anon(`/api/v1/public/track/${code2}`)).statusCode).toBe(200);
+    const before = await views();
+    await admin.query("UPDATE candidates SET archived_at = now() WHERE id = $1", [c]);
+    expect((await anon(`/api/v1/public/track/${code2}`)).statusCode).toBe(404);
+    expect(await views()).toBe(before);
+  });
 });
