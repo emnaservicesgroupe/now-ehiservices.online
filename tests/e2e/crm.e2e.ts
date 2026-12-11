@@ -20,6 +20,21 @@ const seed = JSON.parse(await readFile(loginFile, "utf8")) as { userLogin: strin
 
 const BASE = "http://localhost:3000";
 const browser = await chromium.launch();
+// Diagnostics for a failed run: every page's script errors, console errors and failed requests are remembered, and the
+// pages are photographed when the suite fails, so a failure on another machine can be understood from the logs and artifacts alone.
+const diag: string[] = [];
+const livePages: import("playwright").Page[] = [];
+const newContext = browser.newContext.bind(browser);
+browser.newContext = (async (...args: Parameters<typeof newContext>) => {
+  const ctx = await newContext(...args);
+  ctx.on("page", (p) => {
+    livePages.push(p);
+    p.on("pageerror", (e) => diag.push(`pageerror  ${p.url()}  ${e.message}`));
+    p.on("console", (m) => { if (m.type() === "error") diag.push(`console    ${p.url()}  ${m.text().slice(0, 300)}`); });
+    p.on("response", (r) => { if (r.status() >= 400) diag.push(`${r.status()}  ${r.request().method()}  ${new URL(r.url()).pathname}`); });
+  });
+  return ctx;
+}) as typeof browser.newContext;
 const results: string[] = [];
 const ok = (name: string) => { results.push(name); console.log("  ✓", name); };
 
@@ -970,6 +985,12 @@ try {
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
+  console.error(`\nBrowser diagnostics (${diag.length} entries, last 40):\n${diag.slice(-40).join("\n")}`);
+  for (const [i, p] of livePages.entries()) {
+    if (p.isClosed()) continue;
+    console.error(`page ${i}: ${p.url()}  title="${await p.title().catch(() => "?")}"`);
+    await p.screenshot({ path: `${shotDir}/failure-${i}.png`, fullPage: true }).catch(() => undefined);
+  }
   process.exitCode = 1;
 } finally {
   await browser.close();
