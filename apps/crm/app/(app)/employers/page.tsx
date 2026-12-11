@@ -1,4 +1,5 @@
 "use client";
+import { LogoEditor, LogoImage } from "@/components/logo";
 import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
@@ -16,6 +17,7 @@ export default function EmployersPage() {
   const { can } = useAuth();
   const uid = useId();
   const [items, setItems] = useState<Employer[] | null>(null);
+  const [logoFor, setLogoFor] = useState<string | null>(null);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -104,12 +106,16 @@ export default function EmployersPage() {
         ) : (
           <ul className="divide-y divide-slate-100">
             {items.map((x) => (
-              <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="employer">
-                <div className="min-w-0"><p className="truncate font-medium text-navy-900">{x.name}</p><p className="text-xs text-slate-600">{x.country ?? t.common.none}</p></div>
+              <li key={x.id} className="px-4 py-3" data-testid="employer">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3"><LogoImage kind="employer" id={x.id} alt={`${t.lo.logoOf} ${x.name}`} className="h-8 max-w-[7rem]" /><div className="min-w-0"><p className="truncate font-medium text-navy-900">{x.name}</p><p className="text-xs text-slate-600">{x.country ?? t.common.none}</p></div></div>
                 <div className="flex items-center gap-3">
+                  <Button variant="ghost" size="sm" aria-expanded={logoFor === x.id} onClick={() => setLogoFor((v) => (v === x.id ? null : x.id))}>{t.lo.toggle}</Button>
                   <StatusChip tone={x.status === "active" ? "success" : "neutral"}>{x.status === "active" ? t.emp.active : t.emp.inactive}</StatusChip>
                   {can("employer:update") && <Button variant="ghost" size="sm" onClick={() => toggle(x)}>{x.status === "active" ? t.emp.deactivate : t.emp.activate}</Button>}
                 </div>
+                </div>
+                {logoFor === x.id && <div className="mt-3"><LogoEditor kind="employer" id={x.id} name={x.name} canEdit={can("employer:update")} /></div>}
               </li>
             ))}
           </ul>

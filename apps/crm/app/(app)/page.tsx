@@ -7,12 +7,16 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
+import { LogoEditor } from "@/components/logo";
 import type { CandidatePage } from "@/lib/candidates";
 import type { EmployerSummary } from "@/lib/applications";
 
 export default function Dashboard() {
   const { t, date, f } = useI18n();
-  const { can } = useAuth();
+  const { state, can } = useAuth();
+  const isOwner = state.status === "authed" && state.me.isOwner;
+  const [entities, setEntities] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => { if (isOwner) api<{ items: { id: string; name: string }[] }>("/api/v1/reference/entities").then((r) => setEntities(r.items)).catch(() => setEntities([])); }, [isOwner]);
   const [data, setData] = useState<{ all: CandidatePage; male: number; female: number } | null>(null);
   const [apps, setApps] = useState<{ sum: EmployerSummary; notSubmitted: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +90,9 @@ export default function Dashboard() {
           </ul>
         )}
       </Card>
+      {isOwner && entities.map((e) => (
+        <LogoEditor key={e.id} kind="entity" id={e.id} name={e.name} canEdit title={entities.length > 1 ? `${t.lo.company} · ${e.name}` : t.lo.company} hint={t.lo.companyHint} />
+      ))}
       <p className="text-xs text-slate-500">{t.dash.tz}</p>
     </div>
   );

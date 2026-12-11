@@ -6,6 +6,8 @@ import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
 import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
+import { api } from "@/lib/api";
+import { useLogo } from "@/components/logo";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { state, logout, can } = useAuth();
@@ -15,6 +17,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => { setOpen(false); }, [path]);
+  // The company logo (owner sets it on the dashboard) sits above the CRM name once there is one.
+  const authed = state.status === "authed";
+  const [entityId, setEntityId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!authed) return;
+    api<{ items: { id: string }[] }>("/api/v1/reference/entities").then((r) => setEntityId(r.items[0]?.id ?? null)).catch(() => setEntityId(null));
+  }, [authed]);
+  const companyLogo = useLogo("entity", entityId);
   useEffect(() => {
     if (state.status === "anon") router.replace("/login");
     // Server enforces this too (403 auth.mfa_enrollment_required); redirecting is just the friendly path.
@@ -83,7 +93,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr]">
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col bg-navy-900 lg:flex">
-        <div className="flex h-16 items-center px-5"><BrandMark className="text-white" label={t.appName} /></div>
+        <div className="flex h-16 items-center px-5">{companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark className="text-white" label={t.appName} />}</div>
         {nav}
       </aside>
 
@@ -91,7 +101,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {open && <div className="fixed inset-0 z-40 bg-navy-950/60 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
       <aside id="drawer" inert={!open} className={cn("fixed inset-y-0 start-0 z-50 flex w-72 flex-col bg-navy-900 transition-transform lg:hidden", open ? "translate-x-0" : "-translate-x-full rtl:translate-x-full")}>
         <div className="flex h-16 items-center justify-between px-5">
-          <BrandMark className="text-white" label={t.appName} />
+          {companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark className="text-white" label={t.appName} />}
           <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded text-white hover:bg-white/10" aria-label={t.common.close}><X className="size-5" aria-hidden /></button>
         </div>
         {nav}

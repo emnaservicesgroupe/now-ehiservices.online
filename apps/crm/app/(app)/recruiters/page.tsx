@@ -1,4 +1,5 @@
 "use client";
+import { LogoEditor, LogoImage } from "@/components/logo";
 import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
@@ -23,6 +24,7 @@ function RecruiterRow({ r, isOwner, canManage, onChanged }: { r: Recruiter; isOw
   const { t, locale } = useI18n();
   const uid = useId();
   const [dealing, setDealing] = useState(false);
+  const [logo, setLogo] = useState(false);
   const [f, setF] = useState({ ...EMPTY_DEAL });
   const [history, setHistory] = useState<DealHistory[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,7 @@ function RecruiterRow({ r, isOwner, canManage, onChanged }: { r: Recruiter; isOw
     <li className="py-3" data-testid="recruiter-row" data-status={r.status}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold text-navy-900"><bdi>{r.name}</bdi></p>
+          <div className="flex items-center gap-3"><LogoImage kind="recruiter" id={r.id} alt={`${t.lo.logoOf} ${r.name}`} className="h-8 max-w-[7rem]" /><p className="font-semibold text-navy-900"><bdi>{r.name}</bdi></p></div>
           <p className="text-sm text-slate-700">
             {[r.city, r.contactPerson].filter(Boolean).join(" · ")}
             {r.phone && <> · <span dir="ltr">{r.phone}</span></>}
@@ -83,7 +85,9 @@ function RecruiterRow({ r, isOwner, canManage, onChanged }: { r: Recruiter; isOw
         {isOwner && !dealing && <Button variant="ghost" onClick={() => { setDealing(true); setF({ ...EMPTY_DEAL, currency: d?.currency ?? "EUR" }); }}>{d ? t.rc.newDeal : t.rc.setDeal}</Button>}
         {isOwner && history === null && <Button variant="ghost" onClick={() => void showHistory()}>{t.rc.history}</Button>}
         {canManage && <Button variant="ghost" loading={busy} onClick={() => void toggle()}>{r.status === "active" ? t.rc.deactivate : t.rc.activate}</Button>}
+        <Button variant="ghost" aria-expanded={logo} onClick={() => setLogo((v) => !v)}>{t.lo.toggle}</Button>
       </div>
+      {logo && <div className="mt-3"><LogoEditor kind="recruiter" id={r.id} name={r.name} canEdit={canManage} /></div>}
       {dealing && (
         <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={saveDeal} noValidate data-testid="deal-form">
           <Field label={t.rc.cost} htmlFor={`${uid}-c`} error={errors["costPerCandidate"]}><Input id={`${uid}-c`} dir="ltr" inputMode="decimal" value={f.costPerCandidate} onChange={set("costPerCandidate")} required /></Field>

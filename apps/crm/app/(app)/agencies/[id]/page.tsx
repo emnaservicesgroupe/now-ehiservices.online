@@ -1,4 +1,5 @@
 "use client";
+import { LogoEditor } from "@/components/logo";
 import { AgencyDeals, AgencyStructure } from "@/components/agency-deals";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -218,6 +219,7 @@ export default function AgencyPage() {
         </div>
       </Card>
 
+      <LogoEditor kind="agency" id={a.id} name={a.name} canEdit={canEdit} />
       <AgencyStructure agency={a} onChanged={() => void load()} />
       <AgencyDeals agency={a} />
 

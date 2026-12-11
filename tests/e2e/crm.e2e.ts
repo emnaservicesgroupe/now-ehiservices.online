@@ -1435,6 +1435,47 @@ try {
   await a11y(owner, "agency deal on a candidate");
   ok("an agency candidate keeps the 400 EUR deal with a balance and a full-payment date that can be moved with a reason");
 
+  // ------------------------------------------------------------------ 25. LOGOS
+  // A real PNG made by the browser itself (a navy square with a gold bar), so no image library is needed here.
+  const makePng = (page: import("playwright").Page, w: number, h: number) => page.evaluate(async ([w, h]) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d")!; g.fillStyle = "#0b2545"; g.fillRect(0, 0, w, h); g.fillStyle = "#c9a227"; g.fillRect(0, h * 0.4, w, h * 0.2);
+    return c.toDataURL("image/png").split(",")[1]!;
+  }, [w, h] as const).then((b64) => ({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(b64, "base64") }));
+  await owner.goto(`${BASE}/`);
+  const cl = owner.getByTestId("logo-card").filter({ hasText: "Company logo" });
+  await cl.getByText("No logo yet").waitFor();
+  await cl.getByLabel("Upload logo").setInputFiles(await makePng(owner, 600, 200));
+  await cl.getByText("Logo saved.").waitFor();
+  await cl.getByTestId("logo-img").waitFor();
+  await owner.getByTestId("company-logo").first().waitFor();
+  await owner.screenshot({ path: `${shotDir}/44-company-logo.png`, fullPage: true });
+  await a11y(owner, "dashboard with company logo");
+  await alice.goto(`${BASE}/`);
+  await alice.getByTestId("company-logo").first().waitFor();
+  assert.equal(await alice.getByTestId("logo-card").count(), 0, "only the owner changes the company logo");
+  ok("the owner uploads the company logo; everyone sees it in the menu, only the owner can change it");
+
+  await alice.goto(`${BASE}/agencies`);
+  await alice.getByTestId("agency").filter({ hasText: /^Kathmandu Manpower \(demo\)/ }).getByRole("link").click();
+  const al = alice.getByTestId("logo-card");
+  await al.getByText("No logo yet").waitFor();
+  await al.getByLabel("Upload logo").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("definitely not a picture") });
+  await al.getByText("This file is not a valid PNG or JPEG image.").waitFor();
+  await al.getByLabel("Upload logo").setInputFiles(await makePng(alice, 256, 256));
+  await al.getByText("Logo saved.").waitFor();
+  await al.getByRole("button", { name: "Remove logo" }).click();
+  await al.getByText("Logo removed.").waitFor();
+  await al.getByText("No logo yet").waitFor();
+  await alice.goto(`${BASE}/employers`);
+  const er = alice.getByTestId("employer").filter({ hasText: "Sunrise Construction" });
+  await er.getByRole("button", { name: "Logo" }).click();
+  await er.getByLabel("Upload logo").setInputFiles(await makePng(alice, 300, 120));
+  await er.getByText("Logo saved.").waitFor();
+  await er.getByTestId("logo-img").first().waitFor();
+  await alice.screenshot({ path: `${shotDir}/45-employer-logo.png`, fullPage: true });
+  ok("staff add, check and remove logos on the agencies and employers they may edit; a non-image is refused");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
