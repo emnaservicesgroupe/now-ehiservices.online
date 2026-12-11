@@ -1844,6 +1844,37 @@ try {
   await owner.getByText(/Sent by the employer through the portal/).first().waitFor();
   ok("after approval the employer sends the contract from the same page; the office sees it came through the portal");
 
+  // ------------------------------------------------------------------ 32. CANDIDATE TRACKING PAGE: private link, no login, stop it
+  const tkCard = owner.getByTestId("tracking-card");
+  await tkCard.scrollIntoViewIfNeeded();
+  await tkCard.getByTestId("tracking-state").getByText("No link yet.").waitFor();
+  await tkCard.getByTestId("tracking-create").click();
+  const tkLink = await tkCard.getByTestId("tracking-link").inputValue();
+  if (!/\/t\/[A-Za-z0-9_-]{20,}$/.test(tkLink)) throw new Error(`unexpected tracking link ${tkLink}`);
+  await tkCard.getByTestId("tracking-state").getByText(/Link active until/).waitFor();
+  await tkCard.screenshot({ path: `${shotDir}/64-tracking-card.png` });
+  ok("staff make a private tracking link for the candidate, shown once with copy, WhatsApp and e-mail");
+
+  const tkCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const tkPage = await tkCtx.newPage();
+  await tkPage.goto(tkLink);
+  await tkPage.getByTestId("track-page").getByText(`Hello ${epName.split(" ")[0]}`, { exact: false }).waitFor();
+  await tkPage.getByTestId("track-procedure").waitFor();
+  await tkPage.screenshot({ path: `${shotDir}/65-tracking-page-mobile.png`, fullPage: true });
+  await a11y(tkPage, "candidate tracking page");
+  ok("the candidate opens the link on a phone without logging in and sees the procedure");
+
+  await owner.reload();
+  const tkCard2 = owner.getByTestId("tracking-card");
+  await tkCard2.getByTestId("tracking-state").getByText(/opened 1 times/).waitFor();
+  await tkCard2.getByRole("button", { name: "Stop the link" }).click();
+  await tkCard2.getByRole("button", { name: "Stop the link" }).last().click();
+  await tkCard2.getByTestId("tracking-state").getByText("No link yet.").waitFor();
+  await tkPage.reload();
+  await tkPage.getByTestId("track-gone").waitFor();
+  await tkCtx.close();
+  ok("staff see the link was opened and can stop it; the old link then shows only the office contact");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

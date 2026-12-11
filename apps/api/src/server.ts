@@ -26,6 +26,7 @@ import { registerCandidateDocumentRoutes } from "./candidate-documents";
 import { registerRequiredDocumentRoutes } from "./required-documents";
 import { registerCandidateShareRoutes } from "./candidate-shares";
 import { registerTeamRoutes } from "./team";
+import { registerTrackingRoutes } from "./tracking";
 import { registerCandidateDetailRoutes } from "./candidate-details";
 import { registerDuplicateRoutes } from "./duplicates";
 import { registerAssignmentRoutes } from "./assignments";
@@ -215,6 +216,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerRequiredDocumentRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateShareRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public }, guard);
   registerTeamRoutes(app, { appPool: deps.appPool, authPool: deps.authPool, publicRateLimit: deps.rateLimit.public }, guard);
+  registerTrackingRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public }, guard);
   registerCandidateDocumentRoutes(app, { appPool: deps.appPool }, guard);
   registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
   registerEmployerRequestRoutes(app, { appPool: deps.appPool }, guard);

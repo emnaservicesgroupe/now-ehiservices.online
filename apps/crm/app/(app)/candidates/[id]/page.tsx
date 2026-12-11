@@ -24,6 +24,7 @@ import { CandidateEvents } from "@/components/candidate-events";
 import { CandidateAssignment } from "@/components/candidate-assignment";
 import { ResultsNav } from "@/components/results-nav";
 import { DocumentsPanel } from "@/components/documents-panel";
+import { CandidateTracking } from "@/components/candidate-tracking";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -127,6 +128,7 @@ function Detail() {
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
       {can("document:view") && <DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} />}
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
+      <CandidateTracking candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} />
       <EmployerRequestsPanel candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
