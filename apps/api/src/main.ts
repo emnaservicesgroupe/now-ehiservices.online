@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { generateKeyPair, importPKCS8, importSPKI } from "jose";
 import { randomBytes } from "node:crypto";
 import { buildApp } from "./server";
+import { clamdScanner, s3FileStore } from "./document-services";
 
 /**
  * Process entrypoint. Secrets come ONLY from the environment (injected from the secret store / compose secrets).
@@ -53,9 +54,27 @@ function piiKey(): Buffer | undefined {
   return k;
 }
 
+/** Antivirus (ClamAV over the network) and the private document bucket. Both optional in development; production must
+ *  have a scanner unless the owner knowingly turns the check off with DOCUMENT_SCAN=off. */
+function documentServices() {
+  const clamHost = read("CLAMD_HOST");
+  const scanner = clamHost ? clamdScanner({ host: clamHost, port: num("CLAMD_PORT", 3310), timeoutMs: num("CLAMD_TIMEOUT_MS", 30_000) }) : undefined;
+  if (!scanner) {
+    if (prod && env["DOCUMENT_SCAN"] !== "off") throw new Error("CLAMD_HOST is required in production (set DOCUMENT_SCAN=off only to run knowingly without a virus scan)");
+    console.warn("⚠ uploaded documents are NOT virus-scanned (no CLAMD_HOST)");
+  }
+  const endpoint = read("S3_ENDPOINT");
+  const fileStore = endpoint
+    ? s3FileStore({ endpoint, bucket: need("S3_BUCKET"), accessKeyId: need("S3_ACCESS_KEY_ID"), secretAccessKey: need("S3_SECRET_ACCESS_KEY"), region: env["S3_REGION"] ?? "auto" })
+    : undefined;
+  if (!fileStore) console.warn("⚠ document files are stored inside PostgreSQL (no S3_ENDPOINT)");
+  return { ...(scanner ? { scanner } : {}), ...(fileStore ? { fileStore } : {}) };
+}
+
 const pii = piiKey();
 const app = await buildApp({
   ...(pii ? { piiKey: pii } : {}),
+  ...documentServices(),
   appPool: new Pool({ connectionString: need("DATABASE_URL"), max: num("DB_POOL_MAX", 10) }),
   authPool: new Pool({ connectionString: need("AUTH_DATABASE_URL"), max: num("AUTH_DB_POOL_MAX", 5) }),
   jwt: await jwtKeys(),

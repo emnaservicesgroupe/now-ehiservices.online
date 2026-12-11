@@ -14,6 +14,7 @@ const KINDS = ["passport_scan", "visa", "residence_permit", "national_id", "driv
 type Item = {
   id: string; kind: string; version: number; contentType: string; byteSize: number; originalName: string; expiresOn: string | null; uploadedAt: string; isLatest: boolean;
   review: { status: "verified" | "rejected" | "needs_review"; note: string | null; reviewedAt: string } | null;
+  scanResult: "clean" | null;
 };
 const REVIEW_TONE = { verified: "success", rejected: "danger", needs_review: "warning" } as const;
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -107,6 +108,7 @@ export function DocumentsPanel({ candidateId, canUpload, canReview }: { candidat
                   <h3 className="font-medium text-navy-900">{t.docs.kinds[k] ?? k}</h3>
                   <StatusChip tone="info">{f(t.docs.version, { n: latest.version })}</StatusChip>
                   <ReviewChip item={latest} />
+                  <ScanChip item={latest} />
                   <ExpiryChip item={latest} />
                 </div>
                 <Row it={latest} onDownload={download} date={date} />
@@ -117,7 +119,7 @@ export function DocumentsPanel({ candidateId, canUpload, canReview }: { candidat
                     <ul className="mt-2 space-y-2 border-s-2 border-slate-200 ps-3">
                       {older.map((o) => (
                         <li key={o.id}>
-                          <div className="flex flex-wrap items-center gap-2 text-sm"><StatusChip tone="neutral">{f(t.docs.version, { n: o.version })}</StatusChip><ReviewChip item={o} /></div>
+                          <div className="flex flex-wrap items-center gap-2 text-sm"><StatusChip tone="neutral">{f(t.docs.version, { n: o.version })}</StatusChip><ReviewChip item={o} /><ScanChip item={o} /></div>
                           <Row it={o} onDownload={download} date={date} />
                         </li>
                       ))}
@@ -147,6 +149,11 @@ function Row({ it, onDownload, date }: { it: Item; onDownload: (it: Item) => voi
 function ReviewChip({ item }: { item: Item }) {
   const { t } = useI18n();
   return item.review ? <StatusChip tone={REVIEW_TONE[item.review.status]}>{t.docs.review[item.review.status] ?? ""}</StatusChip> : <StatusChip tone="neutral">{t.docs.review["none"] ?? ""}</StatusChip>;
+}
+
+function ScanChip({ item }: { item: Item }) {
+  const { t } = useI18n();
+  return item.scanResult === "clean" ? <StatusChip tone="success">{t.docs.scanOk}</StatusChip> : <StatusChip tone="neutral">{t.docs.scanNone}</StatusChip>;
 }
 
 function ExpiryChip({ item }: { item: Item }) {

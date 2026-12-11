@@ -20,6 +20,21 @@ const seed = JSON.parse(await readFile(loginFile, "utf8")) as { userLogin: strin
 
 const BASE = "http://localhost:3000";
 const browser = await chromium.launch();
+// Diagnostics for a failed run: every page's script errors, console errors and failed requests are remembered, and the
+// pages are photographed when the suite fails, so a failure on another machine can be understood from the logs and artifacts alone.
+const diag: string[] = [];
+const livePages: import("playwright").Page[] = [];
+const newContext = browser.newContext.bind(browser);
+browser.newContext = (async (...args: Parameters<typeof newContext>) => {
+  const ctx = await newContext(...args);
+  ctx.on("page", (p) => {
+    livePages.push(p);
+    p.on("pageerror", (e) => diag.push(`pageerror  ${p.url()}  ${e.message}`));
+    p.on("console", (m) => { if (m.type() === "error") diag.push(`console    ${p.url()}  ${m.text().slice(0, 300)}`); });
+    p.on("response", (r) => { if (r.status() >= 400) diag.push(`${r.status()}  ${r.request().method()}  ${new URL(r.url()).pathname}`); });
+  });
+  return ctx;
+}) as typeof browser.newContext;
 const results: string[] = [];
 const ok = (name: string) => { results.push(name); console.log("  ✓", name); };
 
@@ -381,6 +396,11 @@ try {
   await sendDoc(docPdf("3", "/JavaScript (app.alert(1)) "));
   await docs.getByText(/contains scripts or embedded files/).waitFor();
   assert.equal(await docs.getByText("Version 3").count(), 0, "a refused file is not stored");
+  await docs.getByText("Virus-checked").first().waitFor(); // the clean uploads carry the scan result
+  const eicar = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join(""); // the harmless industry test string
+  await sendDoc(Buffer.concat([docPdf("4"), Buffer.from(eicar, "latin1")]));
+  await docs.getByText(/virus check found a threat/).waitFor();
+  assert.equal(await docs.getByText("Version 3").count(), 0, "an infected file is not stored");
   const [docDl] = await Promise.all([alice.waitForEvent("download"), docs.getByRole("button", { name: /^Download/ }).first().click()]);
   assert.equal(docDl.suggestedFilename(), "passport.pdf");
   ok("documents: each upload is a new version, the same file adds nothing, a PDF with scripts is refused, an expired document is flagged, and the file downloads");
@@ -1878,6 +1898,12 @@ try {
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
+  console.error(`\nBrowser diagnostics (${diag.length} entries, last 40):\n${diag.slice(-40).join("\n")}`);
+  for (const [i, p] of livePages.entries()) {
+    if (p.isClosed()) continue;
+    console.error(`page ${i}: ${p.url()}  title="${await p.title().catch(() => "?")}"`);
+    await p.screenshot({ path: `${shotDir}/failure-${i}.png`, fullPage: true }).catch(() => undefined);
+  }
   process.exitCode = 1;
 } finally {
   await browser.close();

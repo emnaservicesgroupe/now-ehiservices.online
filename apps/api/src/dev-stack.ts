@@ -11,6 +11,7 @@ import { Client, Pool } from "pg";
 import { generateKeyPair } from "jose";
 import { migrate } from "@globe-bridge/database";
 import { buildApp } from "./server";
+import { standInScanner } from "./document-services";
 import { hashPassword } from "./security";
 import { ALBANIA_DEFAULTS } from "./required-documents";
 
@@ -161,6 +162,7 @@ await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VA
 await admin.end();
 
 const app = await buildApp({
+  scanner: standInScanner, // development only: recognises the harmless EICAR test string; production uses ClamAV
   appPool: new Pool({ connectionString: withDb(DB, "gb_app", appLogin), max: 8 }),
   authPool: new Pool({ connectionString: withDb(DB, "gb_auth", authLogin), max: 4 }),
   jwt: await generateKeyPair("EdDSA", { crv: "Ed25519" }),
