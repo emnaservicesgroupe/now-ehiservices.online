@@ -1130,7 +1130,7 @@ try {
   await harb.getByRole("button", { name: "Upload" }).click();
   const bad = harb.getByTestId("employer-document").filter({ hasText: "visa.pdf" });
   await bad.getByText("Blocked", { exact: true }).waitFor();
-  await bad.getByText("Failed the safety check: active content: /JavaScript").waitFor();
+  await bad.getByText("Failed the safety check: active content: /OpenAction").waitFor();
   if (await bad.getByRole("button", { name: "Download" }).count()) throw new Error("a blocked file offers a download");
   await harb.getByText("Approved", { exact: true }).waitFor(); // reviewing documents never moves the request
   await owner.screenshot({ path: `${shotDir}/28-interviews-documents.png`, fullPage: true });
