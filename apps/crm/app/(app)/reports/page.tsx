@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import { day, money } from "@/lib/prices";
 import { tiranaToday, type Report, type ReportPeriod } from "@/lib/spending";
+import { PrintLetterhead } from "@/components/print-sheet";
 
 // Daily / weekly / monthly report (item 6): confirmed money in and out per currency, money still waiting for
 // confirmation shown apart, spending per category, per cash box, and the work done.
@@ -32,6 +33,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-4">
+      <PrintLetterhead />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-semibold text-navy-900">{t.rp.title}</h1><p className="mt-1 max-w-3xl text-sm text-slate-600">{t.rp.subtitle}</p></div>
         <Button variant="secondary" onClick={() => window.print()} className="print:hidden"><Printer className="size-4" aria-hidden />{t.rp.print}</Button>

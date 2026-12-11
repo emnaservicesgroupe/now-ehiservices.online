@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip, type Tone } from "@globe-bridge/ui";
 import { Plus, Trash2 } from "lucide-react";
@@ -116,6 +117,7 @@ function DocRow({ doc, onChanged, onCredit }: { doc: FinanceDocument; onChanged:
       {open && (
         <div className="mt-2 space-y-3">
           {loadErr && <Alert tone="danger">{loadErr}</Alert>}
+          <Link href={`/print/invoice/${doc.id}`} className="inline-block text-sm font-medium text-navy-700 underline" data-testid="print-doc">{t.pt.printDoc}</Link>
           {!full ? <Skeleton className="h-16" /> : (
             <>
               <table className="w-full text-sm">

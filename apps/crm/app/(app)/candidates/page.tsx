@@ -4,7 +4,8 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Alert, Button, Card, EmptyState, Input, Select, Skeleton, StatusChip, cn } from "@globe-bridge/ui";
-import { LayoutGrid, Plus, Rows3, Search } from "lucide-react";
+import { CheckSquare, FileText, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
+import { fmt } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
@@ -41,6 +42,12 @@ function CandidatesView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const seq = useRef(0);
+  // Choosing candidates for a company report (and, later, for sending to an employer). Kept in the order chosen.
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const [reportFor, setReportFor] = useState("");
+  const isPicked = (id: string) => picked.some((p) => p.id === id);
+  const flip = (id: string, name: string) => setPicked((all) => (all.some((p) => p.id === id) ? all.filter((p) => p.id !== id) : [...all, { id, name }]));
   const currentUrl = `${path}${sp.size ? `?${sp}` : ""}`;
   // Coming back from a file opened from this same list: reload as many rows as were shown, then restore the scroll.
   const restore = useRef<{ loaded: number; scrollY: number } | null>(null);
@@ -180,12 +187,30 @@ function CandidatesView() {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-medium text-slate-700" aria-live="polite">{total !== null && f(t.common.showing, { n: items.length, total })}</p>
           {/* Table needs width: the switch is offered from tablet size up; phones always get cards. */}
+          <Button type="button" variant={selecting ? "primary" : "secondary"} aria-pressed={selecting} onClick={() => setSelecting((v) => !v)} data-testid="select-mode">
+            <CheckSquare className="size-4" aria-hidden />{selecting ? t.pt.selectDone : t.pt.select}
+          </Button>
           <div role="group" aria-label={t.cand.viewLabel} className="hidden divide-x divide-slate-200 rounded-md border border-slate-300 md:inline-flex rtl:divide-x-reverse">
             {toggle("table", t.cand.viewTable, Rows3)}
             {toggle("cards", t.cand.viewCards, LayoutGrid)}
           </div>
         </div>
       </Card>
+
+      {selecting && (
+        <Card className="sticky top-2 z-20 flex flex-wrap items-end gap-3 p-3" data-testid="selection-bar">
+          <p className="text-sm font-semibold text-navy-900" aria-live="polite">{fmt(t.pt.selected, { n: picked.length })}</p>
+          <label className="flex min-w-56 flex-1 flex-col text-xs text-slate-700">{t.pt.reportCompany}
+            <Input value={reportFor} maxLength={120} onChange={(e) => setReportFor(e.target.value)} />
+          </label>
+          <Button type="button" disabled={picked.length === 0 || picked.length > 20}
+            onClick={() => router.push(`/print/candidates?ids=${picked.map((p) => p.id).join(",")}${reportFor.trim() ? `&for=${encodeURIComponent(reportFor.trim())}` : ""}`)}>
+            <FileText className="size-4" aria-hidden />{t.pt.companyReport}
+          </Button>
+          {picked.length > 0 && <Button type="button" variant="ghost" onClick={() => setPicked([])}>{t.pt.clear}</Button>}
+          {picked.length > 20 && <p className="w-full text-xs text-amber-800">{fmt(t.pt.selectMax, { n: 20 })}</p>}
+        </Card>
+      )}
 
       {error && <Alert tone="danger">{error} <button className="font-semibold underline" onClick={() => load(null)}>{t.common.retry}</button></Alert>}
 
@@ -198,7 +223,11 @@ function CandidatesView() {
           {/* Cards: the whole card opens the candidate. Always used on phones. */}
           <ul className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3", view === "table" && "md:hidden")} aria-label={t.cand.title}>
             {items.map((c) => (
-              <li key={c.id} className="min-w-0">
+              <li key={c.id} className="relative min-w-0">
+                {selecting && (
+                  <input type="checkbox" className="absolute end-3 top-3 z-10 size-5" checked={isPicked(c.id)} onChange={() => flip(c.id, fullName(c))}
+                    aria-label={fmt(t.pt.choose, { name: fullName(c) })} data-testid="pick-candidate" />
+                )}
                 <Link
                   href={`/candidates/${c.id}`} data-testid="candidate-card" onClick={remember}
                   className="flex h-full min-w-0 flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-card transition-colors hover:border-navy-900/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
@@ -240,6 +269,7 @@ function CandidatesView() {
               <table className="w-full text-sm">
                 <thead className="bg-brand-50 text-start text-xs uppercase tracking-wide text-slate-600">
                   <tr>
+                    {selecting && <th scope="col" className="w-10 px-4 py-3"><span className="sr-only">{t.pt.select}</span></th>}
                     <th scope="col" className="w-16 px-4 py-3 text-start font-semibold"><span className="sr-only">{t.photo.title}</span></th>
                     {[t.cand.fileNo, t.cand.name, t.cand.sex, t.cand.colProfession, t.cand.colPassport, ...(showApps ? [t.rec.colEmployer] : []), t.cand.created].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-semibold">{h}</th>)}
                   </tr>
@@ -247,6 +277,7 @@ function CandidatesView() {
                 <tbody className="divide-y divide-slate-100">
                   {items.map((c) => (
                     <tr key={c.id} className="hover:bg-brand-50/60">
+                      {selecting && <td className="px-4 py-2"><input type="checkbox" className="size-5" checked={isPicked(c.id)} onChange={() => flip(c.id, fullName(c))} aria-label={fmt(t.pt.choose, { name: fullName(c) })} /></td>}
                       <td className="px-4 py-2"><CandidateAvatar candidateId={c.id} photoId={c.photoId} name={fullName(c)} className="size-11 text-sm" /></td>
                       <td className="px-4 py-3"><span className="ltr-iso font-mono text-xs">{c.fileNo}</span></td>
                       <td className="px-4 py-3"><Link href={`/candidates/${c.id}`} onClick={remember} className="font-medium text-navy-900 underline-offset-2 hover:underline">{fullName(c)}</Link></td>

@@ -1530,6 +1530,54 @@ try {
   assert.equal(await bob.getByTestId("report").count(), 0, "bob has no report:view");
   ok("the monthly report shows confirmed spending per category and the work done; staff without report access are refused");
 
+  // ------------------------------------------------------------------ 27. PRINTING: agreement, receipt, invoice, company report
+  await owner.goto(detailUrl);
+  const pso = owner.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await pso.getByTestId("print-receipt").first().click();
+  await owner.waitForURL(/\/print\/service-order\/.+doc=receipt/);
+  const rcpt = owner.getByTestId("print-sheet");
+  await rcpt.getByTestId("receipt-amount").getByText("200.00 EUR").waitFor();
+  await rcpt.getByText("Paid in full", { exact: true }).waitFor();
+  await rcpt.getByTestId("print-logo").waitFor();
+  await rcpt.getByText("Peliçeria, Rruga 5 Maji, City Garden Residence", { exact: true }).waitFor();
+  assert.equal(await rcpt.getByTestId("not-confirmed").count(), 0, "a confirmed payment prints as a receipt");
+  await owner.screenshot({ path: `${shotDir}/49-print-receipt.png`, fullPage: true });
+  await a11y(owner, "printed receipt");
+  await owner.goto(detailUrl);
+  await pso.getByTestId("print-agreement").click();
+  await owner.waitForURL(/doc=agreement/);
+  await owner.getByTestId("agreement-price").getByText("500.00 EUR").waitFor();
+  await owner.getByTestId("print-sheet").getByText("Paid in full", { exact: true }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/50-print-agreement.png`, fullPage: true });
+  ok("the service agreement and payment receipts print with the company logo, office address and the locked price");
+
+  await owner.goto(`${BASE}/finance`);
+  const pdoc = owner.getByTestId("fin-doc").filter({ hasText: "Placement fee, demo candidate" });
+  await pdoc.getByRole("button").first().click();
+  await pdoc.getByTestId("print-doc").click();
+  await owner.waitForURL(/\/print\/invoice\//);
+  await owner.getByTestId("invoice-total").getByText(/1,500\.00 EUR/).waitFor();
+  await owner.getByTestId("invoice-party").getByText("Kathmandu Manpower (demo)").waitFor();
+  assert.equal(await owner.getByTestId("not-final").count(), 0, "a posted invoice is final");
+  await owner.screenshot({ path: `${shotDir}/51-print-invoice.png`, fullPage: true });
+  ok("a posted invoice prints with its lines and total");
+
+  await owner.goto(`${BASE}/candidates`);
+  await owner.getByTestId("select-mode").click();
+  const picks = owner.getByTestId("pick-candidate");
+  await picks.nth(0).check();
+  await picks.nth(1).check();
+  await owner.getByTestId("selection-bar").getByText("2 selected").waitFor();
+  await owner.getByLabel("Company name on the report (optional)").fill("Sunrise Construction");
+  await owner.getByRole("button", { name: "Company report" }).click();
+  await owner.waitForURL(/\/print\/candidates\?ids=/);
+  await owner.getByText("2 candidates proposed to Sunrise Construction").waitFor();
+  assert.equal(await owner.getByTestId("report-row").count(), 2);
+  assert.equal(await owner.getByTestId("report-table").getByText(/@|\+\d{6,}/).count(), 0, "the company report never shows e-mail or phone");
+  await owner.screenshot({ path: `${shotDir}/52-print-company-report.png`, fullPage: true });
+  await a11y(owner, "company report");
+  ok("chosen candidates print as a company report with photos and no contact details");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

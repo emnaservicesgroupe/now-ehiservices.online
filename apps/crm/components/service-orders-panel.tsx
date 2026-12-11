@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, Input, Select, StatusChip } from "@globe-bridge/ui";
 import { api } from "@/lib/api";
@@ -92,6 +93,7 @@ function OrderCard({ order, cash, canEdit, canConfirm, isOwner, onChanged }: {
           {o.status === "cancelled" && <StatusChip tone="done">{t.sv.status.cancelled}</StatusChip>}
           {!o.priceSet && <span data-testid="price-not-set"><StatusChip tone="warning">{t.sv.priceNotSet}</StatusChip></span>}
           {o.paidInFull && <span data-testid="paid-in-full"><StatusChip tone="success">{t.sv.paidInFull}</StatusChip></span>}
+          {o.status !== "cancelled" && <Link href={`/print/service-order/${o.id}?doc=agreement`} className="text-sm font-medium text-navy-700 underline" data-testid="print-agreement">{t.pt.printAgreement}</Link>}
         </div>
       </div>
 
@@ -118,6 +120,7 @@ function OrderCard({ order, cash, canEdit, canConfirm, isOwner, onChanged }: {
               {p.status === "confirmed"
                 ? <StatusChip tone="success">{fmt(t.sv.confirmedBy, { name: p.confirmedByName ?? "—" })}</StatusChip>
                 : <StatusChip tone="warning">{t.sv.waiting}</StatusChip>}
+              {p.status === "confirmed" && <Link href={`/print/service-order/${o.id}?doc=receipt&payment=${p.id}`} className="text-sm font-medium text-navy-700 underline" data-testid="print-receipt">{t.pt.printReceipt}</Link>}
               {p.status === "recorded" && canConfirm && (
                 <Button variant="ghost" loading={busy} onClick={() => confirm(p.id, p.version)} data-testid="confirm-payment">{t.sv.confirm}</Button>
               )}
