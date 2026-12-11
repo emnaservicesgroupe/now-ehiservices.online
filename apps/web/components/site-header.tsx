@@ -17,6 +17,7 @@ export function SiteHeader({ locale, d }: { locale: Locale; d: Dict }) {
   const links = [
     { href: base, label: d.nav.home, exact: true },
     { href: `${base}/jobs`, label: d.nav.jobs },
+    { href: `${base}/visas`, label: d.nav.visas },
     { href: `${base}/services`, label: d.nav.services },
     { href: `${base}/employers`, label: d.nav.employers },
     { href: `${base}/agencies`, label: d.nav.agencies },

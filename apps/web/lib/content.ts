@@ -8,14 +8,27 @@ export type Interest = (typeof INTERESTS)[number];
 
 type Service = { id: Interest; title: string; body: string };
 
+/** Destinations on the visa page (and the `?visa=` value the contact form understands). */
+export const VISAS = ["qatar", "oman", "armenia", "europe", "canada"] as const;
+export type Visa = (typeof VISAS)[number];
+type VisaItem = { id: Visa; title: string; body: string; badge?: string };
+
+/** Public business contact details, as printed on the company's flyers. */
+export const CONTACT = {
+  email: "info@globebridgesolutions.cloud",
+  whatsapp: "+355 68 445 1527",
+  whatsappHref: "https://wa.me/355684451527",
+  address: "Peliçeria, Rruga 5 Maji, City Garden Residence, Tirana, Albania",
+} as const;
+
 const en = {
   brand: "Globe Bridge Solutions",
   tagline: "International recruitment & visa support",
-  nav: { home: "Home", jobs: "Jobs", services: "Services", employers: "For employers", agencies: "For agencies", about: "About", contact: "Contact", cta: "Get in touch", menu: "Menu", close: "Close", primary: "Primary", language: "العربية" },
-  meta: { homeTitle: "Globe Bridge Solutions — International recruitment & visa support", homeDesc: "Recruitment and visa support for workers and employers: Albania, Romania, Canada job search and European tourist visas.", servicesTitle: "Services", employersTitle: "For employers", agenciesTitle: "For recruitment agencies", aboutTitle: "About us", contactTitle: "Contact us", privacyTitle: "Privacy notice", jobsTitle: "Open jobs" },
+  nav: { home: "Home", jobs: "Jobs", visas: "Visas", services: "Services", employers: "For employers", agencies: "For agencies", about: "About", contact: "Contact", cta: "Get in touch", menu: "Menu", close: "Close", primary: "Primary", language: "العربية" },
+  meta: { homeTitle: "Globe Bridge Solutions — International recruitment & visa support", homeDesc: "Recruitment and visa support for workers and employers: jobs in Albania and Poland, visa services for Qatar, Oman, Armenia and Europe, and information on Canada.", servicesTitle: "Services", employersTitle: "For employers", agenciesTitle: "For recruitment agencies", aboutTitle: "About us", contactTitle: "Contact us", privacyTitle: "Privacy notice", jobsTitle: "Open jobs", visasTitle: "Visa services" },
   home: {
-    eyebrow: "Recruitment · Visas · Documentation",
-    title: "A clear path from application to arrival",
+    eyebrow: "People · Opportunities · A stronger tomorrow",
+    title: "Bridging people to a brighter future",
     lead: "We help workers, employers and partner agencies move through international recruitment and visa procedures in an organised, documented way.",
     ctaPrimary: "Tell us what you need", ctaSecondary: "See our services",
     servicesTitle: "What we do", servicesLead: "Each destination follows its own rules. We handle your file according to the procedure that actually applies to you.",
@@ -36,6 +49,16 @@ const en = {
       { t: "Recruitment agencies", b: "Partner agencies that want a reliable channel for their candidates.", href: "agencies" },
     ],
     closingTitle: "Ready to start?", closingBody: "Send us a short message. A member of our team will get back to you.", closingCta: "Contact us",
+    pillarsTitle: "What Globe Bridge brings together", pillarsLead: "International recruitment and visa services from our office in Tirana, Albania.",
+    pillars: [
+      { t: "Recruitment", s: "Talent across borders", b: "We match workers with employers that have real vacancies, and keep one documented file for every candidate." },
+      { t: "Visa services", s: "Your journey, our support", b: "Guidance and file preparation for the visa route that applies to your destination." },
+      { t: "Global mobility", s: "Work · Live · Grow", b: "Support from the job offer through permits, travel and the first weeks at work." },
+      { t: "Business solutions", s: "Partnering for success", b: "A reliable recruitment channel for employers and partner agencies, with terms agreed in writing." },
+    ],
+    signAlt: "Globe Bridge Solutions SHPK sign: People, Opportunities, A Stronger Tomorrow. Bridging People to a Brighter Future. Tirana, Albania.",
+    visasTitle: "Visa services", visasLead: "Qatar, Oman, Armenia, European national routes and information on Canada.", visasCta: "All visa services",
+    jobsTitle: "Looking for work?", jobsBody: "See the jobs our partner employers have asked us to fill in Albania, Poland and elsewhere.", jobsCta: "See open jobs",
   },
   services: {
     title: "Our services",
@@ -49,6 +72,22 @@ const en = {
     ] satisfies Service[],
     note: "Procedures and requirements are set by the authorities of each country and change over time. We confirm the current requirements for your case before you pay for or submit anything.",
     cta: "Ask about this service",
+    docsTitle: "Documents usually needed to work in Albania",
+    docsLead: "Prepare these early. We check your file and tell you if anything else applies to your case.",
+    docs: ["Valid passport", "CV in English", "Passport-size photo", "Certificates of qualification or experience", "Birth certificate", "Short video introducing yourself in English", "Short video of you doing the work"],
+  },
+  visas: {
+    title: "Visa services",
+    lead: "We guide you through the visa procedure that applies to your destination and help you prepare a complete file.",
+    enquire: "Enquire now",
+    items: [
+      { id: "qatar", title: "Qatar", body: "Guidance on the visa route that fits your purpose, the document checklist, and review of your file before it is submitted." },
+      { id: "oman", title: "Oman", body: "Guidance on the visa route that fits your purpose, the document checklist, and review of your file before it is submitted." },
+      { id: "armenia", title: "Armenia", body: "Guidance on entry and visa requirements for your nationality, the document checklist, and review of your file." },
+      { id: "europe", title: "Europe — national routes", body: "Support with the national (long-stay) visa routes of European countries: which route applies to you, what to prepare, and a check of your file." },
+      { id: "canada", title: "Canada", badge: "Information & referral only", body: "We explain the general routes and, where appropriate, refer you to a licensed professional. We do not prepare or submit Canadian immigration applications." },
+    ] satisfies VisaItem[],
+    note: "Visas are decided by the authorities of each country. Requirements depend on your nationality and purpose and change over time; we confirm them for your case before you pay for or submit anything.",
   },
   employers: {
     title: "For employers",
@@ -95,7 +134,9 @@ const en = {
     prev: "Previous", next: "Next", pageOf: "Page {p} of {n}", unavailable: "The job list cannot be loaded right now. Please try again later.",
     applyMessage: "I would like to apply for: {title} ({place}). Job reference {ref}.",
   },
+  reach: { title: "Other ways to reach us", email: "Email", whatsapp: "WhatsApp", office: "Office" },
   contact: {
+    visaMessage: "Visa enquiry: {country}.",
     title: "Contact us",
     lead: "Tell us what you need and we will get back to you. This form is the fastest way to reach us.",
     interest: "I am interested in", name: "Full name", email: "Email", phone: "Phone / WhatsApp (optional)", country: "Country of residence (optional)", message: "Message (optional)",
@@ -126,11 +167,11 @@ type Dict = typeof en;
 const ar: Dict = {
   brand: "غلوب بريدج سوليوشنز",
   tagline: "التوظيف الدولي ودعم التأشيرات",
-  nav: { home: "الرئيسية", jobs: "الوظائف", services: "خدماتنا", employers: "للشركات", agencies: "للوكالات", about: "من نحن", contact: "تواصل معنا", cta: "تواصل معنا", menu: "القائمة", close: "إغلاق", primary: "التنقل الرئيسي", language: "English" },
-  meta: { homeTitle: "غلوب بريدج سوليوشنز — التوظيف الدولي ودعم التأشيرات", homeDesc: "خدمات التوظيف ودعم التأشيرات للعمال وأصحاب العمل: ألبانيا ورومانيا والبحث عن عمل في كندا وتأشيرات السياحة الأوروبية.", servicesTitle: "خدماتنا", employersTitle: "للشركات وأصحاب العمل", agenciesTitle: "لوكالات التوظيف", aboutTitle: "من نحن", contactTitle: "تواصل معنا", privacyTitle: "إشعار الخصوصية", jobsTitle: "الوظائف المتاحة" },
+  nav: { home: "الرئيسية", jobs: "الوظائف", visas: "التأشيرات", services: "خدماتنا", employers: "للشركات", agencies: "للوكالات", about: "من نحن", contact: "تواصل معنا", cta: "تواصل معنا", menu: "القائمة", close: "إغلاق", primary: "التنقل الرئيسي", language: "English" },
+  meta: { homeTitle: "غلوب بريدج سوليوشنز — التوظيف الدولي ودعم التأشيرات", homeDesc: "خدمات التوظيف ودعم التأشيرات للعمال وأصحاب العمل: وظائف في ألبانيا وبولندا، وخدمات تأشيرات قطر وعُمان وأرمينيا وأوروبا، ومعلومات عن كندا.", servicesTitle: "خدماتنا", employersTitle: "للشركات وأصحاب العمل", agenciesTitle: "لوكالات التوظيف", aboutTitle: "من نحن", contactTitle: "تواصل معنا", privacyTitle: "إشعار الخصوصية", jobsTitle: "الوظائف المتاحة", visasTitle: "خدمات التأشيرات" },
   home: {
-    eyebrow: "التوظيف · التأشيرات · الوثائق",
-    title: "طريق واضح من التقديم إلى الوصول",
+    eyebrow: "الناس · الفرص · غدٌ أقوى",
+    title: "نبني جسرًا بين الناس ومستقبل أكثر إشراقًا",
     lead: "نساعد العمال وأصحاب العمل والوكالات الشريكة على اجتياز إجراءات التوظيف الدولي والتأشيرات بطريقة منظمة وموثّقة.",
     ctaPrimary: "أخبرنا بما تحتاجه", ctaSecondary: "اطّلع على خدماتنا",
     servicesTitle: "ما نقوم به", servicesLead: "لكل وجهة قواعدها الخاصة. نتعامل مع ملفك وفق الإجراء الذي ينطبق عليك فعلًا.",
@@ -151,6 +192,16 @@ const ar: Dict = {
       { t: "وكالات التوظيف", b: "وكالات شريكة تريد قناة موثوقة لمترشحيها.", href: "agencies" },
     ],
     closingTitle: "هل أنت مستعد للبدء؟", closingBody: "أرسل لنا رسالة قصيرة وسيعود إليك أحد أعضاء فريقنا.", closingCta: "تواصل معنا",
+    pillarsTitle: "ما تجمعه غلوب بريدج", pillarsLead: "خدمات التوظيف الدولي والتأشيرات من مكتبنا في تيرانا، ألبانيا.",
+    pillars: [
+      { t: "التوظيف", s: "كفاءات عبر الحدود", b: "نطابق العمال مع أصحاب عمل لديهم شواغر حقيقية، ونحتفظ بملف موثّق واحد لكل مترشح." },
+      { t: "خدمات التأشيرات", s: "رحلتك، ودعمنا", b: "إرشاد وتجهيز للملف وفق مسار التأشيرة المنطبق على وجهتك." },
+      { t: "التنقل الدولي", s: "اعمل · عِش · انمُ", b: "مرافقة من عرض العمل مرورًا بالتصاريح والسفر حتى الأسابيع الأولى في العمل." },
+      { t: "حلول الأعمال", s: "شراكة من أجل النجاح", b: "قناة توظيف موثوقة للشركات والوكالات الشريكة، بشروط متفق عليها كتابيًا." },
+    ],
+    signAlt: "لافتة غلوب بريدج سوليوشنز SHPK: الناس، الفرص، غدٌ أقوى. نبني جسرًا بين الناس ومستقبل أكثر إشراقًا. تيرانا، ألبانيا.",
+    visasTitle: "خدمات التأشيرات", visasLead: "قطر وعُمان وأرمينيا والمسارات الوطنية الأوروبية، ومعلومات عن كندا.", visasCta: "كل خدمات التأشيرات",
+    jobsTitle: "تبحث عن عمل؟", jobsBody: "اطّلع على الوظائف التي طلبت منا الشركات الشريكة شغلها في ألبانيا وبولندا وغيرهما.", jobsCta: "عرض الوظائف المتاحة",
   },
   services: {
     title: "خدماتنا",
@@ -164,6 +215,22 @@ const ar: Dict = {
     ] satisfies Service[],
     note: "الإجراءات والمتطلبات تحددها سلطات كل دولة وتتغير مع الوقت. نؤكد لك المتطلبات الحالية لحالتك قبل أن تدفع أو تقدّم أي شيء.",
     cta: "اسأل عن هذه الخدمة",
+    docsTitle: "الوثائق المطلوبة عادةً للعمل في ألبانيا",
+    docsLead: "جهّزها مبكرًا. نراجع ملفك ونخبرك إن كان هناك ما يلزم غيرها في حالتك.",
+    docs: ["جواز سفر ساري المفعول", "سيرة ذاتية بالإنجليزية", "صورة شخصية بمقاس جواز السفر", "شهادات المؤهلات أو الخبرة", "شهادة الميلاد", "فيديو قصير تعرّف فيه بنفسك بالإنجليزية", "فيديو قصير لك أثناء العمل"],
+  },
+  visas: {
+    title: "خدمات التأشيرات",
+    lead: "نرشدك في إجراء التأشيرة المنطبق على وجهتك ونساعدك على تجهيز ملف كامل.",
+    enquire: "استفسر الآن",
+    items: [
+      { id: "qatar", title: "قطر", body: "إرشاد حول مسار التأشيرة المناسب لغرضك، وقائمة الوثائق، ومراجعة ملفك قبل تقديمه." },
+      { id: "oman", title: "عُمان", body: "إرشاد حول مسار التأشيرة المناسب لغرضك، وقائمة الوثائق، ومراجعة ملفك قبل تقديمه." },
+      { id: "armenia", title: "أرمينيا", body: "إرشاد حول شروط الدخول والتأشيرة لجنسيتك، وقائمة الوثائق، ومراجعة ملفك." },
+      { id: "europe", title: "أوروبا — المسارات الوطنية", body: "دعم في مسارات التأشيرة الوطنية (الإقامة الطويلة) للدول الأوروبية: أي مسار ينطبق عليك، وما الذي تجهّزه، ومراجعة ملفك." },
+      { id: "canada", title: "كندا", badge: "معلومات وإحالة فقط", body: "نشرح المسارات العامة، ونحيلك عند الاقتضاء إلى مختص مرخَّص. لا نُعدّ طلبات الهجرة الكندية ولا نقدّمها." },
+    ] satisfies VisaItem[],
+    note: "تقرر سلطات كل دولة منح التأشيرات. تختلف المتطلبات بحسب جنسيتك وغرض السفر وتتغير مع الوقت، ونؤكدها لك حسب حالتك قبل أن تدفع أو تقدّم أي شيء.",
   },
   employers: {
     title: "للشركات وأصحاب العمل",
@@ -210,7 +277,9 @@ const ar: Dict = {
     prev: "السابق", next: "التالي", pageOf: "صفحة {p} من {n}", unavailable: "تعذّر تحميل قائمة الوظائف حاليًا. يرجى المحاولة لاحقًا.",
     applyMessage: "أرغب في التقديم على: {title} ({place}). مرجع الوظيفة {ref}.",
   },
+  reach: { title: "طرق أخرى للتواصل معنا", email: "البريد الإلكتروني", whatsapp: "واتساب", office: "المكتب" },
   contact: {
+    visaMessage: "استفسار عن تأشيرة: {country}.",
     title: "تواصل معنا",
     lead: "أخبرنا بما تحتاجه وسنعود إليك. هذا النموذج أسرع طريقة للوصول إلينا.",
     interest: "أنا مهتم بـ", name: "الاسم الكامل", email: "البريد الإلكتروني", phone: "الهاتف / واتساب (اختياري)", country: "بلد الإقامة (اختياري)", message: "الرسالة (اختياري)",

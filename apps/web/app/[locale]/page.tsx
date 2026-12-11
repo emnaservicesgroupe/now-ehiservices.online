@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ShieldAlert } from "lucide-react";
+import { VisaCards } from "@/components/visa-cards";
 import { dictFor, titled, type PageProps } from "@/lib/page";
 
 export const generateMetadata = titled((d) => d.meta.homeTitle, "");
@@ -48,14 +49,52 @@ export default async function Home({ params }: PageProps) {
         </ul>
       </section>
 
-      {/* Process */}
+      {/* Brand pillars (from the company's sign) */}
+      <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_1.1fr]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static asset under CSP img-src 'self' */}
+        <img src="/brand/sign.webp" alt={h.signAlt} width={900} height={900} loading="lazy" decoding="async" className="w-full rounded-lg shadow-card" />
+        <div>
+          <h2 className="text-2xl font-semibold text-navy-900 sm:text-3xl">{h.pillarsTitle}</h2>
+          <p className="mt-2 text-slate-700">{h.pillarsLead}</p>
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+            {h.pillars.map((p) => (
+              <li key={p.t} className="rounded-lg border border-slate-200 p-4 shadow-card">
+                <h3 className="font-semibold text-navy-900">{p.t}</h3>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gold-700">{p.s}</p>
+                <p className="mt-2 text-sm text-slate-700">{p.b}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Visa destinations (from the company's flyers) */}
       <section className="bg-brand-50">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div><h2 className="text-2xl font-semibold text-navy-900 sm:text-3xl">{h.visasTitle}</h2><p className="mt-2 max-w-2xl text-slate-700">{h.visasLead}</p></div>
+            <Link href={`${base}/visas`} className="inline-flex min-h-11 shrink-0 items-center gap-1 font-medium text-navy-900 underline decoration-gold-500 decoration-2 underline-offset-4">{h.visasCta}<ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden /></Link>
+          </div>
+          <div className="mt-8"><VisaCards locale={locale} d={d} compact /></div>
+        </div>
+      </section>
+
+      {/* Jobs */}
+      <section className="mx-auto max-w-6xl px-4 pt-14 sm:px-6">
+        <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-slate-200 p-6 shadow-card sm:flex-row sm:items-center">
+          <div><h2 className="text-xl font-semibold text-navy-900">{h.jobsTitle}</h2><p className="mt-1 text-slate-700">{h.jobsBody}</p></div>
+          <Link href={`${base}/jobs`} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-md bg-navy-900 px-6 font-semibold text-white hover:bg-navy-800">{h.jobsCta}<ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden /></Link>
+        </div>
+      </section>
+
+      {/* Process */}
+      <section>
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <h2 className="text-2xl font-semibold text-navy-900 sm:text-3xl">{h.stepsTitle}</h2>
           <p className="mt-2 max-w-2xl text-slate-700">{h.stepsLead}</p>
           <ol className="mt-8 grid gap-4 md:grid-cols-5">
             {h.steps.map((s, i) => (
-              <li key={s.t} className="rounded-lg bg-white p-5 shadow-card">
+              <li key={s.t} className="rounded-lg border border-slate-200 bg-white p-5 shadow-card">
                 <span className="grid size-9 place-items-center rounded-full bg-navy-900 text-sm font-semibold text-white" aria-hidden>{i + 1}</span>
                 <h3 className="mt-3 text-base font-semibold text-navy-900">{s.t}</h3>
                 <p className="mt-1 text-sm text-slate-700">{s.b}</p>

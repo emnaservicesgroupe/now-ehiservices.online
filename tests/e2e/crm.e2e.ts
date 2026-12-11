@@ -513,7 +513,7 @@ try {
   const vis = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const w = await vis.newPage();
   await w.goto(`${WEB}/en`);
-  await w.getByRole("heading", { level: 1, name: "A clear path from application to arrival" }).waitFor();
+  await w.getByRole("heading", { level: 1, name: "Bridging people to a brighter future" }).waitFor();
   assert.equal(await w.locator("html").getAttribute("lang"), "en");
   await w.screenshot({ path: `${shotDir}/11-site-home-en.png`, fullPage: true });
   await a11y(w, "website home (EN)");
@@ -523,18 +523,32 @@ try {
   assert.ok(!/\b\d{2,}\s*(\+|%)/.test(bodyText) && !/testimonial|trusted by|\d+\s+years/i.test(bodyText), "no invented statistics or testimonials");
   ok("website home renders, states what the company does NOT promise, and contains no invented statistics/testimonials");
 
-  for (const p of ["services", "employers", "agencies", "about", "privacy", "contact"]) {
+  for (const p of ["services", "visas", "employers", "agencies", "about", "privacy", "contact"]) {
     await w.goto(`${WEB}/en/${p}`);
     await w.locator("h1").first().waitFor();
     await a11y(w, `website /${p} (EN)`);
   }
+  // visa services (from the flyers): five destinations, "Enquire now" prefills the contact form; contact details shown
+  await w.goto(`${WEB}/en/visas`);
+  assert.equal(await w.getByTestId("visa-card").count(), 5, "Qatar, Oman, Armenia, Europe and Canada");
+  await w.getByText("Information & referral only").waitFor();
+  await w.getByRole("link", { name: "Enquire now: Qatar" }).click();
+  await w.waitForURL(/\/en\/contact\?visa=qatar/);
+  assert.equal(await w.locator("#message").inputValue(), "Visa enquiry: Qatar.");
+  const reach = await w.getByTestId("contact-details").first().innerText();
+  assert.ok(reach.includes("info@globebridgesolutions.cloud") && reach.includes("+355 68 445 1527") && reach.includes("City Garden Residence"), "email, WhatsApp and office address on the contact page");
+  await a11y(w, "website contact with a visa enquiry (EN)");
+  ok("visa page lists the five destinations; Enquire now opens the contact form with the destination; contact details are shown");
+
   await w.goto(`${WEB}/ar`);
   assert.equal(await w.locator("html").getAttribute("dir"), "rtl");
-  await w.getByRole("heading", { level: 1, name: "طريق واضح من التقديم إلى الوصول" }).waitFor();
+  await w.getByRole("heading", { level: 1, name: "نبني جسرًا بين الناس ومستقبل أكثر إشراقًا" }).waitFor();
   await w.screenshot({ path: `${shotDir}/12-site-home-ar-rtl.png`, fullPage: true });
   await a11y(w, "website home (AR, RTL)");
   await w.goto(`${WEB}/ar/services`);
   await a11y(w, "website services (AR, RTL)");
+  await w.goto(`${WEB}/ar/visas`);
+  await a11y(w, "website visas (AR, RTL)");
   ok("Arabic website is RTL, translated and accessible");
 
   // language switch keeps the page
@@ -602,7 +616,7 @@ try {
   await mp.getByRole("button", { name: "القائمة" }).click();
   await mp.getByRole("link", { name: "خدماتنا" }).first().click();
   await mp.waitForURL(`${WEB}/ar/services`);
-  for (const p of ["/ar", "/ar/services", "/ar/contact", "/en", "/en/contact"]) {
+  for (const p of ["/ar", "/ar/services", "/ar/visas", "/ar/contact", "/en", "/en/visas", "/en/contact"]) {
     await mp.goto(`${WEB}${p}`);
     const ov = await mp.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(ov <= 1, `no horizontal scroll on mobile ${p} (overflow ${ov}px)`);
