@@ -46,7 +46,7 @@ try {
     await db.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail) VALUES ($1,'job.created','job',$2,$3)",
       [creator, r.rows[0].id, JSON.stringify({ employerId, status: "draft", source: "flyer-seed", key: j.key })]);
     added++;
-    console.log(`added ${j.title} (draft)${j.needsReview ? `  ⚠ review before publishing: ${j.needsReview}` : ""}`);
+    console.log(`added ${j.title} (draft)`);
   }
   await db.query("COMMIT");
   console.log(`${added} draft job(s) added. Review and publish them in CRM → Jobs.`);

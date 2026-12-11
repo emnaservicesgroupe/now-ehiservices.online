@@ -5,6 +5,7 @@
  *
  * Where a flyer is silent the field stays null (city, gross/net, meals, hours) rather than guessed.
  * `salaryPublic` is true because every flyer prints its salary.
+ * Owner's decision (2026-12-11): the public wording carries no nationality or sex limits; those stay out of the job text.
  */
 export type FlyerJob = {
   key: string;            // stable id, used to skip a job that was already loaded
@@ -14,8 +15,6 @@ export type FlyerJob = {
   hoursPerWeek: number | null; accommodation: boolean | null; meals: boolean | null;
   eligibility: "inside" | "outside" | "both";
   description: string;
-  /** Flyer text that restricts applicants by nationality or sex: staff must confirm it before publishing. */
-  needsReview?: string;
 };
 
 const eur = (min: number, max = min) => ({ salaryMin: min, salaryMax: max, currency: "EUR", grossNet: null });
@@ -34,10 +33,8 @@ export const FLYER_JOBS: FlyerJob[] = [
       "Pay: 24 PLN net per hour during training, then 24 to 32 PLN net per hour depending on performance; about 5,200 to 8,500 PLN net per month. Paid by the 15th of the following month; an advance is possible after one week.",
       "Hours: at least 200 hours a month (usually 220 to 240). Permanent or rotational work possible.",
       "Accommodation: rooms for 2 to 4 people, 750 PLN per month, transport to and from work provided. Support with employment and residence legalisation in Poland.",
-      "Requirements: good physical fitness and manual skills, able to work standing and on night shifts, communicative English.",
-      "Applicants: nationals of Asian countries (Bangladesh, India, Nepal, Sri Lanka, Philippines, Vietnam, Indonesia, Pakistan, Uzbekistan, Kyrgyzstan, Kazakhstan, Tajikistan, Malaysia, Thailand, Mongolia, Myanmar and other selected Asian nationalities).",
-    ].join("\n\n"),
-    needsReview: "Restricted to listed Asian nationalities." },
+      "Requirements: good physical fitness and manual skills, able to work standing and on night shifts, communicative English."
+    ].join("\n\n") },
   { key: "sign-maker-shkoder", title: "3D letter sign maker", titleAr: "صانع لافتات بحروف ثلاثية الأبعاد", country: "AL", city: "Shkodër", positions: 1, ...eur(600, 750),
     hoursPerWeek: null, accommodation: true, meals: true, eligibility: "both",
     description: [
@@ -46,8 +43,7 @@ export const FLYER_JOBS: FlyerJob[] = [
     ].join("\n\n") },
   { key: "nannies", title: "Experienced nanny", titleAr: "مربية أطفال ذات خبرة", country: "AL", city: null, positions: 3, ...eur(600),
     hoursPerWeek: null, accommodation: true, meals: null, eligibility: "outside",
-    description: "3 experienced nannies. English-speaking, with good childcare experience. Salary €600 per month, accommodation provided, plus €100 per month food allowance.\n\nApplicants: Filipino women.",
-    needsReview: "Restricted by nationality and sex (Filipino women)." },
+    description: "3 experienced nannies. English-speaking, with good childcare experience. Salary €600 per month, accommodation provided, plus €100 per month food allowance." },
   { key: "garden-worker", title: "Garden worker", titleAr: "عامل حدائق", country: "AL", city: null, positions: 1, ...eur(600),
     hoursPerWeek: null, accommodation: true, meals: true, eligibility: "both",
     description: "Garden worker in Albania. Salary €600 per month; accommodation and food provided by the company.\n\nRequirements: gardening experience is an advantage; motivation and willingness to work; reliability and punctuality; ability to work in a team." },
@@ -65,16 +61,13 @@ export const FLYER_JOBS: FlyerJob[] = [
     description: "10 seamstresses in Lezhë, Albania. €500 per month, accommodation provided plus €100 food allowance, one day off per week. Experience preferred." },
   { key: "elder-caregiver-tirana", title: "Elder caregiver", titleAr: "مقدّم رعاية لكبار السن", country: "AL", city: "Tirana", positions: 1, ...eur(800),
     hoursPerWeek: 40, accommodation: true, meals: true, eligibility: "outside",
-    description: "Elder caregiver in Tirana. €800 per month, 8 hours a day, accommodation and one meal a day.\n\nApplicants: Indonesian or Filipino nationality.",
-    needsReview: "Restricted by nationality (Indonesian or Filipino)." },
+    description: "Elder caregiver in Tirana. €800 per month, 8 hours a day, accommodation and one meal a day." },
   { key: "beauty-specialist-shkoder", title: "Beauty salon specialist", titleAr: "أخصائية صالون تجميل", country: "AL", city: "Shkodër", positions: 1, ...eur(800),
     hoursPerWeek: 40, accommodation: true, meals: true, eligibility: "outside",
-    description: "Beauty salon specialist in Shkodër. €800 per month, 8 hours a day, accommodation and one meal a day.\n\nApplicants: Filipino nationality.",
-    needsReview: "Restricted by nationality (Filipino)." },
+    description: "Beauty salon specialist in Shkodër. €800 per month, 8 hours a day, accommodation and one meal a day." },
   { key: "marble-cnc-tirana", title: "Marble CNC operator (Donatoni Jet 635)", titleAr: "مشغّل آلة رخام CNC (دوناتوني Jet 635)", country: "AL", city: "Tirana", positions: 1, ...eur(1000),
     hoursPerWeek: 40, accommodation: true, meals: true, eligibility: "outside",
-    description: "Operator for a Donatoni Jet 635 CNC (2017) cutting marble, in Tirana. €1,000 per month, 8 hours a day, accommodation and one meal a day.\n\nApplicants: Indonesian or Filipino nationality.",
-    needsReview: "Restricted by nationality (Indonesian or Filipino)." },
+    description: "Operator for a Donatoni Jet 635 CNC (2017) cutting marble, in Tirana. €1,000 per month, 8 hours a day, accommodation and one meal a day." },
   { key: "welding-laser-assistant", title: "Welding and laser machine assistant", titleAr: "مساعد لحام وماكينات ليزر", country: "AL", city: null, positions: 2, ...eur(600),
     hoursPerWeek: 40, accommodation: null, meals: null, eligibility: "both",
     description: "1 to 2 workers. €600 per month, 40 hours a week. No experience required: training on the welding and laser machines is provided. During the first year a raise of €50 is possible every 3 months, depending on performance and progress. We are looking for serious, committed workers who are ready to learn." },
