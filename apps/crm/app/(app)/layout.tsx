@@ -18,7 +18,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { setOpen(false); }, [path]);
   // The company logo (owner sets it on the dashboard) sits above the CRM name once there is one.
-  const authed = state.status === "authed";
+  // Business data loads only once the session is unlocked: a new account still setting up two-factor gets 403 until then.
+  const authed = state.status === "authed" && (!state.me.mfa.required || state.me.mfa.passed);
   const [entityId, setEntityId] = useState<string | null>(null);
   useEffect(() => {
     if (!authed) return;
