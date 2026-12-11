@@ -19,7 +19,7 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 | A — safe sharing with employers (cancel mid-send, withdrawn consent, hidden name/phone/e-mail everywhere) | Sharing, hiding e-mail/phone and employer portal exist (migrations 0031, 0033). The prompt's **regression list has not been run against them** | Write the failing-first tests for each listed case, then fix what fails |
 | B — AI candidate intake (OCR, review screen, no overwriting human text) | Not started (INT-01…05) | Intake service with a mock provider first; real providers only with owner consent per document type |
 | C — public application form (draft, server-side completeness, passport as PDF, dynamic checklist per job and country) | Required-documents checklist exists (0030); public application form not started (WEB-03). **Passport = PDF only is now enforced** (see below) | Draft → submit flow, with the server rechecking every required field and document |
-| D — Albania I-Form | Filled from the owner's own template, tested (FRM-01) | See D-44: the prompt calls the file a field list, not an official form |
+| D — Albania I-Form | Filled from the owner's own template, tested (FRM-01). **Marked `DRAFT – NOT OFFICIAL FORM`** (D-44, decided) | Replace the label only when the official blank form is supplied and approved |
 | E — jobs and offers on the website | Jobs, public job pages and apply link exist (JOB-00, WEB-02) | Add the Draft → Review → Approved → Published → Closed → Archived lifecycle and the tailor / women-only-when-the-employer-states rule |
 | F — agencies, recruitment companies, employers | Agencies, recruiters, per-deal prices exist (0018, 0026, 0027) | Check the three entities stay separate; sub-agency tree is not built |
 | G — staff, roles, salaries, expenses | Team access, spending, salaries exist (0029, 0032) | Payroll runs, advances, commissions, attendance (PAY-01, ATT-01) |
@@ -38,7 +38,7 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 ## Conflicts and open points found in the prompt
 
 - **Photo size:** the prompt gives 36 mm wide × 47 mm high (matches what is built) and mentions another "35 × 45" in the old source. Built as 36 × 47; D-23 still needs the owner's final confirmation before an official form is issued.
-- **I-Form wording (D-44, new):** the prompt says the I-Form file is a field list and that the filled form must be labelled `DRAFT – NOT OFFICIAL FORM` until an official blank form is supplied. This repository fills the owner's own file as given. Owner to say whether to add that draft label.
+- **I-Form wording (D-44, decided 2026-12-11):** the prompt says the I-Form file is a field list and that the filled form must be labelled `DRAFT – NOT OFFICIAL FORM` until an official blank form is supplied. The owner agreed; the label is now on every filled form.
 - **Domains:** the prompt names `crm.` and `demo.globebridgesolutions.cloud` as **live** systems. This repository does not touch them. D-35 (which domain is the public site, which is the CRM) stays open.
 - **Still not supplied:** company address and registration number (rest of D-36), the e-mail provider (D-37), the official blank I-Form, the agreement texts.
 
