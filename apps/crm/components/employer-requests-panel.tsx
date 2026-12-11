@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, Input, Select, StatusChip } from "@globe-bridge/ui";
 import { Handshake } from "lucide-react";
@@ -233,28 +234,28 @@ export function EmployerRequestsPanel({ candidateId }: { candidateId: string }) 
       {can("employer_request:create") && (adding ? (
         <form onSubmit={create} className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label={t.req.employer} htmlFor="req-employer">
-            <Select id="req-employer" required value={form.employerId} onChange={(e) => setForm({ ...form, employerId: e.target.value, jobId: "" })}>
+            <Select id="req-employer" required value={form.employerId} onChange={(e) => setForm(patch({ employerId: e.target.value, jobId: "" }))}>
               <option value="">{t.req.choose}</option>
               {employers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </Select>
           </Field>
           <Field label={t.req.job} htmlFor="req-job">
-            <Select id="req-job" value={form.jobId} onChange={(e) => setForm({ ...form, jobId: e.target.value })} disabled={!form.employerId}>
+            <Select id="req-job" value={form.jobId} onChange={(e) => setForm(patch({ jobId: e.target.value }))} disabled={!form.employerId}>
               <option value="">{t.req.noJob}</option>
               {jobs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
             </Select>
           </Field>
           <Field label={t.req.contact} htmlFor="req-contact">
-            <Input id="req-contact" maxLength={120} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} />
+            <Input id="req-contact" maxLength={120} value={form.contactName} onChange={(e) => setForm(patch({ contactName: e.target.value }))} />
           </Field>
           <Field label={t.req.channel} htmlFor="req-channel">
-            <Select id="req-channel" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>
+            <Select id="req-channel" value={form.channel} onChange={(e) => setForm(patch({ channel: e.target.value }))}>
               {Object.entries(t.req.channels).filter(([k]) => k !== "portal").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
           </Field>
           <div className="sm:col-span-2">
             <Field label={t.req.comment} htmlFor="req-comment">
-              <Input id="req-comment" maxLength={1000} value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
+              <Input id="req-comment" maxLength={1000} value={form.comment} onChange={(e) => setForm(patch({ comment: e.target.value }))} />
             </Field>
           </div>
           <div className="flex gap-2 sm:col-span-2">

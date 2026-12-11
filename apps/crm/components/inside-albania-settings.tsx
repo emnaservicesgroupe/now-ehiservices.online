@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, Select } from "@globe-bridge/ui";
 import { api } from "@/lib/api";
@@ -48,7 +49,7 @@ export function InsideAlbaniaSettings() {
         <form onSubmit={save} className="mt-3 flex flex-wrap items-end gap-3">
           <Field label={t.ia.handler} htmlFor="ia-handler">
             {(
-              <Select id="ia-handler" value={form.handler} onChange={(e) => setForm({ ...form, handler: e.target.value })} className="sm:w-64">
+              <Select id="ia-handler" value={form.handler} onChange={(e) => setForm(patch({ handler: e.target.value }))} className="sm:w-64">
                 <option value="">{t.ia.none}</option>
                 {s.options.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
@@ -56,7 +57,7 @@ export function InsideAlbaniaSettings() {
           </Field>
           <Field label={t.ia.department} htmlFor="ia-department">
             {(
-              <Select id="ia-department" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} className="sm:w-64">
+              <Select id="ia-department" value={form.department} onChange={(e) => setForm(patch({ department: e.target.value }))} className="sm:w-64">
                 <option value="">{t.ia.none}</option>
                 {s.options.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </Select>

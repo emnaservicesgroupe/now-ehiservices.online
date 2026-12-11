@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Plus } from "lucide-react";
@@ -138,7 +139,7 @@ export default function ServicesPage() {
     setBusy(true); setErrors({}); setError(null); setOk(null);
     try {
       const s = await api<Service>("/api/v1/services", { method: "POST", body: { legalEntityId: entityId, country: form.country.trim(), kind: form.kind, name: form.name.trim() }, idempotencyKey: newKey() });
-      setItems((x) => [...(x ?? []), s]); setForm({ ...form, name: "" }); setOpen(false); setOk(t.sv.serviceCreated);
+      setItems((x) => [...(x ?? []), s]); setForm(patch({ name: "" })); setOpen(false); setOk(t.sv.serviceCreated);
     } catch (err) { setError(errorMessage(t, err)); setErrors(fieldErrors(err)); } finally { setBusy(false); }
   }
 
@@ -162,11 +163,11 @@ export default function ServicesPage() {
       {isOwner && open && (
         <Card className="p-4">
           <form onSubmit={create} className="grid gap-4 sm:grid-cols-3" noValidate>
-            <Field label={t.sv.countryCode} htmlFor={`${uid}-c`} error={errors["country"]}><Input id={`${uid}-c`} dir="ltr" maxLength={2} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></Field>
+            <Field label={t.sv.countryCode} htmlFor={`${uid}-c`} error={errors["country"]}><Input id={`${uid}-c`} dir="ltr" maxLength={2} value={form.country} onChange={(e) => setForm(patch({ country: e.target.value }))} /></Field>
             <Field label={t.sv.kind} htmlFor={`${uid}-k`}>
-              <Select id={`${uid}-k`} value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ServiceKind })}>{SERVICE_KINDS.map((k) => <option key={k} value={k}>{t.sv.kinds[k]}</option>)}</Select>
+              <Select id={`${uid}-k`} value={form.kind} onChange={(e) => setForm(patch({ kind: e.target.value as ServiceKind }))}>{SERVICE_KINDS.map((k) => <option key={k} value={k}>{t.sv.kinds[k]}</option>)}</Select>
             </Field>
-            <Field label={t.sv.name} htmlFor={`${uid}-n`} error={errors["name"]}><Input id={`${uid}-n`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} /></Field>
+            <Field label={t.sv.name} htmlFor={`${uid}-n`} error={errors["name"]}><Input id={`${uid}-n`} value={form.name} onChange={(e) => setForm(patch({ name: e.target.value }))} maxLength={120} /></Field>
             <div className="flex gap-2 sm:col-span-3">
               <Button type="submit" loading={busy} disabled={form.name.trim().length < 2}>{t.common.save}</Button>
               <Button variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button>

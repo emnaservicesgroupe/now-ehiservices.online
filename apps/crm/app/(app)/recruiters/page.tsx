@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Plus } from "lucide-react";
@@ -153,7 +154,7 @@ export default function RecruitersPage() {
     } catch (err) { setError(errorMessage(t, err)); setErrors(fieldErrors(err)); } finally { setBusy(false); }
   }
 
-  const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm(patch({ [k]: e.target.value }));
   const byCountry = new Map<string, Recruiter[]>();
   for (const r of items ?? []) byCountry.set(r.country, [...(byCountry.get(r.country) ?? []), r]);
   return (

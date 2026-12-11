@@ -17,6 +17,7 @@ import { EmployerRequestsPanel } from "@/components/employer-requests-panel";
 import { CandidateAgency } from "@/components/candidate-agency";
 import { ServiceOrdersPanel } from "@/components/service-orders-panel";
 import { CandidateSource } from "@/components/candidate-source";
+import { CandidateAgencyTerms } from "@/components/agency-deals";
 import { CandidateDetails } from "@/components/candidate-details";
 import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
@@ -30,6 +31,7 @@ function Detail() {
   const { can } = useAuth();
   const [c, setC] = useState<Candidate | null>(null);
   const [missing, setMissing] = useState(false);
+  const [agencyTick, setAgencyTick] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -117,8 +119,9 @@ function Detail() {
         </form>
       </Card>
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
-      <CandidateAgency candidateId={c.id} canEdit={canEdit} />
-      <CandidateSource candidateId={c.id} legalEntityId={c.legalEntityId} canEdit={canEdit} />
+      <CandidateAgency candidateId={c.id} canEdit={canEdit} onChanged={() => setAgencyTick((n) => n + 1)} />
+      <CandidateAgencyTerms key={agencyTick} candidateId={c.id} canEdit={canEdit} />
+      <CandidateSource key={`s${agencyTick}`} candidateId={c.id} legalEntityId={c.legalEntityId} canEdit={canEdit} />
       <ServiceOrdersPanel candidateId={c.id} legalEntityId={c.legalEntityId} destinationCountry={c.destinationCountry} canEdit={canEdit} />
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />

@@ -1082,7 +1082,7 @@ try {
   // ------------------------------------------------------------------ 18. AGENCIES: who is responsible, follow-ups, the agency on a candidate
   await alice.goto(`${BASE}/agencies`);
   await alice.getByRole("heading", { name: "Agencies" }).waitFor();
-  await alice.getByTestId("agency").filter({ hasText: "Kathmandu Manpower (demo)" }).waitFor();
+  await alice.getByTestId("agency").filter({ hasText: /^Kathmandu Manpower \(demo\)/ }).waitFor();
   if (await alice.getByText("Dhaka Overseas (demo)").count()) throw new Error("staff see an agency they are not responsible for");
   await owner.goto(`${BASE}/agencies`);
   await owner.getByTestId("agency").filter({ hasText: "Dhaka Overseas (demo)" }).getByText(/Management only/).waitFor();
@@ -1403,6 +1403,37 @@ try {
   await owner.screenshot({ path: `${shotDir}/41-recruiters-owner.png`, fullPage: true });
   await a11y(owner, "recruitment companies");
   ok("the owner sees the kept 300 EUR deal and switches the source to a direct employer with no recruitment cost");
+
+  // ------------------------------------------------------------------ 24. SUB-AGENCIES AND AGENCY DEALS
+  await alice.goto(`${BASE}/agencies`);
+  await alice.getByTestId("agency").filter({ hasText: "Pokhara Sub-agent (demo)" }).getByText("Sub-agency of Kathmandu Manpower (demo)").waitFor();
+  await alice.getByTestId("agency").filter({ hasText: /^Kathmandu Manpower \(demo\)/ }).getByRole("link").click();
+  await alice.getByTestId("agency-structure").getByTestId("sub-agencies").getByText("Pokhara Sub-agent (demo)").waitFor();
+  await alice.getByTestId("agency-deal").getByText("Agency pays us 400.00 EUR per candidate").waitFor();
+  assert.equal(await alice.getByTestId("agency-deal").getByRole("button", { name: "New deal" }).count(), 0, "only the owner sets agency deals");
+  await alice.getByTestId("agency-structure").getByRole("link", { name: "Add sub-agency" }).click();
+  await alice.waitForURL(/\/agencies\?parent=/);
+  const sf = alice.getByRole("form", { name: "Add agency" });
+  await sf.getByLabel("Name", { exact: true }).fill("Butwal Sub-agent");
+  await sf.getByLabel(/^Country code/).fill("NP");
+  assert.notEqual(await sf.getByLabel("Sub-agency of (optional)").inputValue(), "", "the main agency is preselected");
+  await sf.getByRole("button", { name: "Create agency" }).click();
+  await alice.getByText("Agency created.").waitFor();
+  await alice.getByTestId("agency").filter({ hasText: "Butwal Sub-agent" }).getByText("Sub-agency of Kathmandu Manpower (demo)").waitFor();
+  await alice.screenshot({ path: `${shotDir}/42-sub-agencies.png`, fullPage: true });
+  ok("staff open a sub-agency under the agency they handle; the agency deal shows to sale-price viewers, set by the owner only");
+
+  await owner.goto(bishalUrl);
+  const at = owner.getByTestId("agency-terms");
+  await at.getByTestId("terms-buy").getByText("400.00 EUR").waitFor();
+  await at.getByTestId("terms-balance").getByText("400.00 EUR").waitFor();
+  await at.getByRole("button", { name: "Change date" }).click();
+  await at.getByLabel("Reason", { exact: true }).fill("The agency asked for two more weeks");
+  await at.getByRole("button", { name: "Save" }).click();
+  await at.getByText("Date changed.").waitFor();
+  await owner.screenshot({ path: `${shotDir}/43-agency-terms.png`, fullPage: true });
+  await a11y(owner, "agency deal on a candidate");
+  ok("an agency candidate keeps the 400 EUR deal with a balance and a full-payment date that can be moved with a reason");
 
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {

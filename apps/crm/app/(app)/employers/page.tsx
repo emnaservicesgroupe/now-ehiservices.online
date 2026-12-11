@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Plus, Search } from "lucide-react";
@@ -77,10 +78,10 @@ export default function EmployersPage() {
       {open && (
         <Card className="p-4 sm:p-6">
           <form onSubmit={create} className="grid gap-3 sm:grid-cols-3" noValidate>
-            <Field label={t.emp.name} htmlFor={`${uid}-n`} error={errors["name"]}><Input id={`${uid}-n`} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={160} required /></Field>
-            <Field label={t.emp.country} htmlFor={`${uid}-c`} error={errors["country"]}><Input id={`${uid}-c`} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} maxLength={80} /></Field>
+            <Field label={t.emp.name} htmlFor={`${uid}-n`} error={errors["name"]}><Input id={`${uid}-n`} value={form.name} onChange={(e) => setForm(patch({ name: e.target.value }))} maxLength={160} required /></Field>
+            <Field label={t.emp.country} htmlFor={`${uid}-c`} error={errors["country"]}><Input id={`${uid}-c`} value={form.country} onChange={(e) => setForm(patch({ country: e.target.value }))} maxLength={80} /></Field>
             {entities.length > 1 && (
-              <Field label={t.emp.entity} htmlFor={`${uid}-e`}><Select id={`${uid}-e`} value={form.legalEntityId} onChange={(e) => setForm({ ...form, legalEntityId: e.target.value })}>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
+              <Field label={t.emp.entity} htmlFor={`${uid}-e`}><Select id={`${uid}-e`} value={form.legalEntityId} onChange={(e) => setForm(patch({ legalEntityId: e.target.value }))}>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
             )}
             <div className="flex items-end justify-end sm:col-span-3"><Button type="submit" loading={busy} disabled={form.name.trim().length < 2 || !form.legalEntityId}>{t.emp.create}</Button></div>
           </form>

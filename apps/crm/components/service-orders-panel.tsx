@@ -134,7 +134,7 @@ function OrderCard({ order, cash, canEdit, canConfirm, isOwner, onChanged }: {
 
       {canEdit && o.status !== "cancelled" && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {o.priceSet && !o.paidInFull && !paying && cash.length > 0 && <Button variant="secondary" onClick={() => setPaying(true)}>{t.sv.addPayment}</Button>}
+          {o.priceSet && !o.paidInFull && !paying && cash.length > 0 && <Button variant="secondary" onClick={() => { setM(emptyMoney(cash)); setErrors({}); setPaying(true); }}>{t.sv.addPayment}</Button>}
           {o.status === "draft" && !o.priceSet && <Button variant="ghost" loading={busy} onClick={() => act("refresh_price")}>{t.sv.refreshPrice}</Button>}
           {o.status === "draft" && o.priceSet && <Button variant="ghost" loading={busy} onClick={() => act("submit")}>{t.sv.submit}</Button>}
           {isOwner && o.priceSet && !fixing && <Button variant="ghost" onClick={() => { setFixing(true); setFix({ amount: o.agreedPrice ?? "", reason: "" }); }}>{t.sv.correctPrice}</Button>}

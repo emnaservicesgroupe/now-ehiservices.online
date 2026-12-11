@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Alert, Button, Card, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Eye, EyeOff, Mail, MessageCircle, Phone, Plus } from "lucide-react";
@@ -116,22 +117,22 @@ function ContactsCard({ base, items, canEdit, reload }: { base: string; items: C
         <FormBox onSubmit={submit}>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t.det.kind} htmlFor="ct-kind">
-              <Select id="ct-kind" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as ContactKind })}>
+              <Select id="ct-kind" value={form.kind} onChange={(e) => setForm(patch({ kind: e.target.value as ContactKind }))}>
                 {(["phone", "whatsapp", "email"] as const).map((k) => <option key={k} value={k}>{t.det.kinds[k]}</option>)}
               </Select>
             </Field>
             <div className="sm:col-span-2">
               <Field label={t.det.value} htmlFor="ct-value" hint={form.kind === "email" ? undefined : t.det.valueHint} error={a.errors["value"]}>
                 <Input id="ct-value" required dir="ltr" inputMode={form.kind === "email" ? "email" : "tel"} autoComplete="off" maxLength={254}
-                  value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+                  value={form.value} onChange={(e) => setForm(patch({ value: e.target.value }))} />
               </Field>
             </div>
             <Field label={t.det.scope} htmlFor="ct-scope">
-              <Select id="ct-scope" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
+              <Select id="ct-scope" value={form.scope} onChange={(e) => setForm(patch({ scope: e.target.value }))}>
                 <option value="personal">{t.det.scopes["personal"]}</option><option value="agency_official">{t.det.scopes["agency_official"]}</option>
               </Select>
             </Field>
-            <div className="sm:col-span-2 sm:self-end"><Check id="ct-primary" label={t.det.makePrimary} checked={form.isPrimary} onChange={(v) => setForm({ ...form, isPrimary: v })} /></div>
+            <div className="sm:col-span-2 sm:self-end"><Check id="ct-primary" label={t.det.makePrimary} checked={form.isPrimary} onChange={(v) => setForm(patch({ isPrimary: v }))} /></div>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button>
@@ -216,10 +217,10 @@ function PassportsCard({ base, items, can, reload }: { base: string; items: Pass
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t.det.number} htmlFor="pp-number" hint={t.det.numberNote} error={a.errors["number"]}>
               <Input id="pp-number" required dir="ltr" autoComplete="off" spellCheck={false} maxLength={40} className="font-mono uppercase"
-                value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} />
+                value={form.number} onChange={(e) => setForm(patch({ number: e.target.value }))} />
             </Field>
             <Field label={t.det.issuingCountry} htmlFor="pp-country">
-              <Select id="pp-country" value={form.issuingCountry} onChange={(e) => setForm({ ...form, issuingCountry: e.target.value })}>
+              <Select id="pp-country" value={form.issuingCountry} onChange={(e) => setForm(patch({ issuingCountry: e.target.value }))}>
                 {passportCountries(locale).map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
               </Select>
             </Field>
@@ -228,18 +229,18 @@ function PassportsCard({ base, items, can, reload }: { base: string; items: Pass
             </Field>
             <Field label={t.det.expiryDate} htmlFor="pp-expiry" hint={t.det.expiryHint} error={a.errors["expiryDate"]}>
               <Input id="pp-expiry" type="date" required value={form.expiryDate}
-                onChange={(e) => setForm({ ...form, expiryDate: e.target.value, expirySuggested: false, expiryChecked: false, recheck: false })} />
+                onChange={(e) => setForm(patch({ expiryDate: e.target.value, expirySuggested: false, expiryChecked: false, recheck: false }))} />
             </Field>
             {form.expirySuggested && form.expiryDate && (
               <div className="sm:col-span-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="expiry-suggested">
                 <p>{t.det.expirySuggestedNote}</p>
-                <Check id="pp-expiry-ok" label={t.det.expiryMatches} checked={form.expiryChecked} onChange={(v) => setForm({ ...form, expiryChecked: v })} />
+                <Check id="pp-expiry-ok" label={t.det.expiryMatches} checked={form.expiryChecked} onChange={(v) => setForm(patch({ expiryChecked: v }))} />
               </div>
             )}
             {form.recheck && <p className="sm:col-span-2 text-sm text-amber-900" role="status">{t.det.expiryRecheck}</p>}
             {form.expiryDate && form.expiryDate < today && <p className="sm:col-span-2 text-sm font-medium text-red-700" role="alert">{t.det.expiryPast}</p>}
             <Field label={t.det.authority} htmlFor="pp-authority">
-              <Input id="pp-authority" dir="auto" maxLength={120} value={form.authority} onChange={(e) => setForm({ ...form, authority: e.target.value })} />
+              <Input id="pp-authority" dir="auto" maxLength={120} value={form.authority} onChange={(e) => setForm(patch({ authority: e.target.value }))} />
             </Field>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
@@ -323,30 +324,30 @@ function FamilyCard({ base, items, canEdit, reload }: { base: string; items: Fam
         <FormBox onSubmit={submit}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t.det.relation} htmlFor="fm-relation">
-              <Select id="fm-relation" value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value as Relation })}>
+              <Select id="fm-relation" value={form.relation} onChange={(e) => setForm(patch({ relation: e.target.value as Relation }))}>
                 {RELATIONS.map((r) => <option key={r} value={r}>{t.det.relations[r]}</option>)}
               </Select>
             </Field>
             <Field label={t.det.gender} htmlFor="fm-gender">
-              <Select id="fm-gender" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+              <Select id="fm-gender" value={form.gender} onChange={(e) => setForm(patch({ gender: e.target.value }))}>
                 <option value="unknown">{t.common.unknown}</option><option value="male">{t.common.male}</option><option value="female">{t.common.female}</option>
               </Select>
             </Field>
             <Field label={t.det.givenNames} htmlFor="fm-given" error={a.errors["givenNames"]}>
-              <Input id="fm-given" required dir="auto" maxLength={120} value={form.givenNames} onChange={(e) => setForm({ ...form, givenNames: e.target.value })} />
+              <Input id="fm-given" required dir="auto" maxLength={120} value={form.givenNames} onChange={(e) => setForm(patch({ givenNames: e.target.value }))} />
             </Field>
             <Field label={t.det.familyName} htmlFor="fm-family">
-              <Input id="fm-family" dir="auto" maxLength={120} value={form.familyName} onChange={(e) => setForm({ ...form, familyName: e.target.value })} />
+              <Input id="fm-family" dir="auto" maxLength={120} value={form.familyName} onChange={(e) => setForm(patch({ familyName: e.target.value }))} />
             </Field>
             <Field label={t.det.dob} htmlFor="fm-dob" error={a.errors["dob"]}>
-              <Input id="fm-dob" type="date" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} />
+              <Input id="fm-dob" type="date" value={form.dob} onChange={(e) => setForm(patch({ dob: e.target.value }))} />
             </Field>
             <Field label={t.det.birthPlace} htmlFor="fm-place">
-              <Input id="fm-place" dir="auto" maxLength={120} value={form.birthPlace} onChange={(e) => setForm({ ...form, birthPlace: e.target.value })} />
+              <Input id="fm-place" dir="auto" maxLength={120} value={form.birthPlace} onChange={(e) => setForm(patch({ birthPlace: e.target.value }))} />
             </Field>
           </div>
-          <Check id="fm-care" label={t.det.inCare} checked={form.inCare} onChange={(v) => setForm({ ...form, inCare: v })} />
-          <Check id="fm-printed" label={t.det.asPrinted} checked={form.asPrinted} onChange={(v) => setForm({ ...form, asPrinted: v })} />
+          <Check id="fm-care" label={t.det.inCare} checked={form.inCare} onChange={(v) => setForm(patch({ inCare: v }))} />
+          <Check id="fm-printed" label={t.det.asPrinted} checked={form.asPrinted} onChange={(v) => setForm(patch({ asPrinted: v }))} />
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button>
             <Button type="submit" loading={a.busy === "add"} disabled={!form.givenNames.trim()}>{t.det.add}</Button>

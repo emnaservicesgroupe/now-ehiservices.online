@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
@@ -231,7 +232,7 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label={t.rec.employer} htmlFor={`${uid}-e`} error={errors["employerId"]}>
-                <Select id={`${uid}-e`} value={form.employerId} onChange={(e) => setForm({ ...form, employerId: e.target.value, jobId: "" })} required>
+                <Select id={`${uid}-e`} value={form.employerId} onChange={(e) => setForm(patch({ employerId: e.target.value, jobId: "" }))} required>
                   <option value="">{t.rec.chooseEmployer}</option>
                   {employers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.country ? ` · ${x.country}` : ""}</option>)}
                 </Select>
@@ -248,7 +249,7 @@ export function ApplicationsPanel({ candidateId }: { candidateId: string }) {
                 </Field>
               )}
               <Field label={t.rec.position} htmlFor={`${uid}-p`} error={errors["position"]}>
-                <Input id={`${uid}-p`} value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} maxLength={120} required />
+                <Input id={`${uid}-p`} value={form.position} onChange={(e) => setForm(patch({ position: e.target.value }))} maxLength={120} required />
               </Field>
             </div>
           )}

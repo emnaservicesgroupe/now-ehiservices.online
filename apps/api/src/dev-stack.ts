@@ -130,6 +130,11 @@ await admin.query("SELECT gb.create_service($1,$2::jsonb)", [entity, JSON.string
 // Recruitment companies (paid per candidate): one demo company with a 300 EUR deal (100 EUR advance, balance on visa).
 const demoRecruiter = (await admin.query("SELECT gb.create_recruiter($1,$2::jsonb) AS id", [entity, JSON.stringify({ name: "Pokhara Recruitment (demo)", country: "NP", city: "Pokhara", contactPerson: "Sita Gurung" })])).rows[0].id;
 await admin.query("SELECT gb.set_recruiter_deal($1,$2::jsonb)", [demoRecruiter, JSON.stringify({ costPerCandidate: "300", currency: "EUR", advance: "100", balanceDue: "visa_received", validFrom: "2026-01-01" })]);
+// Agency deal (owner): Kathmandu Manpower pays us 400 EUR per candidate (150 first), in full within 30 days; it charges
+// the candidate 700. Alice runs a sub-agency under it.
+await admin.query("SELECT gb.set_agency_deal($1,$2::jsonb)", [demoAgency, JSON.stringify({ buyPrice: "400", sellPrice: "700", currency: "EUR", advance: "150", fullPaymentDays: 30, validFrom: "2026-01-01" })]);
+await admin.query(`INSERT INTO agencies (legal_entity_id, name, country, city, contact_person, phone, email, status, owner_user_id, creator_user_id, parent_agency_id)
+  VALUES ($1,'Pokhara Sub-agent (demo)','NP','Pokhara','Bina Rai','+9776100000','bina@example.test','active',$2,$2,$3)`, [entity, users.alice.id, demoAgency]);
 await admin.query("COMMIT");
 // Staff see and manage recruitment companies; amounts stay with the owner.
 for (const u of [users.alice, users.bob]) {

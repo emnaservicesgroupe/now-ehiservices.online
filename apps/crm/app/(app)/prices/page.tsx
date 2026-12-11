@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
 import { Plus } from "lucide-react";
@@ -124,7 +125,7 @@ export default function PricesPage() {
     } catch (err) { setError(errorMessage(t, err)); setErrors(fieldErrors(err)); } finally { setBusy(false); }
   }
 
-  const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm(patch({ [k]: e.target.value }));
   const groups: Array<["sale" | "cost", string]> = [["sale", t.pr.agency], ["cost", t.pr.employer]];
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -147,19 +148,19 @@ export default function PricesPage() {
               <Field label={t.ag.entity} htmlFor={`${uid}-e`}><Select id={`${uid}-e`} value={form.legalEntityId} onChange={set("legalEntityId")}>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
             )}
             <Field label={t.pr.partnerKind} htmlFor={`${uid}-k`}>
-              <Select id={`${uid}-k`} value={form.partnerKind} onChange={(e) => setForm({ ...form, partnerKind: e.target.value as "agency" | "employer", partnerId: "", jobId: "", mode: "priced" })}>
+              <Select id={`${uid}-k`} value={form.partnerKind} onChange={(e) => setForm(patch({ partnerKind: e.target.value as "agency" | "employer", partnerId: "", jobId: "", mode: "priced" }))}>
                 <option value="agency">{t.pr.agency}</option><option value="employer">{t.pr.employer}</option>
               </Select>
             </Field>
             <Field label={t.pr.partner} htmlFor={`${uid}-p`} error={errors["partnerId"]}>
-              <Select id={`${uid}-p`} value={form.partnerId} onChange={(e) => setForm({ ...form, partnerId: e.target.value, jobId: "" })} required>
+              <Select id={`${uid}-p`} value={form.partnerId} onChange={(e) => setForm(patch({ partnerId: e.target.value, jobId: "" }))} required>
                 <option value="">{t.common.none}</option>
                 {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
             {form.partnerKind === "employer" && (
               <Field label={t.pr.mode} htmlFor={`${uid}-m`}>
-                <Select id={`${uid}-m`} value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value as "priced" | "free" })}>
+                <Select id={`${uid}-m`} value={form.mode} onChange={(e) => setForm(patch({ mode: e.target.value as "priced" | "free" }))}>
                   <option value="priced">{t.pr.paid}</option><option value="free">{t.pr.free}</option>
                 </Select>
               </Field>

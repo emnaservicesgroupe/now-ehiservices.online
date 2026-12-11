@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip, type Tone } from "@globe-bridge/ui";
 import { Plus, Trash2 } from "lucide-react";
@@ -284,8 +285,8 @@ export default function LedgerPage() {
         <Card className="p-4">
           <form onSubmit={create} className="space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t.lg.date} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={form.entryDate} onChange={(e) => setForm({ ...form, entryDate: e.target.value })} required /></Field>
-              <Field label={t.lg.memo} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} value={form.memo} onChange={(e) => setForm({ ...form, memo: e.target.value })} maxLength={500} required /></Field>
+              <Field label={t.lg.date} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={form.entryDate} onChange={(e) => setForm(patch({ entryDate: e.target.value }))} required /></Field>
+              <Field label={t.lg.memo} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} value={form.memo} onChange={(e) => setForm(patch({ memo: e.target.value }))} maxLength={500} required /></Field>
             </div>
             <fieldset className="space-y-3">
               <legend className="text-sm font-semibold text-navy-900">{t.lg.lines}</legend>

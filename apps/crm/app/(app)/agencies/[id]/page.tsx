@@ -1,4 +1,5 @@
 "use client";
+import { AgencyDeals, AgencyStructure } from "@/components/agency-deals";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -216,6 +217,9 @@ export default function AgencyPage() {
           {isOwner && a.status !== "archived" && <ConfirmButton label={t.ag.archive} confirm={t.ag.archiveConfirm} busy={busy} onConfirm={() => void patch({ status: "archived" })} />}
         </div>
       </Card>
+
+      <AgencyStructure agency={a} onChanged={() => void load()} />
+      <AgencyDeals agency={a} />
 
       <Card className="p-4 sm:p-6">
         <h2 className="text-base font-semibold text-navy-900">{t.ag.reassign}</h2>

@@ -14,7 +14,7 @@ const opt = (max: number) => z.string().trim().max(max).optional();
 const createBody = z.strictObject({
   legalEntityId: z.uuid(), name: z.string().trim().min(2).max(160), country,
   city: opt(120), address: opt(300), contactPerson: opt(120), phone: opt(40), whatsapp: opt(40), email: opt(254),
-  website: opt(300), notes: opt(2000),
+  website: opt(300), notes: opt(2000), parentAgencyId: z.uuid().optional(),
 });
 const patchBody = z.strictObject({
   version: z.number().int().positive(),
@@ -31,6 +31,7 @@ const listQuery = z.strictObject({
   owner: z.union([z.enum(["me", "unassigned"]), z.uuid()]).optional(),
   followUp: z.enum(["today", "overdue"]).optional(),
   review: z.enum(["1"]).optional(),
+  parent: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 const reassignBody = z.strictObject({ version: z.number().int().positive(), userId: z.uuid().nullable(), reason: z.string().trim().max(500) });
@@ -40,6 +41,19 @@ const followUpChange = z.strictObject({
   note: z.string().trim().max(1000), dueAt: z.iso.datetime({ offset: true }).optional(),
 });
 const followUpList = z.strictObject({ due: z.enum(["today", "overdue", "open"]).default("open"), all: z.enum(["1"]).optional() });
+const money = z.string().trim().regex(/^\d{1,12}(\.\d{1,2})?$/, "Use a number with at most 2 decimals");
+const currency = z.string().trim().regex(/^[A-Za-z]{3}$/).transform((s) => s.toUpperCase());
+const parentBody = z.strictObject({ parentAgencyId: z.uuid().nullable(), reason: z.string().trim().max(500).optional() });
+const dealBody = z.strictObject({
+  buyPrice: money, sellPrice: money.optional(), currency, advance: money.optional(), fullPaymentDays: z.number().int().min(0).max(730).default(30),
+  validFrom: z.iso.date().optional(), notes: opt(500),
+}).refine((b) => !b.advance || Number(b.advance) <= Number(b.buyPrice), { path: ["advance"], message: "Cannot be more than the price" });
+const termsBody = z.strictObject({
+  buyPrice: money, sellPrice: money.optional(), currency, advance: money.optional(), fullPaymentDue: z.iso.date().optional(),
+  reason: z.string().trim().min(3).max(500),
+}).refine((b) => !b.advance || Number(b.advance) <= Number(b.buyPrice), { path: ["advance"], message: "Cannot be more than the price" });
+const dueBody = z.strictObject({ fullPaymentDue: z.iso.date(), reason: z.string().trim().min(3).max(500) });
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v).toFixed(2));
 const linkBody = z.strictObject({ agencyId: z.uuid().nullable(), reason: z.string().trim().max(500).optional() });
 
 const COLS = `a.id, a.legal_entity_id, a.name, a.country, a.city, a.address, a.contact_person, a.phone, a.whatsapp, a.email, a.website,
@@ -48,7 +62,9 @@ const COLS = `a.id, a.legal_entity_id, a.name, a.country, a.city, a.address, a.c
   (SELECT display_name FROM users u WHERE u.id = a.creator_user_id) AS creator_name,
   (SELECT min(f.due_at) FROM agency_follow_ups f WHERE f.agency_id = a.id AND f.state = 'open') AS next_follow_up,
   (SELECT max(v.at) FROM agency_events v WHERE v.agency_id = a.id) AS last_change,
-  (SELECT count(*)::int FROM candidates c WHERE c.agency_id = a.id) AS candidate_count`;
+  (SELECT count(*)::int FROM candidates c WHERE c.agency_id = a.id) AS candidate_count,
+  a.parent_agency_id, (SELECT pa.name FROM agencies pa WHERE pa.id = a.parent_agency_id) AS parent_name,
+  (SELECT count(*)::int FROM agencies s WHERE s.parent_agency_id = a.id AND s.status <> 'archived') AS sub_count`;
 type Row = Record<string, any>;
 const toAgency = (r: Row) => ({
   id: r.id, legalEntityId: r.legal_entity_id, name: r.name, country: r.country, city: r.city, address: r.address,
@@ -56,6 +72,7 @@ const toAgency = (r: Row) => ({
   status: r.status, owner: r.owner_user_id ? { id: r.owner_user_id, name: r.owner_name } : null, creatorName: r.creator_name,
   needsReview: r.needs_review, nextFollowUp: r.next_follow_up, lastChange: r.last_change, candidateCount: r.candidate_count,
   createdAt: r.created_at, updatedAt: r.updated_at, version: r.version,
+  parent: r.parent_agency_id ? { id: r.parent_agency_id, name: r.parent_name } : null, subAgencyCount: r.sub_count ?? 0,
 });
 const FCOLS = `f.id, f.agency_id, a.name AS agency_name, f.assignee_user_id, (SELECT display_name FROM users u WHERE u.id = f.assignee_user_id) AS assignee_name,
   f.due_at, f.purpose, f.state, f.outcome, f.created_at, f.closed_at, f.version`;
@@ -96,6 +113,7 @@ export function registerAgencyRoutes(app: FastifyInstance, deps: { appPool: Pool
       else if (q.owner === "unassigned") where.push("a.owner_user_id IS NULL");
       else if (q.owner) where.push(`a.owner_user_id = ${p(q.owner)}`);
       if (q.review) where.push("a.needs_review");
+      if (q.parent) where.push(`a.parent_agency_id = ${p(q.parent)}`);
       // Days are Tirana days, so "today" means the same thing for everyone in the office.
       if (q.followUp === "overdue") {
         where.push("EXISTS (SELECT 1 FROM agency_follow_ups f WHERE f.agency_id = a.id AND f.state='open' AND f.due_at < date_trunc('day', now() AT TIME ZONE 'Europe/Tirane') AT TIME ZONE 'Europe/Tirane')");
@@ -117,9 +135,77 @@ export function registerAgencyRoutes(app: FastifyInstance, deps: { appPool: Pool
       const id = (await db.query("SELECT gb.create_agency($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) AS id",
         [b.legalEntityId, b.name, b.country, b.city ?? null, b.address ?? null, b.contactPerson ?? null, b.phone ?? null,
          b.whatsapp ?? null, b.email ?? null, b.website ?? null, b.notes ?? null])).rows[0].id as string;
+      if (b.parentAgencyId) await db.query("SELECT gb.set_agency_parent($1,$2,NULL)", [id, b.parentAgencyId]);
       return await one(db, id);
     });
     return reply.code(201).send(created);
+  });
+
+  // ── sub-agencies and agency deals (migration 0027)
+  app.post("/api/v1/agencies/:id/parent", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    const b = parse(parentBody, req.body);
+    return withActor(deps.appPool, ctx.userId, async (db) => {
+      await db.query("SELECT gb.set_agency_parent($1,$2,$3)", [id, b.parentAgencyId, b.reason ?? null]);
+      return one(db, id);
+    });
+  });
+  const deals = async (db: any, id: string) => ({
+    items: (await db.query("SELECT d.*, d.valid_from::text AS vf, d.valid_to::text AS vt FROM gb.agency_deal_list($1) d", [id])).rows.map((d: Row) => ({
+      id: d.id, buyPrice: num(d.buy_price), sellPrice: num(d.sell_price), currency: d.currency, advance: num(d.advance),
+      fullPaymentDays: d.full_payment_days, validFrom: d.vf, validTo: d.vt, notes: d.notes, createdByName: d.created_by_name, createdAt: d.created_at,
+    })),
+  });
+  app.get("/api/v1/agencies/:id/deals", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    return withActor(deps.appPool, ctx.userId, (db) => deals(db, id));
+  });
+  app.post("/api/v1/agencies/:id/deals", async (req, reply) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    const b = parse(dealBody, req.body);
+    const out = await withActor(deps.appPool, ctx.userId, async (db) => {
+      await db.query("SELECT gb.set_agency_deal($1,$2)", [id, JSON.stringify(b)]);
+      return deals(db, id);
+    });
+    return reply.code(201).send(out);
+  });
+  const terms = async (db: any, candidate: string) => {
+    const t = (await db.query("SELECT t.*, t.full_payment_due::text AS due FROM gb.candidate_agency_terms($1) t", [candidate])).rows[0];
+    if (!t) return { terms: null };
+    return {
+      terms: {
+        agency: { id: t.agency_id, name: t.agency_name }, parentName: t.parent_name, state: t.terms_state as "unset" | "set" | "hidden",
+        buyPrice: num(t.buy_price), sellPrice: num(t.sell_price), advance: num(t.advance), currency: t.currency, paid: num(t.paid),
+        balance: num(t.balance), fullPaymentDue: t.due, overdue: t.overdue === true, paidInFull: t.paid_in_full === true,
+        reason: t.reason, setByName: t.set_by_name, setAt: t.set_at, canSee: t.can_see === true,
+      },
+    };
+  };
+  app.get("/api/v1/candidates/:id/agency-terms", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    return withActor(deps.appPool, ctx.userId, (db) => terms(db, id));
+  });
+  app.post("/api/v1/candidates/:id/agency-terms", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    const b = parse(termsBody, req.body);
+    return withActor(deps.appPool, ctx.userId, async (db) => {
+      await db.query("SELECT gb.set_candidate_agency_terms($1,$2)", [id, JSON.stringify(b)]);
+      return terms(db, id);
+    });
+  });
+  app.post("/api/v1/candidates/:id/agency-terms/due", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    const b = parse(dueBody, req.body);
+    return withActor(deps.appPool, ctx.userId, async (db) => {
+      await db.query("SELECT gb.set_agency_payment_due($1,$2,$3)", [id, b.fullPaymentDue, b.reason]);
+      return terms(db, id);
+    });
   });
 
   // Who the owner can make responsible (the owner only).

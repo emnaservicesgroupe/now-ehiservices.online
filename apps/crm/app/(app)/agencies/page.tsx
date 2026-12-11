@@ -1,4 +1,5 @@
 "use client";
+import { patch } from "@/lib/patch";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Alert, Button, Card, EmptyState, Field, Input, Select, Skeleton, StatusChip } from "@globe-bridge/ui";
@@ -12,7 +13,7 @@ import { tiranaToday } from "@/lib/candidates";
 import { isOverdue, STATUS_TONE, type Agency, type FollowUp } from "@/lib/agencies";
 
 type Entity = { id: string; name: string };
-const EMPTY = { legalEntityId: "", name: "", country: "", city: "", contactPerson: "", phone: "", whatsapp: "", email: "", website: "", notes: "" };
+const EMPTY = { legalEntityId: "", parentAgencyId: "", name: "", country: "", city: "", contactPerson: "", phone: "", whatsapp: "", email: "", website: "", notes: "" };
 
 /** My follow-ups that are due today or overdue (Tirana days), so the day's agency work is one list. */
 function MyFollowUps() {
@@ -70,6 +71,16 @@ export default function AgenciesPage() {
   const [busy, setBusy] = useState(false);
   const intent = useRef(newKey());
   const seq = useRef(0);
+  const [mains, setMains] = useState<Agency[]>([]);
+  // "Add sub-agency" on an agency page opens this form with that agency as the main one.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get("parent");
+    if (p) { setOpen(true); setForm((x) => ({ ...x, parentAgencyId: p })); }
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    api<{ items: Agency[] }>("/api/v1/agencies?limit=200").then((r) => setMains(r.items.filter((x) => !x.parent))).catch(() => setMains([]));
+  }, [open]);
 
   const load = useCallback(async (search: string) => {
     const my = ++seq.current;
@@ -98,7 +109,7 @@ export default function AgenciesPage() {
     setBusy(true); setError(null); setErrors({}); setOk(null);
     try {
       const body: Record<string, string> = { legalEntityId: form.legalEntityId, name: form.name.trim(), country: form.country.trim() };
-      for (const k of ["city", "contactPerson", "phone", "whatsapp", "email", "website", "notes"] as const) if (form[k].trim()) body[k] = form[k].trim();
+      for (const k of ["city", "contactPerson", "phone", "whatsapp", "email", "website", "notes", "parentAgencyId"] as const) if (form[k].trim()) body[k] = form[k].trim();
       await api<Agency>("/api/v1/agencies", { method: "POST", idempotencyKey: intent.current, body });
       intent.current = newKey();
       setForm((x) => ({ ...EMPTY, legalEntityId: x.legalEntityId })); setOk(t.ag.createdOk); setOpen(false);
@@ -111,7 +122,7 @@ export default function AgenciesPage() {
 
   const text = (k: keyof typeof EMPTY, label: string, extra: Record<string, unknown> = {}) => (
     <Field label={label} htmlFor={`${uid}-${k}`} error={errors[k]}>
-      <Input id={`${uid}-${k}`} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} {...extra} />
+      <Input id={`${uid}-${k}`} value={form[k]} onChange={(e) => setForm(patch({ [k]: e.target.value }))} {...extra} />
     </Field>
   );
 
@@ -137,8 +148,14 @@ export default function AgenciesPage() {
             {text("email", t.ag.email, { maxLength: 254, type: "email", dir: "ltr" })}
             {text("website", t.ag.website, { maxLength: 300, dir: "ltr" })}
             {entities.length > 1 && (
-              <Field label={t.ag.entity} htmlFor={`${uid}-e`}><Select id={`${uid}-e`} value={form.legalEntityId} onChange={(e) => setForm({ ...form, legalEntityId: e.target.value })}>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
+              <Field label={t.ag.entity} htmlFor={`${uid}-e`}><Select id={`${uid}-e`} value={form.legalEntityId} onChange={(e) => setForm(patch({ legalEntityId: e.target.value }))}>{entities.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
             )}
+            <Field label={t.ad.under} htmlFor={`${uid}-par`}>
+              <Select id={`${uid}-par`} value={form.parentAgencyId} onChange={(e) => setForm(patch({ parentAgencyId: e.target.value }))}>
+                <option value="">{t.ad.none}</option>
+                {mains.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.country})</option>)}
+              </Select>
+            </Field>
             <div className="sm:col-span-3">{text("notes", t.ag.notes, { maxLength: 2000 })}</div>
             <div className="flex items-end justify-end sm:col-span-3">
               <Button type="submit" loading={busy} disabled={form.name.trim().length < 2 || !/^[A-Za-z]{2}$/.test(form.country.trim()) || !form.legalEntityId}>{t.ag.create}</Button>
@@ -192,6 +209,8 @@ export default function AgenciesPage() {
                       {[x.country, x.city].filter(Boolean).join(" · ")} · {x.owner ? f(t.ag.responsible, { name: x.owner.name }) : t.ag.unassigned}
                       {" · "}{x.nextFollowUp ? f(t.ag.nextFollowUp, { date: date(x.nextFollowUp) }) : t.ag.noFollowUp}
                       {" · "}{f(t.ag.candidates, { n: x.candidateCount })}
+                      {x.parent && <>{" · "}{f(t.ad.subOf, { name: x.parent.name })}</>}
+                      {x.subAgencyCount > 0 && <>{" · "}{f(t.ad.subs, { n: x.subAgencyCount })}</>}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
