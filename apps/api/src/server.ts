@@ -15,6 +15,7 @@ import { registerPriceRoutes } from "./prices";
 import { registerLedgerRoutes } from "./ledger";
 import { registerFinanceRoutes } from "./finance";
 import { registerServiceRoutes } from "./services";
+import { registerRecruiterRoutes } from "./recruiters";
 import { registerRecruitmentRoutes } from "./recruitment";
 import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
@@ -129,7 +130,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders") || req.url.startsWith("/api/v1/recruiters")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -211,6 +212,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerLedgerRoutes(app, { appPool: deps.appPool }, guard);
   registerFinanceRoutes(app, { appPool: deps.appPool }, guard);
   registerServiceRoutes(app, { appPool: deps.appPool }, guard);
+  registerRecruiterRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);

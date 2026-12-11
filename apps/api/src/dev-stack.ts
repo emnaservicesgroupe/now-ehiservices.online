@@ -127,7 +127,14 @@ await admin.query("SELECT gb.set_service_price($1,$2::jsonb)", [wia, JSON.string
 const tour = (await admin.query("SELECT gb.create_service($1,$2::jsonb) AS id", [entity, JSON.stringify({ country: "IT", kind: "tourism", name: "Tourist visa Italy" })])).rows[0].id;
 await admin.query("SELECT gb.set_service_price($1,$2::jsonb)", [tour, JSON.stringify({ candidatePrice: "150", currency: "EUR" })]);
 await admin.query("SELECT gb.create_service($1,$2::jsonb)", [entity, JSON.stringify({ country: "IT", kind: "employment", name: "Seasonal work Italy" })]);
+// Recruitment companies (paid per candidate): one demo company with a 300 EUR deal (100 EUR advance, balance on visa).
+const demoRecruiter = (await admin.query("SELECT gb.create_recruiter($1,$2::jsonb) AS id", [entity, JSON.stringify({ name: "Pokhara Recruitment (demo)", country: "NP", city: "Pokhara", contactPerson: "Sita Gurung" })])).rows[0].id;
+await admin.query("SELECT gb.set_recruiter_deal($1,$2::jsonb)", [demoRecruiter, JSON.stringify({ costPerCandidate: "300", currency: "EUR", advance: "100", balanceDue: "visa_received", validFrom: "2026-01-01" })]);
 await admin.query("COMMIT");
+// Staff see and manage recruitment companies; amounts stay with the owner.
+for (const u of [users.alice, users.bob]) {
+  await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'recruiter:view','all'), ($1,'recruiter:manage','all')", [u.id]);
+}
 // Alice also reviews employer documents (contracts, visas); Bob can add them but not review them.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'employer_document:review','all')", [users.alice.id]);
 // Alice may also download personal-data forms (the Albania I-Form) for the candidates she can see; Bob may not.

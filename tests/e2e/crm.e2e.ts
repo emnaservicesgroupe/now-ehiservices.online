@@ -1371,6 +1371,39 @@ try {
   await a11y(owner, "service prices");
   ok("200 confirmed leaves 300; 300 more makes it Paid in Full with the price still 500");
 
+  // ------------------------------------------------------------------ 23. RECRUITMENT COMPANIES: deal, candidate source, direct employer = no cost
+  await alice.goto(`${BASE}/recruiters`);
+  const rrow = alice.getByTestId("recruiter-row").filter({ hasText: "Pokhara Recruitment (demo)" });
+  await rrow.getByText("Amounts are visible to the owner only.").waitFor();
+  assert.equal(await rrow.getByRole("button", { name: "New deal" }).count(), 0, "only the owner sets deals");
+  await alice.goto(detailUrl);
+  const cs = alice.getByTestId("candidate-source");
+  await cs.getByText("Came to us directly.").waitFor();
+  await cs.getByRole("button", { name: "Change source" }).click();
+  await cs.getByLabel("Company", { exact: true }).selectOption({ label: "Pokhara Recruitment (demo) (NP)" });
+  await cs.getByRole("button", { name: "Save source" }).click();
+  await cs.getByText("Source saved.").waitFor();
+  await cs.getByText("The cost is visible to the owner only.").waitFor();
+  assert.equal(await cs.getByRole("button", { name: "Change source" }).count(), 0, "staff cannot change a source that is set");
+  ok("staff link a direct candidate to a recruitment company; the cost stays hidden from them");
+
+  await owner.goto(detailUrl);
+  const ocs = owner.getByTestId("candidate-source");
+  await ocs.getByTestId("source-cost").getByText(/300\.00 EUR.*100\.00 EUR.*200\.00 EUR/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/40-candidate-source-recruiter.png`, fullPage: true });
+  await ocs.getByRole("button", { name: "Change source" }).click();
+  await ocs.getByLabel("Source", { exact: true }).selectOption("employer");
+  await ocs.getByLabel("Direct employer", { exact: true }).selectOption({ index: 1 });
+  await ocs.getByLabel("Reason", { exact: true }).fill("The employer sent this candidate");
+  await ocs.getByRole("button", { name: "Save source" }).click();
+  await ocs.getByTestId("source-free").waitFor();
+  await a11y(owner, "candidate source");
+  await owner.goto(`${BASE}/recruiters`);
+  await owner.getByTestId("recruiter-row").filter({ hasText: "Pokhara Recruitment (demo)" }).getByText("300.00 EUR per candidate").waitFor();
+  await owner.screenshot({ path: `${shotDir}/41-recruiters-owner.png`, fullPage: true });
+  await a11y(owner, "recruitment companies");
+  ok("the owner sees the kept 300 EUR deal and switches the source to a direct employer with no recruitment cost");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
