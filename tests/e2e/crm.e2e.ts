@@ -1666,6 +1666,48 @@ try {
   await a11y(alice, "missing documents");
   ok("the missing documents page lists every open request with what it misses and when it was last reminded");
 
+  // ------------------------------------------------------------------ 29. BULK SHARE TO AN EMPLOYER: secret link, contacts hidden, revoke
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  const shPicks = alice.getByTestId("pick-candidate");
+  await shPicks.nth(0).check();
+  await shPicks.nth(1).check();
+  await alice.getByTestId("share-open").click();
+  const shForm = alice.getByTestId("share-form");
+  await shForm.getByLabel("Employer", { exact: true }).selectOption({ label: "Harbor Metalworks" });
+  assert.equal(await shForm.getByLabel("Hide e-mail and phone").isChecked(), true, "contacts are hidden by default");
+  await shForm.getByLabel("Message (optional)").fill("Welders for March");
+  await shForm.getByRole("button", { name: "Create link for 2" }).click();
+  const shLink = await alice.getByTestId("share-link").inputValue();
+  assert.match(shLink, /\/s\/[A-Za-z0-9_-]{32}$/, "a secret link is shown once");
+  await alice.screenshot({ path: `${shotDir}/56-share-link.png`, fullPage: true });
+  await a11y(alice, "share with employer");
+  ok("staff pick candidates and create a secret link for one employer, with e-mail and phone hidden by default");
+
+  const shCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const emp = await shCtx.newPage();
+  await emp.goto(shLink);
+  await emp.getByTestId("share-page").getByText("2 candidates proposed to Harbor Metalworks").waitFor();
+  await emp.getByText("Welders for March").waitFor();
+  assert.equal(await emp.getByTestId("shared-candidate").count(), 2);
+  assert.equal(await emp.getByTestId("shared-contacts").count(), 0, "no contact list when hidden");
+  assert.equal(await emp.getByTestId("shared-candidate").getByText(/@|00355/).count(), 0, "the employer never sees the candidates' e-mail or phone");
+  await emp.screenshot({ path: `${shotDir}/57-employer-shared-page.png`, fullPage: true });
+  await a11y(emp, "employer shared page");
+  ok("the employer opens the link without an account and sees profiles with photos, without e-mail or phone");
+
+  await alice.goto(`${BASE}/shares`);
+  const shRow = alice.getByTestId("share-row").filter({ hasText: "Harbor Metalworks" }).first();
+  await shRow.getByTestId("share-meta").getByText(/Opened 1 times/).waitFor();
+  await alice.screenshot({ path: `${shotDir}/58-shares.png`, fullPage: true });
+  await shRow.getByTestId("share-revoke").click();
+  await alice.locator('[data-testid="share-row"][data-state="revoked"]').first().waitFor();
+  await emp.reload();
+  await emp.getByTestId("share-gone").waitFor();
+  assert.equal(await emp.getByTestId("shared-candidate").count(), 0);
+  await shCtx.close();
+  ok("staff see when the link was opened and can revoke it; a revoked link shows nothing");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Alert, Button, Card, EmptyState, Input, Select, Skeleton, StatusChip, cn } from "@globe-bridge/ui";
-import { CheckSquare, FileText, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
+import { CheckSquare, FileText, Share2, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
 import { fmt } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -13,6 +13,7 @@ import { errorMessage } from "@/lib/errors";
 import { passportState, type Candidate, type CandidatePage, type Sex } from "@/lib/candidates";
 import { STATUS_TONE, type ApplicationStatus } from "@/lib/applications";
 import { CandidateAvatar } from "@/components/candidate-avatar";
+import { ShareForm } from "@/components/share-form";
 import { DESTINATION_CODES, NATIONALITIES } from "@/components/candidate-fields";
 import { readList, rememberList } from "@/lib/list-return";
 
@@ -45,6 +46,7 @@ function CandidatesView() {
   // Choosing candidates for a company report (and, later, for sending to an employer). Kept in the order chosen.
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const [sharing, setSharing] = useState(false);
   const [reportFor, setReportFor] = useState("");
   const isPicked = (id: string) => picked.some((p) => p.id === id);
   const flip = (id: string, name: string) => setPicked((all) => (all.some((p) => p.id === id) ? all.filter((p) => p.id !== id) : [...all, { id, name }]));
@@ -207,7 +209,13 @@ function CandidatesView() {
             onClick={() => router.push(`/print/candidates?ids=${picked.map((p) => p.id).join(",")}${reportFor.trim() ? `&for=${encodeURIComponent(reportFor.trim())}` : ""}`)}>
             <FileText className="size-4" aria-hidden />{t.pt.companyReport}
           </Button>
+          {can("candidate:share") && !sharing && (
+            <Button type="button" variant="secondary" disabled={picked.length === 0 || picked.length > 20} onClick={() => setSharing(true)} data-testid="share-open">
+              <Share2 className="size-4" aria-hidden />{t.sh.share}
+            </Button>
+          )}
           {picked.length > 0 && <Button type="button" variant="ghost" onClick={() => setPicked([])}>{t.pt.clear}</Button>}
+          {sharing && picked.length > 0 && picked.length <= 20 && <ShareForm candidateIds={picked.map((p) => p.id)} onDone={() => setSharing(false)} />}
           {picked.length > 20 && <p className="w-full text-xs text-amber-800">{fmt(t.pt.selectMax, { n: 20 })}</p>}
         </Card>
       )}

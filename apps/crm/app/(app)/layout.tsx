@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { api } from "@/lib/api";
@@ -50,6 +50,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/requests", label: t.nav.requests, icon: Handshake, group: t.nav.groupRecruitment, show: can("employer_request:view") },
     { href: "/agencies", label: t.nav.agencies, icon: Network, group: t.nav.groupRecruitment, show: can("agency:view") },
     { href: "/missing-documents", label: t.nav.missingDocs, icon: FileWarning, group: t.nav.groupRecruitment, show: can("candidate:view") },
+    { href: "/shares", label: t.nav.shares, icon: Share2, group: t.nav.groupRecruitment, show: can("candidate:share") },
     { href: "/services", label: t.nav.services, icon: BadgeEuro, group: t.nav.groupRecruitment, show: me.isOwner || can("candidate:view") },
     { href: "/recruiters", label: t.nav.recruiters, icon: UserPlus, group: t.nav.groupRecruitment, show: me.isOwner || can("recruiter:view") },
     { href: "/prices", label: t.nav.prices, icon: Tags, group: t.nav.groupRecruitment, show: me.isOwner || can("price:view_sale") || can("price:view_cost") },
