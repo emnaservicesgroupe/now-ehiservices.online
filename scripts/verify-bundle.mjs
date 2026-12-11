@@ -93,15 +93,21 @@ try {
   ok("first-owner provisioning: rejects weak input, creates the owner with MFA required, stores only an Argon2 hash, refuses to run twice");
 
   // 2. API bundle must fail closed when production config is missing
-  const bare = spawnSync(process.execPath, ["dist/api/main.mjs"], { env: { PATH: process.env.PATH, NODE_ENV: "production", ...{ DATABASE_URL_FILE: apiFiles.DATABASE_URL_FILE, AUTH_DATABASE_URL_FILE: apiFiles.AUTH_DATABASE_URL_FILE } }, encoding: "utf8", timeout: 20000 });
+  const dbOnly = { DATABASE_URL_FILE: apiFiles.DATABASE_URL_FILE, AUTH_DATABASE_URL_FILE: apiFiles.AUTH_DATABASE_URL_FILE };
+  // The virus-scanner rule is checked on its own; the JWT check below switches the scanner rule off so each message is seen on its own.
+  const noScanner = spawnSync(process.execPath, ["dist/api/main.mjs"], { env: { PATH: process.env.PATH, NODE_ENV: "production", ...dbOnly }, encoding: "utf8", timeout: 20000 });
+  assert.notEqual(noScanner.status, 0);
+  assert.match(noScanner.stderr, /CLAMD_HOST is required in production/);
+  ok("API refuses to start in production without a virus scanner unless DOCUMENT_SCAN=off is set on purpose");
+  const bare = spawnSync(process.execPath, ["dist/api/main.mjs"], { env: { PATH: process.env.PATH, NODE_ENV: "production", DOCUMENT_SCAN: "off", ...dbOnly }, encoding: "utf8", timeout: 20000 });
   assert.notEqual(bare.status, 0);
   assert.match(bare.stderr, /JWT_PRIVATE_KEY and JWT_PUBLIC_KEY are required in production/);
   ok("API refuses to start in production without JWT keys (no insecure fallback)");
 
-  // 3. start the real bundle in production mode
+  // 3. start the real bundle in production mode (no ClamAV in this check, so the scan is switched off knowingly)
   const logs = [];
   api = spawn(process.execPath, ["dist/api/main.mjs"], {
-    env: { PATH: process.env.PATH, NODE_ENV: "production", PORT: String(PORT), ALLOWED_ORIGINS: "https://site.test", RATE_LIMIT_PUBLIC: "3", ...apiFiles },
+    env: { PATH: process.env.PATH, NODE_ENV: "production", DOCUMENT_SCAN: "off", PORT: String(PORT), ALLOWED_ORIGINS: "https://site.test", RATE_LIMIT_PUBLIC: "3", ...apiFiles },
     stdio: ["ignore", "pipe", "pipe"],
   });
   api.stdout.on("data", (d) => logs.push(String(d)));

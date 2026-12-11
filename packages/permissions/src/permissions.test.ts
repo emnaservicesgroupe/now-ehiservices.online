@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  agencyAccess, can, delegate, DelegationError, FIELD_ACCESS, isDescendant, project, wouldCreateCycle,
+  agencyAccess, can, delegate, DelegationError, DOCUMENT_PERMISSIONS, DOCUMENT_ROLES, documentGrantsForRole, FIELD_ACCESS, isDescendant, project, wouldCreateCycle,
   type Actor, type ResourceRef,
 } from "./index";
 
@@ -161,5 +161,42 @@ describe("T-RBAC-04 field masks: denied fields are absent, not null", () => {
   it("staff without identity permission cannot see passport/name; staff_identity can", () => {
     expect("passportNo" in project(record, classes, FIELD_ACCESS.staff)).toBe(false);
     expect(project(record, classes, FIELD_ACCESS.staff_identity).passportNo).toBe("P123");
+  });
+});
+
+describe("document permissions by role (decision D-42)", () => {
+  const ent = "entity-1", dept = "dept-1";
+  const actor = (role: (typeof DOCUMENT_ROLES)[number], id = "U") => ({ id, isOwner: false, grants: documentGrantsForRole(role, { entityId: ent, departmentId: dept }) });
+  const file = (over: Partial<ResourceRef> = {}): ResourceRef => ({ type: "candidate", id: "c1", entityId: ent, departmentId: dept, assigneeId: "someone", creatorId: "someone", ...over });
+  const can3 = (a: ReturnType<typeof actor>, r: ResourceRef) => DOCUMENT_PERMISSIONS.map((p) => can(a, p, r, {}));
+
+  it("grants only the three document permissions, and only to the roles decided", () => {
+    for (const role of DOCUMENT_ROLES) for (const g of documentGrantsForRole(role, { entityId: ent, departmentId: dept })) expect(DOCUMENT_PERMISSIONS).toContain(g.permission as never);
+    for (const none of ["accountant", "finance_manager", "auditor"] as const) expect(documentGrantsForRole(none)).toEqual([]);
+  });
+  it("administrators and managers see, add and review within their entity / department only", () => {
+    expect(can3(actor("administrator"), file())).toEqual([true, true, true]);
+    expect(can3(actor("administrator"), file({ entityId: "other" }))).toEqual([false, false, false]);
+    for (const r of ["department_manager", "recruitment_manager"] as const) {
+      expect(can3(actor(r), file())).toEqual([true, true, true]);
+      expect(can3(actor(r), file({ departmentId: "other" }))).toEqual([false, false, false]);
+    }
+  });
+  it("a recruiter sees and adds documents of their own candidates, never reviews, never sees others'", () => {
+    expect(can3(actor("recruiter", "U"), file({ creatorId: "U" }))).toEqual([true, true, false]);
+    expect(can3(actor("recruiter", "U"), file({ assigneeId: "U" }))).toEqual([true, true, false]);
+    expect(can3(actor("recruiter", "U"), file())).toEqual([false, false, false]);
+  });
+  it("a visa officer works on assigned files and may review; the Inside-Albania officer may not review", () => {
+    expect(can3(actor("visa_officer", "U"), file({ assigneeId: "U" }))).toEqual([true, true, true]);
+    expect(can3(actor("visa_officer", "U"), file())).toEqual([false, false, false]);
+    expect(can3(actor("inside_albania_officer", "U"), file({ assigneeId: "U" }))).toEqual([true, true, false]);
+  });
+  it("accounting and auditors get no document access by default", () => {
+    for (const r of ["accountant", "finance_manager", "auditor"] as const) expect(can3(actor(r, "U"), file({ creatorId: "U", assigneeId: "U" }))).toEqual([false, false, false]);
+  });
+  it("roles that need a place to apply to refuse to be created without it", () => {
+    expect(() => documentGrantsForRole("administrator")).toThrow();
+    expect(() => documentGrantsForRole("department_manager")).toThrow();
   });
 });

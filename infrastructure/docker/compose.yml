@@ -4,8 +4,8 @@
 #   2. cp infrastructure/docker/deploy.vars.example /opt/globe-bridge/deploy.vars   # edit hosts / e-mail / secrets dir
 #   3. docker compose --env-file /opt/globe-bridge/deploy.vars -f infrastructure/docker/compose.yml up -d --build
 #
-# SIZING: planned memory ≈ 6-7 GB at the replica counts below. A 8 GB host (Hostinger KVM 2) leaves no headroom;
-# use KVM 4 (16 GB) or larger for production, and run staging on a separate host (docs/02 §9, docs/10 D-04).
+# SIZING: planned memory ≈ 8-9 GB at the replica counts below (ClamAV alone is limited to 2 GB). A 8 GB host (Hostinger KVM 2)
+# cannot hold it; use KVM 4 (16 GB) or larger for production, and run staging on a separate host (docs/02 §9, docs/10 D-04).
 # HONESTY: one host is NOT high availability — replicas protect against a crashed/restarting container and give
 # zero-downtime rolling updates, not against losing the machine. Backups + a tested restore are what cover that.
 # STATUS: `docker compose config` validated; images were NOT built/run in the authoring sandbox (no Docker daemon) —
@@ -25,6 +25,8 @@ networks:
   edge: {}                     # Traefik <-> web / crm / api
   data: { internal: true }     # PostgreSQL: no route to or from the internet
   socket: { internal: true }   # Traefik <-> docker-socket-proxy only
+  scan: { internal: true }     # API <-> ClamAV only: no route to or from the internet
+  egress: {}                   # ClamAV only, to download virus signatures (the API is not on it)
 
 secrets:
   postgres_password:  { file: "${SECRETS_DIR:?set SECRETS_DIR}/postgres_password" }
@@ -36,10 +38,13 @@ secrets:
   jwt_private_key:    { file: "${SECRETS_DIR}/jwt_private_key" }
   jwt_public_key:     { file: "${SECRETS_DIR}/jwt_public_key" }
   mfa_enc_key:        { file: "${SECRETS_DIR}/mfa_enc_key" }
+  s3_access_key_id:     { file: "${SECRETS_DIR}/s3_access_key_id" }       # empty until a document bucket is configured
+  s3_secret_access_key: { file: "${SECRETS_DIR}/s3_secret_access_key" }
 
 volumes:
   pgdata: {}
   traefik_acme: {}
+  clamav_db: {}
 
 services:
   # ------------------------------------------------------------------ edge: TLS termination + load balancing
@@ -96,6 +101,20 @@ services:
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U gb_owner -d globebridge"], interval: 10s, timeout: 3s, retries: 6 }
     deploy: { resources: { limits: { memory: 2g } } }
 
+  # ------------------------------------------------------------------ antivirus for uploaded documents (D-43)
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE"]   # the image starts as root, fixes ownership, then runs clamd as the clamav user
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+    volumes: ["clamav_db:/var/lib/clamav"]
+    networks: [scan, egress]
+    # the first start downloads the signature database (a few minutes); until it answers, document uploads are refused (fail closed)
+    healthcheck: { test: ["CMD", "clamdcheck.sh"], interval: 30s, timeout: 10s, retries: 5, start_period: 300s }
+    deploy: { resources: { limits: { memory: 2g } } }
+
   migrate:                     # one-shot: applies migrations, then gives gb_app / gb_auth their login credentials
     build: { context: ../.., dockerfile: infrastructure/docker/Dockerfile.api }
     image: globe-bridge/api:${TAG:-local}
@@ -126,8 +145,14 @@ services:
       JWT_PRIVATE_KEY_FILE: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
       MFA_ENC_KEY_FILE: /run/secrets/mfa_enc_key
-    secrets: [db_app_url, db_auth_url, jwt_private_key, jwt_public_key, mfa_enc_key]
-    networks: [edge, data]
+      CLAMD_HOST: clamav                            # production refuses to start without a virus scanner (DOCUMENT_SCAN=off is the only way round it)
+      CLAMD_PORT: "3310"
+      S3_ENDPOINT: "${S3_ENDPOINT:-}"                # empty = document files stay in PostgreSQL; set together with S3_BUCKET to use the private bucket
+      S3_BUCKET: "${S3_BUCKET:-}"
+      S3_ACCESS_KEY_ID_FILE: /run/secrets/s3_access_key_id
+      S3_SECRET_ACCESS_KEY_FILE: /run/secrets/s3_secret_access_key
+    secrets: [db_app_url, db_auth_url, jwt_private_key, jwt_public_key, mfa_enc_key, s3_access_key_id, s3_secret_access_key]
+    networks: [edge, data, scan]
     deploy:
       replicas: 2
       resources: { limits: { memory: 512m, cpus: "1.0" } }

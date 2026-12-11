@@ -72,6 +72,25 @@ try {
   assert.match(svc.api.environment.ALLOWED_ORIGINS, /https:\/\/site\.test,https:\/\/crm\.test/);
   ok("API and web run 2 replicas behind Traefik with /readyz health checks; /api/ routes outrank the page routes on both hosts");
 
+  // antivirus: reachable only from the API, never published, never on the internet-facing network
+  assert.ok(svc.clamav, "a ClamAV service exists");
+  assert.equal(cfg.networks.scan.internal, true);
+  assert.deepEqual(Object.keys(svc.clamav.networks).sort(), ["egress", "scan"]);
+  assert.ok(Object.keys(svc.api.networks).includes("scan") && !Object.keys(svc.api.networks).includes("egress"));
+  for (const n of ["web", "crm", "postgres", "traefik", "migrate"]) assert.ok(!Object.keys(svc[n].networks ?? {}).includes("scan"), `${n} must not reach the scanner network`);
+  assert.equal(svc.clamav.cap_drop[0], "ALL");
+  assert.ok(!svc.clamav.privileged);
+  assert.equal(svc.api.environment.CLAMD_HOST, "clamav");
+  assert.ok(Number(svc.clamav.deploy.resources.limits.memory) >= 1.5 * 1024 ** 3, "ClamAV gets at least 1.5 GB");
+  ok("ClamAV sits on an internal scan network shared only with the API (no published port; Traefik, web, CRM and PostgreSQL cannot reach it)");
+
+  // document bucket: keys arrive as mounted files, and with no bucket configured the stack still starts
+  const apiEnv = svc.api.environment;
+  assert.ok("S3_ACCESS_KEY_ID_FILE" in apiEnv && "S3_SECRET_ACCESS_KEY_FILE" in apiEnv, "bucket keys are wired as files");
+  assert.ok(!("S3_ACCESS_KEY_ID" in apiEnv) && !("S3_SECRET_ACCESS_KEY" in apiEnv), "no bucket key as a plain environment value");
+  assert.equal(apiEnv.S3_ENDPOINT, "", "no bucket configured by default: files stay in PostgreSQL");
+  ok("document bucket keys are mounted files; with no bucket configured the stack still starts and files stay in PostgreSQL");
+
   // startup order: db healthy -> migrate completes -> api
   assert.equal(svc.migrate.depends_on.postgres.condition, "service_healthy");
   assert.equal(svc.api.depends_on.migrate.condition, "service_completed_successfully");
