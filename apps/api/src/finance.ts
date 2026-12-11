@@ -6,7 +6,7 @@ import { HttpError, notFound, parse } from "./errors";
 import type { AuthContext } from "./auth";
 
 // Invoices, credit notes, supplier bills, payments and allocations (blueprint §13, tests T37/T38). Every write goes through the
-// SECURITY DEFINER functions of migration 0021; posting writes a ledger entry the same database transaction. Amounts travel as
+// SECURITY DEFINER functions of migration 0023; posting writes a ledger entry the same database transaction. Amounts travel as
 // decimal strings and are never added across currencies.
 
 const idParam = z.strictObject({ id: z.uuid() });

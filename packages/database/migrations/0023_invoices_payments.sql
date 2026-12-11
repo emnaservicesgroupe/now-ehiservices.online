@@ -1,4 +1,4 @@
--- 0021_invoices_payments: invoices, credit notes, supplier bills, payments and allocations on top of the ledger (blueprint §13).
+-- 0023_invoices_payments: invoices, credit notes, supplier bills, payments and allocations on top of the ledger (blueprint §13).
 -- Rules kept in the database:
 --   * every document and payment belongs to one legal entity, one party (agency, employer, candidate or supplier) and one
 --     currency. Nothing adds amounts across currencies;
