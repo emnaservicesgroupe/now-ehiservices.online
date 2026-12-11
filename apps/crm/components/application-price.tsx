@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Alert, Button, Field, Input, Skeleton } from "@globe-bridge/ui";
+import Link from "next/link";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
@@ -26,6 +27,7 @@ export function ApplicationPrice({ applicationId }: { applicationId: string }) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [repricing, setRepricing] = useState(false);
+  const [drafted, setDrafted] = useState(false);
 
   const load = useCallback(async () => {
     try { setData(await api<Data>(`/api/v1/applications/${applicationId}/price`)); } catch (e) { setError(errorMessage(t, e)); }
@@ -39,6 +41,15 @@ export function ApplicationPrice({ applicationId }: { applicationId: string }) {
       const r = await api<{ agreements: PriceAgreement[] }>(`/api/v1/applications/${applicationId}/price`,
         { method: "POST", body: reason.trim() ? { reason: reason.trim() } : {}, idempotencyKey: newKey() });
       setData((d) => (d ? { ...d, agreements: r.agreements } : d)); setOk(t.pr.savedOk); setRepricing(false); setReason("");
+    } catch (err) { setError(errorMessage(t, err)); } finally { setBusy(false); }
+  }
+
+  // A draft invoice (sale) or supplier bill (paid employer cost) prefilled from the saved price; approval and posting happen on the finance page.
+  async function draft(side: "sale" | "cost") {
+    setBusy(true); setError(null); setOk(null);
+    try {
+      await api("/api/v1/finance/documents/from-price", { method: "POST", body: { applicationId, side }, idempotencyKey: newKey() });
+      setOk(t.fi.drafted); setDrafted(true);
     } catch (err) { setError(errorMessage(t, err)); } finally { setBusy(false); }
   }
 
@@ -84,6 +95,13 @@ export function ApplicationPrice({ applicationId }: { applicationId: string }) {
           </dl>
           {margin(current) && <p className="text-xs text-slate-600">{t.pr.marginNote}</p>}
           <p className="mt-1 text-xs text-slate-600">{fmt(t.pr.by, { name: current.createdByName ?? "—", date: date(current.createdAt) })}{current.reason ? ` · ${current.reason}` : ""}</p>
+          {can("ledger:create") && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {current.sale.state === "priced" && current.sale.visible && <Button variant="secondary" loading={busy} onClick={() => void draft("sale")}>{t.fi.draftInvoice}</Button>}
+              {current.cost.state === "paid" && current.cost.visible && <Button variant="ghost" loading={busy} onClick={() => void draft("cost")}>{t.fi.draftBill}</Button>}
+            </div>
+          )}
+          {drafted && <p className="mt-1 text-sm"><Link className="font-medium text-navy-900 underline" href="/finance">{t.fi.openFinance}</Link></p>}
         </div>
       ) : (
         <div>

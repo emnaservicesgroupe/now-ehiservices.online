@@ -108,6 +108,17 @@ const demoEntry = (await admin.query("SELECT gb.create_journal_entry($1, current
   { accountId: ledgerAcc["4000"], credit: "1200.00", currency: "EUR" },
 ])])).rows[0].id;
 for (const [v, a] of [[1, "submit"], [2, "approve"], [3, "post"]] as const) await admin.query("SELECT gb.journal_action($1,$2,$3,NULL)", [demoEntry, v, a]);
+// Invoices and payments: control accounts, one supplier, one posted 1,500 EUR invoice to the demo agency with 500 EUR
+// received and allocated (1,000 still open). Alice may prepare invoices and record payments; the owner approves and confirms.
+await admin.query("SELECT gb.set_ledger_settings($1,$2,$3)", [entity, ledgerAcc["1100"], ledgerAcc["2000"]]);
+await admin.query("SELECT gb.create_supplier($1,'Tirana Print (demo)','AL',NULL)", [entity]);
+const demoInvoice = (await admin.query("SELECT gb.create_finance_document($1,'sales_invoice','agency',$2,'EUR',current_date,current_date + 30,'Placement fee, demo candidate',NULL,NULL,$3::jsonb) AS id",
+  [entity, demoAgency, JSON.stringify([{ accountId: ledgerAcc["4000"], description: "Placement fee", amount: "1500.00" }])])).rows[0].id;
+for (const [v, a] of [[1, "submit"], [2, "approve"], [3, "post"]] as const) await admin.query("SELECT gb.finance_document_action($1,$2,$3,NULL)", [demoInvoice, v, a]);
+const demoReceipt = (await admin.query("SELECT gb.record_payment($1,'received','receivable','agency',$2,'EUR',500,current_date,$3,'Bank transfer',NULL) AS id",
+  [entity, demoAgency, ledgerAcc["1000"]])).rows[0].id;
+await admin.query("SELECT gb.payment_action($1,1,'confirm',NULL)", [demoReceipt]);
+await admin.query("SELECT gb.allocate_payment($1,$2,500)", [demoReceipt, demoInvoice]);
 await admin.query("COMMIT");
 // Alice also reviews employer documents (contracts, visas); Bob can add them but not review them.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'employer_document:review','all')", [users.alice.id]);

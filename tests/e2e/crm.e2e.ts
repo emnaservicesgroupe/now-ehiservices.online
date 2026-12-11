@@ -1237,12 +1237,83 @@ try {
   await oentry().getByText("Posted", { exact: true }).waitFor();
   await oentry().getByText(/^JE-\d{4}-\d{6}/).waitFor();
   const tb = owner.getByTestId("trial-balance");
-  await tb.getByRole("row").filter({ hasText: "Receivables from agencies" }).getByText("1,700.00 EUR").first().waitFor();
-  await tb.getByRole("row").filter({ hasText: "Total EUR" }).getByText("1,700.00 EUR").first().waitFor();
+  // Receivables: the 1,200 demo entry + the 1,500 demo invoice − the 500 demo receipt + this 500 entry.
+  await tb.getByRole("row").filter({ hasText: "Receivables from agencies" }).getByText("2,700.00 EUR").first().waitFor();
+  await tb.getByRole("row").filter({ hasText: "Total EUR" }).getByText("3,700.00 EUR").first().waitFor();
   await owner.getByText("Setup (owner only)").waitFor();
   await owner.getByTestId("ledger-period").filter({ hasText: "Open" }).waitFor();
   await owner.screenshot({ path: `${shotDir}/34-ledger-owner.png`, fullPage: true });
   ok("the owner approves and posts the entry; it gets a number and the trial balance shows it");
+
+  // ------------------------------------------------------------------ 21. INVOICES AND PAYMENTS: maker-checker, allocation, invoice from a price
+  await alice.goto(`${BASE}/finance`);
+  const demoInv = alice.getByTestId("fin-doc").filter({ hasText: "Placement fee, demo candidate" });
+  await demoInv.getByText("Posted", { exact: true }).waitFor();
+  await demoInv.getByText("1,000.00 EUR open").waitFor();
+  await alice.getByRole("button", { name: "New invoice or bill" }).click();
+  await alice.getByLabel("Partner", { exact: true }).selectOption({ label: "Kathmandu Manpower (demo) (agency)" });
+  await alice.getByLabel("Subject").fill("Placement fee, Bishal Gurung");
+  const fl = alice.getByTestId("fin-line-form").first();
+  await fl.getByLabel("Description").fill("Placement");
+  await fl.getByLabel("Account").selectOption({ label: "4000 Service fees" });
+  await fl.getByLabel("Amount").fill("800");
+  await alice.getByTestId("fin-form-total").getByText("Total: 800.00 EUR").waitFor();
+  await alice.getByRole("button", { name: "Save as draft" }).click();
+  await alice.getByText("Draft saved. Submit it for approval when it is ready.").waitFor();
+  const ainv = () => alice.getByTestId("fin-doc").filter({ hasText: "Placement fee, Bishal Gurung" });
+  await ainv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await ainv().getByRole("button", { name: "Submit for approval" }).click();
+  await ainv().getByText("Waiting for approval").waitFor();
+  await ainv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await alice.getByText("Someone else must approve an entry you prepared.").waitFor();
+  assert.equal(await ainv().getByRole("button", { name: "Approve" }).count(), 0);
+  await alice.getByRole("button", { name: "Record payment" }).click();
+  await alice.getByLabel("Partner", { exact: true }).selectOption({ label: "Kathmandu Manpower (demo) (agency)" });
+  await alice.getByLabel("Amount").fill("300");
+  await alice.getByLabel("Reference (optional)").fill("Transfer 4471");
+  await alice.getByRole("button", { name: "Record payment" }).click();
+  await alice.getByText("Payment recorded. Someone else must confirm it.").waitFor();
+  await alice.getByTestId("fin-payment").filter({ hasText: "Transfer 4471" }).getByText("Waiting for confirmation").waitFor();
+  await alice.screenshot({ path: `${shotDir}/35-finance-staff.png`, fullPage: true });
+  await a11y(alice, "finance");
+  ok("staff prepare an invoice and record a payment, but cannot approve or confirm their own work");
+
+  await owner.goto(bishalUrl);
+  const fapp = owner.locator('[data-testid="application"]', { hasText: "Sunrise Construction" });
+  await fapp.getByText("Price", { exact: true }).click();
+  await fapp.getByTestId("application-price").getByRole("button", { name: "Draft invoice from this price" }).click();
+  await fapp.getByTestId("application-price").getByText("Draft created.").waitFor();
+  await owner.goto(`${BASE}/finance`);
+  await owner.getByTestId("fin-doc").filter({ hasText: "Placement fee: " }).getByText("Draft", { exact: true }).waitFor();
+  const oinv = () => owner.getByTestId("fin-doc").filter({ hasText: "Placement fee, Bishal Gurung" });
+  await oinv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await oinv().getByRole("button", { name: "Approve" }).click();
+  await oinv().getByText("Approved", { exact: true }).waitFor();
+  await oinv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await oinv().getByRole("button", { name: "Post", exact: true }).click();
+  await oinv().getByText("800.00 EUR open").waitFor();
+  await oinv().getByText(/INV-\d{4}-000002/).waitFor();
+  await owner.getByRole("button", { name: "Payments", exact: true }).click();
+  const opay = () => owner.getByTestId("fin-payment").filter({ hasText: "Transfer 4471" });
+  await opay().getByRole("button", { name: /Transfer 4471/ }).click();
+  await opay().getByRole("button", { name: "Confirm payment" }).click();
+  await opay().getByText("300.00 EUR not allocated").waitFor();
+  await opay().getByRole("button", { name: /Transfer 4471/ }).click();
+  const invNo = /INV-\d{4}-000002/;
+  const settleSel = opay().getByLabel("Settle document");
+  const optLabel = (await settleSel.locator("option").allTextContents()).find((x) => invNo.test(x));
+  assert.ok(optLabel, "the new invoice is offered for allocation");
+  await settleSel.selectOption({ label: optLabel! });
+  assert.equal(await opay().getByLabel("Amount").inputValue(), "300.00");
+  await opay().getByRole("button", { name: "Allocate", exact: true }).click();
+  await opay().getByText("Confirmed", { exact: true }).waitFor();
+  await opay().getByText(/not allocated/).waitFor({ state: "detached" });
+  await owner.getByRole("button", { name: "Invoices and bills", exact: true }).click();
+  await oinv().getByText("500.00 EUR open").waitFor();
+  await owner.mouse.move(0, 0);
+  await owner.waitForTimeout(300); // let the tab colours finish their transition
+    await owner.screenshot({ path: `${shotDir}/36-finance-owner.png`, fullPage: true });
+  ok("the owner drafts an invoice from a saved price, posts the staff invoice, confirms the payment and allocates it: 500 stays open");
 
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {

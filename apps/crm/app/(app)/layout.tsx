@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 
@@ -41,6 +41,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/agencies", label: t.nav.agencies, icon: Network, group: t.nav.groupRecruitment, show: can("agency:view") },
     { href: "/prices", label: t.nav.prices, icon: Tags, group: t.nav.groupRecruitment, show: me.isOwner || can("price:view_sale") || can("price:view_cost") },
     { href: "/ledger", label: t.nav.ledger, icon: BookOpen, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:view") },
+    { href: "/finance", label: t.nav.finance, icon: Receipt, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:view") },
     { href: "/inquiries", label: t.nav.inquiries, icon: Inbox, group: t.nav.groupRecruitment, show: can("inquiry:view") },
     { href: "/duplicates", label: t.nav.duplicates, icon: CopyCheck, group: t.nav.groupRecruitment, show: can("duplicate:review") },
   ].filter((i) => i.show);
