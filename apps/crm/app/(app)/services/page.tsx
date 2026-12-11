@@ -11,6 +11,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { newKey } from "@/lib/applications";
 import { day, money } from "@/lib/prices";
 import { flagEmoji } from "@/lib/flags";
+import { RequiredDocsEditor } from "@/components/required-docs-editor";
 import { SERVICE_KINDS, type Service, type ServiceKind, type ServicePrice } from "@/lib/services";
 
 type Entity = { id: string; name: string };
@@ -24,6 +25,7 @@ function ServiceRow({ service, isOwner, onChanged }: { service: Service; isOwner
   const [pricing, setPricing] = useState(false);
   const [f, setF] = useState({ ...EMPTY_PRICE });
   const [history, setHistory] = useState<ServicePrice[] | null>(null);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -71,6 +73,10 @@ function ServiceRow({ service, isOwner, onChanged }: { service: Service; isOwner
         </div>
       </div>
       {error && <div className="mt-2"><Alert tone="danger">{error}</Alert></div>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button variant="ghost" onClick={() => setDocsOpen((x) => !x)} data-testid="required-docs-toggle" aria-expanded={docsOpen}>{t.rd.listTitle}</Button>
+      </div>
+      {docsOpen && <RequiredDocsEditor serviceId={service.id} isOwner={isOwner} />}
       {isOwner && (
         <div className="mt-2 flex flex-wrap gap-2">
           {!pricing && <Button variant="ghost" onClick={() => { setPricing(true); setF({ ...EMPTY_PRICE, currency: p?.currency ?? "EUR" }); }}>{p ? t.sv.newPrice : t.sv.setPrice}</Button>}

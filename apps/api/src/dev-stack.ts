@@ -12,6 +12,7 @@ import { generateKeyPair } from "jose";
 import { migrate } from "@globe-bridge/database";
 import { buildApp } from "./server";
 import { hashPassword } from "./security";
+import { ALBANIA_DEFAULTS } from "./required-documents";
 
 const [adminUrl, outFile] = process.argv.slice(2);
 if (!adminUrl || !outFile) throw new Error("usage: dev-stack <admin-connection-url> <out-file.json>");
@@ -141,6 +142,8 @@ const wagesAcc = (await admin.query("SELECT gb.create_ledger_account($1,'6100','
 await admin.query("SELECT gb.set_expense_category($1,NULL,$2::jsonb)", [entity, JSON.stringify({ name: "Office costs", accountId: officeAcc })]);
 await admin.query("SELECT gb.set_expense_category($1,NULL,$2::jsonb)", [entity, JSON.stringify({ name: "Staff salaries", accountId: wagesAcc, isSalary: true })]);
 await admin.query("SELECT gb.set_staff_salary($1,$2,$3::jsonb)", [entity, users.alice.id, JSON.stringify({ monthlyAmount: "600", currency: "EUR", validFrom: "2026-01-01" })]);
+// Required documents (item 8): the Work Inside Albania default list, so new requests show what is still missing.
+for (const [n, d] of ALBANIA_DEFAULTS.entries()) await admin.query("SELECT gb.set_required_document($1,NULL,$2::jsonb)", [wia, JSON.stringify({ ...d, position: n + 1 })]);
 await admin.query("COMMIT");
 // Staff see and manage recruitment companies; amounts stay with the owner.
 for (const u of [users.alice, users.bob]) {

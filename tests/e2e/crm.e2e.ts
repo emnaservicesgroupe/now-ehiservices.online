@@ -1616,6 +1616,56 @@ try {
   await a11y(owner, "company report");
   ok("chosen candidates print as a company report with photos and no contact details");
 
+  // ------------------------------------------------------------------ 28. MISSING DOCUMENTS: required list per service, status, reminders
+  await owner.goto(`${BASE}/services`);
+  const rdRow = owner.getByTestId("service-row").filter({ hasText: "Work Inside Albania" });
+  await rdRow.getByTestId("required-docs-toggle").click();
+  const rdEd = rdRow.getByTestId("required-docs-editor");
+  await rdEd.getByText("Introduction video in English").waitFor();
+  assert.equal(await rdEd.getByTestId("required-doc-item").count(), 7, "the Work Inside Albania defaults are seeded");
+  await rdEd.getByLabel("Document", { exact: true }).fill("Police clearance");
+  await rdEd.getByRole("button", { name: "Add to the list" }).click();
+  await rdEd.getByTestId("required-doc-item").filter({ hasText: "Police clearance" }).waitFor();
+  await rdEd.getByLabel("Document", { exact: true }).fill("police clearance ");
+  await rdEd.getByRole("button", { name: "Add to the list" }).click();
+  await rdEd.getByText("This document is already on the list.").waitFor();
+  await owner.screenshot({ path: `${shotDir}/53-required-documents-list.png`, fullPage: true });
+  await rdEd.getByTestId("required-doc-item").filter({ hasText: "Police clearance" }).getByRole("button", { name: "Remove" }).click();
+  await rdEd.locator('[data-testid="required-doc-item"][data-active="false"]').filter({ hasText: "Police clearance" }).waitFor();
+  ok("the owner keeps the required documents per service, starting from the Work Inside Albania list; duplicates are refused");
+
+  await alice.goto(detailUrl);
+  const rdo = alice.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" }).getByTestId("order-documents");
+  await rdo.getByTestId("missing-count").waitFor();
+  const wv = rdo.getByTestId("required-doc").filter({ hasText: "Work video" });
+  assert.equal(await wv.getAttribute("data-status"), "missing");
+  assert.equal(await rdo.getByTestId("required-doc").filter({ hasText: "Police clearance" }).count(), 0, "a removed item is not asked for");
+  await wv.getByTestId("hand-check").click();
+  await rdo.locator('[data-testid="required-doc"][data-status="received"]').filter({ hasText: "Work video" }).waitFor();
+  await rdo.getByTestId("remind").click();
+  const waLinkEl = rdo.getByTestId("remind-whatsapp");
+  const waHref = (await waLinkEl.getAttribute("href")) ?? "";
+  assert.match(waHref, /^https:\/\/wa\.me\/355691234567\?text=/, "WhatsApp opens on the candidate's number");
+  assert.ok(decodeURIComponent(waHref).includes("Introduction video in English"), "the message lists what is missing");
+  assert.ok(!decodeURIComponent(waHref).includes("Work video"), "a received item is not asked for again");
+  await alice.context().route("https://wa.me/**", (r) => r.abort());
+  const [waPopup] = await Promise.all([alice.waitForEvent("popup"), waLinkEl.click()]);
+  await waPopup.close();
+  await rdo.getByTestId("reminder-log").getByText(/WhatsApp reminder by/).waitFor();
+  await alice.screenshot({ path: `${shotDir}/54-order-documents.png`, fullPage: true });
+  await a11y(alice, "order documents");
+  ok("each request shows received and missing documents; videos are ticked by hand and a WhatsApp reminder opens with the list and is logged");
+
+  await alice.goto(`${BASE}/missing-documents`);
+  const mrow = alice.getByTestId("missing-row").filter({ has: alice.getByTestId("missing-items").getByText(/Introduction video in English/) }).first();
+  await mrow.getByText(/Last reminder/).waitFor();
+  await alice.getByLabel("Only those not reminded in the last 3 days").check();
+  assert.equal(await alice.getByTestId("missing-row").filter({ hasText: /Last reminder/ }).count(), 0, "recently reminded requests are hidden by the filter");
+  await alice.getByLabel("Only those not reminded in the last 3 days").uncheck();
+  await alice.screenshot({ path: `${shotDir}/55-missing-documents.png`, fullPage: true });
+  await a11y(alice, "missing documents");
+  ok("the missing documents page lists every open request with what it misses and when it was last reminded");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

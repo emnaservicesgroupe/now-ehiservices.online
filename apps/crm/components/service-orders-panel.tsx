@@ -10,6 +10,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { newKey } from "@/lib/applications";
 import { day, money } from "@/lib/prices";
 import { flagEmoji } from "@/lib/flags";
+import { OrderDocuments } from "@/components/order-documents";
 import { PAY_METHODS, type CashAccount, type PayMethod, type Service, type ServiceOrder } from "@/lib/services";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -133,6 +134,7 @@ function OrderCard({ order, cash, canEdit, canConfirm, isOwner, onChanged }: {
           {o.priceChanges.map((c, i) => <li key={i}>{fmt(t.sv.priceChanged, { from: money(c.from, c.currency), to: money(c.to, c.currency), name: c.byName ?? "—" })} · <bdi>{c.reason}</bdi></li>)}
         </ul>
       )}
+      {o.status !== "cancelled" && <OrderDocuments orderId={o.id} candidateId={o.candidateId} service={o.service.name} canEdit={canEdit} />}
       {error && <div className="mt-2"><Alert tone="danger">{error}</Alert></div>}
 
       {canEdit && o.status !== "cancelled" && (
