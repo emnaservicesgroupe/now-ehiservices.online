@@ -1,0 +1,12 @@
+# syntax=docker/dockerfile:1.7
+# Off-site database backup (security audit A10; decision D-06: Cloudflare R2, Backblaze B2 as fallback).
+# Same PostgreSQL major version as the database, so pg_dump always matches the server.
+#   docker build -f infrastructure/docker/Dockerfile.backup -t globe-bridge/backup:local .
+FROM postgres:17-bookworm
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends age rclone ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY infrastructure/backup/backup.sh /usr/local/bin/gb-backup
+RUN chmod 0755 /usr/local/bin/gb-backup
+USER postgres
+CMD ["gb-backup", "loop"]

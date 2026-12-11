@@ -25,6 +25,7 @@ networks:
   edge: {}                     # Traefik <-> web / crm / api
   data: { internal: true }     # PostgreSQL: no route to or from the internet
   socket: { internal: true }   # Traefik <-> docker-socket-proxy only
+  backup_out: {}               # backup container -> off-site storage (outbound only; nothing listens on it)
 
 secrets:
   postgres_password:  { file: "${SECRETS_DIR:?set SECRETS_DIR}/postgres_password" }
@@ -36,6 +37,9 @@ secrets:
   jwt_private_key:    { file: "${SECRETS_DIR}/jwt_private_key" }
   jwt_public_key:     { file: "${SECRETS_DIR}/jwt_public_key" }
   mfa_enc_key:        { file: "${SECRETS_DIR}/mfa_enc_key" }
+  # off-site backup (profile "backup"): created by the owner, see infrastructure/backup/RESTORE.md
+  backup_s3_key_id:   { file: "${SECRETS_DIR}/backup_s3_key_id" }
+  backup_s3_secret:   { file: "${SECRETS_DIR}/backup_s3_secret" }
 
 volumes:
   pgdata: {}
@@ -110,6 +114,28 @@ services:
     secrets: [db_owner_url, db_app_password, db_auth_password]
     depends_on: { postgres: { condition: service_healthy } }
     networks: [data]
+
+  # ------------------------------------------------------------------ off-site backup (audit A10, decision D-06: Cloudflare R2)
+  # Daily full dump, encrypted on this host to the owner's age PUBLIC key, uploaded to R2; 30-day retention.
+  # Opt-in until the bucket exists: `--profile backup up -d backup` (infrastructure/backup/RESTORE.md).
+  backup:
+    profiles: ["backup"]
+    build: { context: ../.., dockerfile: infrastructure/docker/Dockerfile.backup }
+    image: globe-bridge/backup:${TAG:-local}
+    <<: *hardened
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      DATABASE_URL_FILE: /run/secrets/db_owner_url
+      BACKUP_S3_KEY_ID_FILE: /run/secrets/backup_s3_key_id
+      BACKUP_S3_SECRET_FILE: /run/secrets/backup_s3_secret
+      BACKUP_S3_ENDPOINT: "${BACKUP_S3_ENDPOINT:-}"
+      BACKUP_S3_BUCKET: "${BACKUP_S3_BUCKET:-}"
+      BACKUP_S3_PROVIDER: "${BACKUP_S3_PROVIDER:-Cloudflare}"
+      BACKUP_AGE_RECIPIENT: "${BACKUP_AGE_RECIPIENT:-}"
+      BACKUP_KEEP_DAYS: "${BACKUP_KEEP_DAYS:-30}"
+    secrets: [db_owner_url, backup_s3_key_id, backup_s3_secret]
+    networks: [data, backup_out]   # database (internal) + an outbound-only network for the upload; no inbound route
+    deploy: { resources: { limits: { memory: 512m, cpus: "0.5" } } }
 
   # ------------------------------------------------------------------ stateless application tier (scaled)
   api:

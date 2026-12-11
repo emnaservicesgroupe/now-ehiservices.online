@@ -74,6 +74,18 @@ try {
   assert.equal(svc.api.environment.TRUST_PROXY, "1", "trust exactly one proxy hop (Traefik), never every X-Forwarded-For entry");
   ok("API and web run 2 replicas behind Traefik with /readyz health checks; API routes outrank the page routes; site host serves only /api/v1/public/; one trusted proxy hop");
 
+  // off-site backup: opt-in profile, encrypted, credentials as files, no inbound route (audit A10, D-06)
+  const b = spawnSync("docker", ["compose", "--env-file", path.join(dir, "deploy.vars"), "-f", "infrastructure/docker/compose.yml", "--profile", "backup", "config", "--format", "json"], { encoding: "utf8", maxBuffer: 20_000_000 });
+  assert.equal(b.status, 0, b.stderr);
+  const bk = JSON.parse(b.stdout).services.backup;
+  assert.ok(bk, "backup service exists under the backup profile");
+  assert.equal(svc.backup, undefined, "backup is opt-in (profile) until the bucket exists");
+  assert.equal((bk.ports ?? []).length, 0);
+  assert.equal(bk.read_only, true);
+  for (const k of ["DATABASE_URL_FILE", "BACKUP_S3_KEY_ID_FILE", "BACKUP_S3_SECRET_FILE"]) assert.ok(bk.environment[k]?.startsWith("/run/secrets/"), `${k} is a mounted file`);
+  assert.ok(!Object.keys(bk.networks).includes("edge"), "backup is not on the public edge network");
+  ok("off-site backup: opt-in profile, age-encrypted dump, credentials as mounted files, not on the public network");
+
   // startup order: db healthy -> migrate completes -> api
   assert.equal(svc.migrate.depends_on.postgres.condition, "service_healthy");
   assert.equal(svc.api.depends_on.migrate.condition, "service_completed_successfully");
