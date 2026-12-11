@@ -371,6 +371,45 @@ describe.skipIf(!adminUrl)("employers and employer applications", () => {
     expect(hold.isPrimary).toBe(false);
   });
 
+  it("procedure after approval: contract signed, waiting for visa, visa received, travelled; primary stays; visa refused needs a reason", async () => {
+    const t = tokens["alice"]!;
+    const c = await newCandidate(t, "Procedure");
+    const e = await newEmployer(t);
+    let a = j(await apply(t, c, e, "Tailor"));
+    for (const s of ["waiting_review", "accepted"]) a = j(await transition(t, a.id, a.version, s));
+    expect(a.nextStatuses).toEqual(expect.arrayContaining(["contract_signed", "visa_applied"]));
+    a = j(await post(t, `/api/v1/applications/${a.id}/primary`, { version: a.version }, null));
+    expect(a.isPrimary).toBe(true);
+    // Skipping straight to travelled is refused.
+    expect((await transition(t, a.id, a.version, "travelled")).statusCode).toBe(422);
+    for (const s of ["contract_signed", "visa_applied", "visa_received", "travelled"]) {
+      const r = await transition(t, a.id, a.version, s);
+      expect(r.statusCode, s).toBe(200);
+      a = j(r);
+      expect(a.status).toBe(s);
+      expect(a.isPrimary, `primary kept at ${s}`).toBe(true);
+    }
+    expect(a.nextStatuses).toEqual([]);
+    const hist = (j(await get(t, `/api/v1/applications/${a.id}/history`)).items as Array<{ to: string }>).map((h) => h.to);
+    expect(hist.slice(-4)).toEqual(["contract_signed", "visa_applied", "visa_received", "travelled"]);
+
+    // A second application whose visa is refused: reason required, then final, and it loses nothing else.
+    const e2 = await newEmployer(t);
+    let b = j(await apply(t, c, e2, "Tailor"));
+    for (const s of ["waiting_review", "accepted", "visa_applied"]) b = j(await transition(t, b.id, b.version, s));
+    const noReason = await transition(t, b.id, b.version, "visa_refused");
+    expect(noReason.statusCode).toBe(422);
+    expect(j(noReason).error.code).toBe("workflow.reason_required");
+    b = j(await transition(t, b.id, b.version, "visa_refused", { reason: "Embassy refused the visa" }));
+    expect(b.status).toBe("visa_refused");
+    expect(b.nextStatuses).toEqual([]);
+    // A refused visa can never be primary: the API refuses it, and so does the database rule behind the CHECK.
+    const pr = await post(t, `/api/v1/applications/${b.id}/primary`, { version: b.version }, null);
+    expect(j(pr).error.code).toBe("workflow.primary_requires_accepted");
+    const rule = await admin.query("SELECT gb.application_accepted_or_later('visa_refused') AS refused, gb.application_accepted_or_later('travelled') AS travelled");
+    expect(rule.rows[0]).toEqual({ refused: false, travelled: true });
+  });
+
   // ---------------------------------------------------------------- owner correction
   it("an administrator can correct a wrong status; staff cannot; the original history is preserved", async () => {
     const t = tokens["alice"]!;
@@ -502,6 +541,6 @@ describe.skipIf(!adminUrl)("employers and employer applications", () => {
   it("exposes the transition table for the UI to render only legal actions", async () => {
     const r = j(await get(tokens["alice"]!, "/api/v1/applications/transitions"));
     expect(r.transitions).toEqual(JSON.parse(JSON.stringify(TRANSITIONS)));
-    expect(r.reasonRequired.sort()).toEqual(["cancelled", "rejected", "withdrawn"]);
+    expect(r.reasonRequired.sort()).toEqual(["cancelled", "rejected", "visa_refused", "withdrawn"]);
   });
 });

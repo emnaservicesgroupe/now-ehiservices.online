@@ -12,6 +12,11 @@ export const STATUS_TONE: Record<ApplicationStatus, Tone> = {
   interview_completed: "info",
   documents_required: "attention",
   accepted: "success",
+  contract_signed: "done",
+  visa_applied: "warning",
+  visa_received: "success",
+  visa_refused: "danger",
+  travelled: "done",
   rejected: "danger",
   on_hold: "attention",
   withdrawn: "danger",
@@ -31,7 +36,9 @@ export type Employer = { id: string; legalEntityId: string; name: string; countr
 export type EmployerSummary = { applications: number; candidatesWithApplications: number; byStatus: Record<ApplicationStatus, number> };
 export type HeadlineApplication = { status: ApplicationStatus; employerName: string | null; isPrimary: boolean; count: number };
 
-export const REASON_REQUIRED: ReadonlySet<string> = new Set(["rejected", "withdrawn", "cancelled"]);
+import { REASON_REQUIRED as WF_REASON, ACCEPTED_OR_LATER as WF_ACCEPTED } from "@globe-bridge/workflows";
+export const REASON_REQUIRED: ReadonlySet<string> = WF_REASON;
+export const ACCEPTED_OR_LATER: ReadonlySet<string> = WF_ACCEPTED;
 
 /** A fresh idempotency key per user intent; reused automatically if the same intent is retried (see useIntentKey). */
 export const newKey = () => crypto.randomUUID();

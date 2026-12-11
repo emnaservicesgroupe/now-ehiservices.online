@@ -27,10 +27,21 @@ const files = {
   mfa_enc_key: randomBytes(32).toString("base64"),
 };
 
-for (const name of Object.keys(files)) {
-  if (await exists(path.join(dir, name))) throw new Error(`${name} already exists in ${dir}; refusing to overwrite (rotating credentials is a deliberate operation)`);
+const present = [];
+for (const name of Object.keys(files)) if (await exists(path.join(dir, name))) present.push(name);
+let wrote = 0;
+if (present.length === 0) {
+  for (const [name, content] of Object.entries(files)) {
+    await writeFile(path.join(dir, name), content, { mode: 0o600, flag: "wx" });
+    wrote++;
+  }
+} else if (present.length !== Object.keys(files).length) {
+  throw new Error(`${present[0]} already exists in ${dir} but the set is incomplete; refusing to overwrite (rotating credentials is a deliberate operation)`);
+} // a complete set is left exactly as it is: re-running only adds the optional files below
+
+// Optional document-bucket keys (Cloudflare R2 or any S3-compatible bucket). Empty placeholders let the stack start without a
+// bucket (files then stay in PostgreSQL); paste the real values here, set S3_ENDPOINT / S3_BUCKET in deploy.vars, and redeploy.
+for (const name of ["s3_access_key_id", "s3_secret_access_key"]) {
+  if (!(await exists(path.join(dir, name)))) { await writeFile(path.join(dir, name), "", { mode: 0o600, flag: "wx" }); wrote++; }
 }
-for (const [name, content] of Object.entries(files)) {
-  await writeFile(path.join(dir, name), content, { mode: 0o600, flag: "wx" });
-}
-console.log(`wrote ${Object.keys(files).length} credential files to ${dir} (mode 0600). Back them up in your password manager; they are not recoverable from the database.`);
+console.log(wrote ? `wrote ${wrote} credential files to ${dir} (mode 0600). Back them up in your password manager; they are not recoverable from the database.` : `${dir} is already complete; nothing changed.`);

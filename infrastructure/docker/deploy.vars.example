@@ -10,3 +10,8 @@ TAG=local
 BACKUP_S3_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com
 BACKUP_S3_BUCKET=globe-bridge-backups
 BACKUP_AGE_RECIPIENT=age1replace-with-the-owner-public-key
+
+# Private bucket for candidate documents (Cloudflare R2 or any S3-compatible service). Leave both empty to keep files in PostgreSQL.
+# The two access keys go in SECRETS_DIR/s3_access_key_id and SECRETS_DIR/s3_secret_access_key (files, never in this file).
+S3_ENDPOINT=
+S3_BUCKET=

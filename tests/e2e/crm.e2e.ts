@@ -20,6 +20,21 @@ const seed = JSON.parse(await readFile(loginFile, "utf8")) as { userLogin: strin
 
 const BASE = "http://localhost:3000";
 const browser = await chromium.launch();
+// Diagnostics for a failed run: every page's script errors, console errors and failed requests are remembered, and the
+// pages are photographed when the suite fails, so a failure on another machine can be understood from the logs and artifacts alone.
+const diag: string[] = [];
+const livePages: import("playwright").Page[] = [];
+const newContext = browser.newContext.bind(browser);
+browser.newContext = (async (...args: Parameters<typeof newContext>) => {
+  const ctx = await newContext(...args);
+  ctx.on("page", (p) => {
+    livePages.push(p);
+    p.on("pageerror", (e) => diag.push(`pageerror  ${p.url()}  ${e.message}`));
+    p.on("console", (m) => { if (m.type() === "error") diag.push(`console    ${p.url()}  ${m.text().slice(0, 300)}`); });
+    p.on("response", (r) => { if (r.status() >= 400) diag.push(`${r.status()}  ${r.request().method()}  ${new URL(r.url()).pathname}`); });
+  });
+  return ctx;
+}) as typeof browser.newContext;
 const results: string[] = [];
 const ok = (name: string) => { results.push(name); console.log("  ✓", name); };
 
@@ -159,6 +174,33 @@ try {
   await alice.getByRole("button", { name: "Search" }).click();
   await alice.getByText("Showing 1 of 1").waitFor();
   ok("search narrows by name");
+
+  // Back to results (blueprint T27) and per-sex counts taken before the sex filter (T26)
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByText("Showing 3 of 3").waitFor();
+  const sexOpts = await alice.getByLabel("Sex").locator("option").allInnerTexts();
+  assert.deepEqual(sexOpts, ["All (3)", "Male (2)", "Female (1)", "Unknown (0)"]);
+  await alice.getByLabel("Sex").selectOption("male");
+  await alice.getByText("Showing 2 of 2").waitFor();
+  assert.deepEqual(await alice.getByLabel("Sex").locator("option").allInnerTexts(), sexOpts, "counts do not change with the sex filter");
+  ok("All / Male / Female / Unknown show their counts, computed before the sex filter");
+  const listUrl = alice.url();
+  await alice.locator("tbody tr").nth(1).getByRole("link").click();
+  await alice.getByTestId("results-position").getByText("2 of 2").waitFor();
+  await alice.getByLabel(/Given names/).fill("Unsaved edit");
+  alice.once("dialog", (d) => void d.dismiss());
+  await alice.getByRole("link", { name: "Previous" }).click();
+  await alice.getByTestId("results-position").getByText("2 of 2").waitFor();
+  ok("leaving a file with unsaved changes asks first, and staying keeps the edit");
+  await alice.getByLabel(/Given names/).fill((await alice.getByLabel(/Family name/).inputValue()) === "Haddad" ? "Karim" : "Ahmed");
+  await alice.getByRole("link", { name: "Previous" }).click();
+  await alice.getByTestId("results-position").getByText("1 of 2").waitFor();
+  await alice.getByRole("link", { name: "Back to results" }).click();
+  await alice.waitForURL(listUrl);
+  await alice.getByText("Showing 2 of 2").waitFor();
+  assert.equal(await alice.getByLabel("Sex").inputValue(), "male");
+  await a11y(alice, "candidates list after Back to results");
+  ok("previous/next move within the filtered results; Back to results returns to the same filtered list and view");
 
   // ------------------------------------------------------------------ 4. optimistic-lock conflict between two editors
   await alice.goto(detailUrl);
@@ -336,24 +378,29 @@ try {
   const docs = alice.getByTestId("documents-panel");
   await docs.waitFor();
   await docs.getByText("No documents yet.").waitFor();
-  const pdfBytes = (n: string, extra = "") => Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Type /Catalog /N ${n} ${extra}>>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
+  const docPdf = (n: string, extra = "") => Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Type /Catalog /N ${n} ${extra}>>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
   const sendDoc = async (buffer: Buffer, expires = "") => {
     await docs.getByLabel("File", { exact: true }).setInputFiles({ name: "passport.pdf", mimeType: "application/pdf", buffer });
     await docs.getByLabel(/Expiry date/).fill(expires);
     await docs.getByRole("button", { name: "Upload" }).click();
   };
   await docs.getByLabel("Document type").selectOption({ label: "Passport (scan)" });
-  await sendDoc(pdfBytes("1"), "2020-02-02");
+  await sendDoc(docPdf("1"), "2020-02-02");
   await docs.getByText("Document saved as version 1.").waitFor();
   await docs.locator(".gb-tone-danger", { hasText: "Expired" }).waitFor(); // the printed expiry has passed
-  await sendDoc(pdfBytes("2"));
+  await sendDoc(docPdf("2"));
   await docs.getByText("Document saved as version 2.").waitFor();
   await docs.getByText("Earlier versions (1)").waitFor();
-  await sendDoc(pdfBytes("2"));
+  await sendDoc(docPdf("2"));
   await docs.getByText("This exact file is already the latest version; nothing was added.").waitFor();
-  await sendDoc(pdfBytes("3", "/JavaScript (app.alert(1)) "));
+  await sendDoc(docPdf("3", "/JavaScript (app.alert(1)) "));
   await docs.getByText(/contains scripts or embedded files/).waitFor();
   assert.equal(await docs.getByText("Version 3").count(), 0, "a refused file is not stored");
+  await docs.getByText("Virus-checked").first().waitFor(); // the clean uploads carry the scan result
+  const eicar = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"].join(""); // the harmless industry test string
+  await sendDoc(Buffer.concat([docPdf("4"), Buffer.from(eicar, "latin1")]));
+  await docs.getByText(/virus check found a threat/).waitFor();
+  assert.equal(await docs.getByText("Version 3").count(), 0, "an infected file is not stored");
   const [docDl] = await Promise.all([alice.waitForEvent("download"), docs.getByRole("button", { name: /^Download/ }).first().click()]);
   assert.equal(docDl.suggestedFilename(), "passport.pdf");
   ok("documents: each upload is a new version, the same file adds nothing, a PDF with scripts is refused, an expired document is flagged, and the file downloads");
@@ -404,7 +451,9 @@ try {
 
   // ---- profession / nationality / passport on the card, and the list filters
   const welder = alice.getByTestId("candidate-card").filter({ hasText: "Welder" });
-  await welder.getByText("Welder · Tunisia").waitFor();
+  await welder.getByText(/Welder$/).waitFor();
+  await welder.getByTestId("card-countries").getByText("Tunisia").waitFor();
+  assert.ok((await welder.getByTestId("card-countries").innerText()).includes("\u{1F1F9}\u{1F1F3}"), "the nationality flag is on the card");
   await welder.getByText("Passport expired").waitFor();
   await a11y(alice, "candidates list (cards, filters and passport chip)");
   await alice.getByLabel("Passport", { exact: true }).selectOption("expired");
@@ -736,13 +785,19 @@ try {
 
   await pass.getByRole("button", { name: "Add passport" }).click();
   await alice.getByLabel(/^Passport number/).fill("BN7654321");
-  await alice.getByLabel(/^Date of expiry/).fill("2034-05-01");
+  // Issue 11/10/2026: the expiry is suggested as 11/10/2031 and flagged as a suggestion to check.
+  await alice.getByLabel(/^Date of issue/).fill("2026-10-11");
+  assert.equal(await alice.getByLabel(/^Date of expiry/).inputValue(), "2031-10-11", "issue + 5 calendar years is suggested");
+  await pass.getByTestId("expiry-suggested").getByText("Please check it against the passport").waitFor();
   await pass.getByRole("button", { name: "Add", exact: true }).click();
   await pass.getByText("Previous passport").waitFor();
   assert.equal(await pass.getByText("Current passport").count(), 1, "one current passport");
-  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2034-05-01"; i++) await alice.waitForTimeout(100);
-  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2034-05-01", "the current passport's expiry is shown on the profile");
-  ok("a renewal becomes the current passport, the old one stays on file, and the profile shows the new expiry");
+  await pass.getByTestId("expiry-unconfirmed").waitFor();
+  await pass.getByRole("button", { name: "Expiry matches passport" }).click();
+  await pass.getByTestId("expiry-unconfirmed").waitFor({ state: "detached" });
+  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2031-10-11"; i++) await alice.waitForTimeout(100);
+  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2031-10-11", "the current passport's expiry is shown on the profile");
+  ok("a renewal becomes the current passport; issue 11/10/2026 suggests expiry 11/10/2031, flagged until confirmed; the profile shows the saved expiry");
 
   const fam = alice.getByTestId("family");
   await fam.getByRole("button", { name: "Add family member" }).click();
@@ -962,9 +1017,893 @@ try {
   assert.equal(await basg.getByRole("button", { name: "Reassign" }).count(), 0, "staff see no Reassign button");
   ok("Bob now opens the file, sees who handles it, and cannot reassign it");
 
+  // ------------------------------------------------------------------ 15. INSIDE ALBANIA: requests go to Amani by account; the office approves
+  const iw = await browser.newPage();
+  const inside = `inside.${Date.now()}@example.test`;
+  await iw.goto(`${WEB}/en/contact?interest=albania_inside`);
+  await iw.getByLabel(/Full name/).fill("Elira Inside");
+  await iw.getByLabel(/^Email/).fill(inside);
+  await iw.getByLabel(/Country/).fill("Albania");
+  await iw.getByLabel(/Nationality/).fill("Kosovo");
+  await iw.getByRole("checkbox").check();
+  await iw.getByRole("button", { name: "Send message" }).click();
+  await iw.getByText("Thank you. We have received your message").waitFor();
+  await owner.goto(`${BASE}/inquiries`);
+  await owner.getByTestId("inside-albania-settings").getByLabel("Handler").locator("option:checked", { hasText: "Amani" }).waitFor({ state: "attached" });
+  const ic = owner.getByRole("listitem").filter({ hasText: inside });
+  await ic.getByText("Assigned to Amani (Inside Albania) · Inside Albania").waitFor();
+  await ic.getByText("Waiting for office approval").waitFor();
+  await ic.getByText("Lives in: Albania · Nationality: Kosovo").waitFor();
+  ok("a website request from someone living in Albania is assigned to Amani by account and waits for office approval");
+  await ic.getByRole("button", { name: "Approve and create candidate" }).click();
+  await ic.getByText("Candidate created").waitFor();
+  await ic.getByRole("link", { name: "Open candidate" }).waitFor();
+  assert.equal(await ic.getByRole("button", { name: "Approve and create candidate" }).count(), 0);
+  await owner.screenshot({ path: `${shotDir}/26-inside-albania.png`, fullPage: true });
+  await a11y(owner, "inquiries with Inside Albania routing");
+  ok("the office approves it once into a candidate, and the approve button disappears");
+  // the owner moves a general request (e.g. from WhatsApp) to Inside Albania; the confirmation names who and when
+  const gc = owner.getByRole("listitem").filter({ hasText: uniq });
+  await gc.getByRole("button", { name: "Assign to Inside Albania" }).click();
+  await gc.getByRole("status").filter({ hasText: /Assigned to Amani \(Inside Albania\) · Inside Albania · .* · by Demo Owner/ }).waitFor();
+  await gc.getByText("Assignment history").click();
+  await gc.getByText(/assigned: Amani \(Inside Albania\) · Demo Owner/).waitFor();
+  ok("the owner moves another request to Inside Albania and sees who, when and by whom, with the history");
+  await iw.close();
+
+  // ------------------------------------------------------------------ 16. EMPLOYER REQUESTS: many may ask, one reservation at a time
+  await owner.goto(otherUrl);
+  const rq = owner.getByTestId("employer-requests");
+  await rq.getByText("Available", { exact: true }).waitFor();
+  for (const emp of ["Sunrise Construction", "Harbor Metalworks"]) {
+    await rq.getByRole("button", { name: "Record an employer request" }).click();
+    await rq.getByLabel("Employer", { exact: true }).selectOption({ label: emp });
+    await rq.getByLabel("Employer contact").fill("Ana HR");
+    await rq.getByLabel("Comment").fill(`${emp} asked by email`);
+    await rq.getByRole("button", { name: "Save request" }).click();
+    await rq.getByTestId("employer-request").filter({ hasText: emp }).getByText("Waiting for office approval").waitFor();
+  }
+  ok("two employers' requests for the same candidate are recorded and wait for the office");
+  const sun = rq.getByTestId("employer-request").filter({ hasText: "Sunrise Construction" });
+  await sun.getByRole("button", { name: "Approve and reserve" }).click();
+  await sun.getByLabel("Reservation period (days)").fill("14");
+  await sun.getByRole("button", { name: "Confirm" }).click();
+  await sun.getByText("Approved", { exact: true }).waitFor();
+  await rq.getByText(/^Reserved for Sunrise Construction until /).waitFor();
+  await sun.getByText("Employer may see: Name, Professional details").waitFor();
+  const har = rq.getByTestId("employer-request").filter({ hasText: "Harbor Metalworks" });
+  await har.getByRole("button", { name: "Approve and reserve" }).click();
+  await har.getByRole("button", { name: "Confirm" }).click();
+  await har.getByText(/already reserved for Sunrise Construction until/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/27-employer-requests.png`, fullPage: true });
+  await a11y(owner, "employer requests on the candidate");
+  ok("approving reserves the candidate; a second employer is told who holds the reservation and until when");
+  await har.getByRole("button", { name: "Cancel" }).click();
+  await sun.getByRole("button", { name: "Revoke access" }).click();
+  await sun.getByText("Sunrise Construction will no longer see Nora").waitFor();
+  await sun.getByLabel("Reason (optional)").fill("Candidate declined");
+  await sun.getByRole("button", { name: "Confirm" }).click();
+  await sun.getByText("Access revoked", { exact: true }).waitFor();
+  await sun.getByText(/^Employer access revoked on /).waitFor();
+  await rq.getByText("Available", { exact: true }).waitFor();
+  await sun.getByText("History").click();
+  await sun.getByTestId("request-history").getByText(/Access revoked · Demo Owner · Candidate declined/).waitFor();
+  ok("revoking access ends the reservation, keeps the request and its history");
+  await har.getByRole("button", { name: "Approve and reserve" }).click();
+  await har.getByRole("button", { name: "Confirm" }).click();
+  await rq.getByText(/^Reserved for Harbor Metalworks until /).waitFor();
+  await owner.goto(`${BASE}/requests`);
+  await owner.getByRole("heading", { name: "Employer requests" }).waitFor();
+  await owner.getByText("No requests here").waitFor();
+  await owner.getByLabel("Employer requests").selectOption("approved");
+  await owner.getByTestId("employer-request").filter({ hasText: "Harbor Metalworks" }).waitFor();
+  await a11y(owner, "employer requests page");
+  ok("once released, the other employer can be approved; the office page lists requests by state");
+
+  // ------------------------------------------------------------------ 17. INTERVIEWS AND EMPLOYER DOCUMENTS on an approved request
+  await owner.goto(otherUrl);
+  const harb = owner.getByTestId("employer-requests").getByTestId("employer-request").filter({ hasText: "Harbor Metalworks" });
+  await harb.getByRole("button", { name: "Propose an interview" }).click();
+  const nextYear = new Date().getFullYear() + 1;
+  await harb.getByLabel("Date and time").fill(`${nextYear}-03-10T10:00`);
+  await harb.getByLabel("Interviewer").fill("Ana HR");
+  await harb.getByLabel("Link or address").fill("https://meet.example/harbor");
+  await harb.getByRole("button", { name: "Propose an interview" }).click();
+  const iv = harb.getByTestId("interview");
+  await iv.getByText("Proposed", { exact: true }).waitFor();
+  await iv.getByText(/· 30 min · Video call$/).waitFor();
+  await iv.getByRole("button", { name: "Confirm" }).click();
+  await iv.getByText("Confirmed", { exact: true }).waitFor();
+  ok("an interview is proposed in Tirana time and confirmed on the approved request");
+  const pdfBytes = (body: string) => Buffer.from(`%PDF-1.7\n1 0 obj\n<< /Type /Catalog ${body} >>\nendobj\n%%EOF\n`, "latin1");
+  await harb.getByLabel("Type").selectOption("contract");
+  await harb.getByLabel(/^File \(PDF/).setInputFiles({ name: "Harbor contract.pdf", mimeType: "application/pdf", buffer: pdfBytes("") });
+  await harb.getByRole("button", { name: "Upload" }).click();
+  const doc1 = harb.getByTestId("employer-document").filter({ hasText: "Harbor contract.pdf" });
+  await doc1.getByText("Waiting for review").waitFor();
+  await doc1.getByText(/^Contract · Version 1 ·/).waitFor();
+  await doc1.getByRole("button", { name: "Accept" }).click();
+  await doc1.getByText("Accepted", { exact: true }).waitFor();
+  ok("an employer contract is uploaded as version 1, reviewed and accepted");
+  await harb.getByLabel("Type").selectOption("visa");
+  await harb.getByLabel(/^File \(PDF/).setInputFiles({ name: "visa.pdf", mimeType: "application/pdf", buffer: pdfBytes("/OpenAction << /S /JavaScript /JS (app.alert(1)) >>") });
+  await harb.getByRole("button", { name: "Upload" }).click();
+  const bad = harb.getByTestId("employer-document").filter({ hasText: "visa.pdf" });
+  await bad.getByText("Blocked", { exact: true }).waitFor();
+  await bad.getByText("Failed the safety check: active content: /JavaScript").waitFor();
+  if (await bad.getByRole("button", { name: "Download" }).count()) throw new Error("a blocked file offers a download");
+  await harb.getByText("Approved", { exact: true }).waitFor(); // reviewing documents never moves the request
+  await owner.screenshot({ path: `${shotDir}/28-interviews-documents.png`, fullPage: true });
+  await a11y(owner, "interviews and employer documents");
+  ok("a file with active content is kept for the record but blocked, with no download");
+
+  // ------------------------------------------------------------------ 18. AGENCIES: who is responsible, follow-ups, the agency on a candidate
+  await alice.goto(`${BASE}/agencies`);
+  await alice.getByRole("heading", { name: "Agencies" }).waitFor();
+  await alice.getByTestId("agency").filter({ hasText: /^Kathmandu Manpower \(demo\)/ }).waitFor();
+  if (await alice.getByText("Dhaka Overseas (demo)").count()) throw new Error("staff see an agency they are not responsible for");
+  await owner.goto(`${BASE}/agencies`);
+  await owner.getByTestId("agency").filter({ hasText: "Dhaka Overseas (demo)" }).getByText(/Management only/).waitFor();
+  ok("staff see only the agencies they are responsible for; the owner also sees management-only agencies");
+  await alice.getByRole("button", { name: "Add agency" }).click();
+  const af = alice.getByRole("form", { name: "Add agency" });
+  await af.getByLabel("Name", { exact: true }).fill("Lumbini Recruiters");
+  await af.getByLabel(/^Country code/).fill("NP");
+  await af.getByLabel("City").fill("Butwal");
+  await af.getByRole("button", { name: "Create agency" }).click();
+  await alice.getByText("Agency created.").waitFor();
+  await alice.getByTestId("agency").filter({ hasText: "Lumbini Recruiters" }).click();
+  await alice.getByRole("heading", { name: "Lumbini Recruiters" }).waitFor();
+  const agencyUrl = alice.url();
+  await alice.getByText("To activate, add a phone or WhatsApp and an e-mail.").waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Activate" }).isDisabled(), true, "a draft without contacts cannot be activated");
+  await alice.getByLabel("Phone", { exact: true }).fill("00977 71 540 000");
+  await alice.getByLabel("E-mail").fill("Info@Lumbini.test");
+  await alice.getByRole("button", { name: "Save changes" }).click();
+  await alice.getByText("Agency saved.").waitFor();
+  assert.equal(await alice.getByLabel("Phone", { exact: true }).inputValue(), "+97771540000");
+  assert.equal(await alice.getByLabel("E-mail").inputValue(), "info@lumbini.test");
+  await alice.getByRole("button", { name: "Activate" }).click();
+  await alice.getByRole("button", { name: "Back to draft" }).waitFor();
+  if (await alice.getByRole("button", { name: "Suspend" }).count()) throw new Error("staff are offered the owner's suspend action");
+  ok("an agency becomes active only with official contacts, stored in one international form");
+  const yday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Tirane" }).format(new Date(Date.now() - 86_400_000));
+  const fuf = alice.getByRole("form", { name: "Add follow-up" });
+  await fuf.getByLabel("When (Tirana time)").fill(`${yday}T10:00`);
+  await fuf.getByLabel("Purpose").fill("Ask for the passport copies");
+  await fuf.getByRole("button", { name: "Add follow-up" }).click();
+  await alice.getByText("Follow-up added.").waitFor();
+  await alice.getByTestId("follow-up").filter({ hasText: "Ask for the passport copies" }).getByText("Overdue", { exact: true }).waitFor();
+  await alice.goto(`${BASE}/agencies`);
+  const mine = alice.getByTestId("my-follow-ups");
+  await mine.getByText("Ask for the passport copies").waitFor();
+  await mine.getByText("Overdue", { exact: true }).waitFor();
+  await a11y(alice, "agencies list");
+  ok("an overdue follow-up shows in the person's daily list");
+
+  await owner.goto(agencyUrl);
+  await owner.getByRole("heading", { name: "Lumbini Recruiters" }).waitFor();
+  await owner.getByLabel("New responsible person").selectOption({ label: "Bob Staff" });
+  await owner.getByLabel("Reason").fill("Bob covers Nepal from now on");
+  await owner.getByRole("button", { name: "Change responsible person" }).click();
+  await owner.getByText("Responsible person changed.").waitFor();
+  const ah = owner.getByTestId("agency-history");
+  await ah.getByText("Alice Staff → Bob Staff").waitFor();
+  await ah.getByText("1 open follow-ups moved").waitFor();
+  await owner.getByTestId("follow-up").filter({ hasText: "Ask for the passport copies" }).getByText(/· Bob Staff$/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/29-agency.png`, fullPage: true });
+  await a11y(owner, "agency page");
+  await alice.goto(agencyUrl);
+  await alice.getByText("No matching agencies").waitFor();
+  await bob.goto(`${BASE}/agencies`);
+  await bob.getByTestId("agency").filter({ hasText: "Lumbini Recruiters" }).waitFor();
+  ok("only the owner changes who is responsible; open follow-ups move and the previous person loses access");
+
+  await owner.goto(otherUrl);
+  const ca = owner.getByTestId("candidate-agency");
+  await ca.getByText("Direct candidate (not through an agency).").waitFor();
+  await ca.getByLabel("Agency").selectOption({ label: "Kathmandu Manpower (demo) (NP)" });
+  await ca.getByRole("button", { name: "Link agency" }).click();
+  await ca.getByText("This candidate has personal contacts. Archive them before linking an agency.").waitFor();
+  await owner.goto(`${BASE}/candidates/new`);
+  await owner.getByLabel(/Given names/).fill("Bishal");
+  await owner.getByLabel(/Family name/).fill("Gurung");
+  await owner.getByRole("button", { name: "Create candidate" }).click();
+  await owner.waitForURL(/created=1$/);
+  const ca2 = owner.getByTestId("candidate-agency");
+  await ca2.getByLabel("Agency").selectOption({ label: "Kathmandu Manpower (demo) (NP)" });
+  await ca2.getByRole("button", { name: "Link agency" }).click();
+  await ca2.getByText("Agency saved.").waitFor();
+  await ca2.getByText(/^Reach this candidate through the agency\. Responsible: Alice Staff$/).waitFor();
+  await ca2.getByText("+9771400000").waitFor();
+  const oc2 = owner.getByTestId("contacts");
+  await oc2.getByRole("button", { name: "Add contact" }).click();
+  await owner.getByLabel(/^Number or address/).fill("+355 69 777 8888");
+  await oc2.getByRole("button", { name: "Add", exact: true }).click();
+  await owner.getByText("This candidate comes through an agency: add only the agency's official contacts, not personal ones.").waitFor();
+  await owner.screenshot({ path: `${shotDir}/30-candidate-agency.png`, fullPage: true });
+  ok("a candidate with personal contacts cannot be linked; an agency candidate shows the agency and refuses personal contacts");
+
+  // ------------------------------------------------------------------ 19. PRICES: partner rules, the saved price on an application, hidden amounts
+  const bishalUrl = owner.url();
+  await owner.goto(`${BASE}/prices`);
+  const seeded = owner.getByTestId("price-rule").filter({ hasText: "Kathmandu Manpower (demo)" });
+  await seeded.getByText("1,200.00 EUR").waitFor();
+  await seeded.getByText("Partner default").waitFor();
+  await owner.getByRole("button", { name: "Add price rule" }).click();
+  await owner.getByLabel("Partner type").selectOption({ label: "Employer (cost)" });
+  await owner.getByLabel("Partner", { exact: true }).selectOption({ label: "Sunrise Construction" });
+  await owner.getByLabel("Amount").fill("300");
+  await owner.getByRole("button", { name: "Save rule" }).click();
+  await owner.getByText("Price rule saved.").waitFor();
+  await owner.getByTestId("price-rule").filter({ hasText: "Sunrise Construction" }).getByText("300.00 EUR").waitFor();
+  await owner.screenshot({ path: `${shotDir}/31-prices.png`, fullPage: true });
+  await a11y(owner, "prices");
+  ok("the owner sees the agency's sale price and adds an employer cost rule");
+
+  await owner.goto(bishalUrl);
+  await owner.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction · Albania" });
+  await owner.getByLabel("Position").fill("Welder");
+  await owner.getByRole("button", { name: "Submit application" }).click();
+  await owner.getByText("Application submitted. Status: Applied to employer.").waitFor();
+  const bapp = owner.locator('[data-testid="application"]', { hasText: "Sunrise Construction" });
+  await bapp.getByText("Price", { exact: true }).click();
+  const bprice = bapp.getByTestId("application-price");
+  await bprice.getByText("1,200.00 EUR").waitFor();
+  await bprice.getByText("300.00 EUR").waitFor();
+  await bprice.getByRole("button", { name: "Save this price" }).click();
+  await bprice.getByText("Price saved.").waitFor();
+  await bprice.getByText("900.00 EUR").waitFor();
+  await bprice.getByRole("button", { name: "Apply current prices" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/32-application-price.png`, fullPage: true });
+  ok("the application's price comes from the rules (agency sale, employer cost) and is saved with the expected margin");
+
+  await alice.goto(detailUrl);
+  const aapp = alice.locator('[data-testid="application"]', { hasText: "Sunrise Construction" }).first();
+  await aapp.getByText("Price", { exact: true }).click();
+  const aprice = aapp.getByTestId("application-price");
+  await aprice.getByText("Direct candidate: no sale price").waitFor();
+  await aprice.getByText("Hidden", { exact: true }).waitFor();
+  assert.equal(await aprice.getByText("300.00 EUR").count(), 0);
+  ok("staff without the cost permission see the employer cost as hidden; a direct candidate has no sale price");
+
+  // ------------------------------------------------------------------ 20. LEDGER: balanced draft, maker-checker, posting, trial balance
+  await alice.goto(`${BASE}/ledger`);
+  await alice.getByTestId("ledger-entry").filter({ hasText: "Service fee, demo candidate" }).getByText("Posted").waitFor();
+  await alice.getByRole("button", { name: "New entry" }).click();
+  await alice.getByLabel("Description").fill("Agency fee, Bishal Gurung");
+  const lf = alice.getByTestId("ledger-line-form");
+  await lf.nth(0).getByLabel("Account").selectOption({ label: "1100 Receivables from agencies" });
+  await lf.nth(0).getByLabel("Amount").fill("500");
+  await lf.nth(0).getByLabel("Partner (optional)").selectOption({ label: "Kathmandu Manpower (demo) (agency)" });
+  await lf.nth(1).getByLabel("Account").selectOption({ label: "4000 Service fees" });
+  await lf.nth(1).getByLabel("Amount").fill("450");
+  await alice.getByTestId("ledger-form-totals").getByText(/difference 50\.00/).waitFor();
+  await lf.nth(1).getByLabel("Amount").fill("500");
+  await alice.getByRole("button", { name: "Save as draft" }).click();
+  await alice.getByText("Draft saved.").waitFor();
+  const aentry = alice.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" });
+  await aentry.getByRole("button", { name: /Agency fee, Bishal Gurung/ }).click();
+  await aentry.getByRole("button", { name: "Submit for approval" }).click();
+  await alice.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" }).getByText("Waiting for approval").waitFor();
+  await alice.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" }).getByRole("button", { name: /Agency fee/ }).click();
+  await alice.getByText("Someone else must approve an entry you prepared.").waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Approve" }).count(), 0);
+  await alice.screenshot({ path: `${shotDir}/33-ledger-staff.png`, fullPage: true });
+  await a11y(alice, "ledger");
+  ok("staff prepare a balanced entry and submit it, but cannot approve their own entry");
+
+  await owner.goto(`${BASE}/ledger`);
+  const oentry = () => owner.getByTestId("ledger-entry").filter({ hasText: "Agency fee, Bishal Gurung" });
+  await oentry().getByRole("button", { name: /Agency fee/ }).click();
+  await oentry().getByRole("button", { name: "Approve" }).click();
+  await oentry().getByText("Approved", { exact: true }).waitFor();
+  await oentry().getByRole("button", { name: /Agency fee/ }).click();
+  await oentry().getByRole("button", { name: "Post", exact: true }).click();
+  await oentry().getByText("Posted", { exact: true }).waitFor();
+  await oentry().getByText(/^JE-\d{4}-\d{6}/).waitFor();
+  const tb = owner.getByTestId("trial-balance");
+  // Receivables: the 1,200 demo entry + the 1,500 demo invoice − the 500 demo receipt + this 500 entry.
+  await tb.getByRole("row").filter({ hasText: "Receivables from agencies" }).getByText("2,700.00 EUR").first().waitFor();
+  await tb.getByRole("row").filter({ hasText: "Total EUR" }).getByText("3,700.00 EUR").first().waitFor();
+  await owner.getByText("Setup (owner only)").waitFor();
+  await owner.getByTestId("ledger-period").filter({ hasText: "Open" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/34-ledger-owner.png`, fullPage: true });
+  ok("the owner approves and posts the entry; it gets a number and the trial balance shows it");
+
+  // ------------------------------------------------------------------ 21. INVOICES AND PAYMENTS: maker-checker, allocation, invoice from a price
+  await alice.goto(`${BASE}/finance`);
+  const demoInv = alice.getByTestId("fin-doc").filter({ hasText: "Placement fee, demo candidate" });
+  await demoInv.getByText("Posted", { exact: true }).waitFor();
+  await demoInv.getByText("1,000.00 EUR open").waitFor();
+  await alice.getByRole("button", { name: "New invoice or bill" }).click();
+  await alice.getByLabel("Partner", { exact: true }).selectOption({ label: "Kathmandu Manpower (demo) (agency)" });
+  await alice.getByLabel("Subject").fill("Placement fee, Bishal Gurung");
+  const fl = alice.getByTestId("fin-line-form").first();
+  await fl.getByLabel("Description").fill("Placement");
+  await fl.getByLabel("Account").selectOption({ label: "4000 Service fees" });
+  await fl.getByLabel("Amount").fill("800");
+  await alice.getByTestId("fin-form-total").getByText("Total: 800.00 EUR").waitFor();
+  await alice.getByRole("button", { name: "Save as draft" }).click();
+  await alice.getByText("Draft saved. Submit it for approval when it is ready.").waitFor();
+  const ainv = () => alice.getByTestId("fin-doc").filter({ hasText: "Placement fee, Bishal Gurung" });
+  await ainv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await ainv().getByRole("button", { name: "Submit for approval" }).click();
+  await ainv().getByText("Waiting for approval").waitFor();
+  await ainv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await alice.getByText("Someone else must approve an entry you prepared.").waitFor();
+  assert.equal(await ainv().getByRole("button", { name: "Approve" }).count(), 0);
+  await alice.getByRole("button", { name: "Record payment" }).click();
+  await alice.getByLabel("Partner", { exact: true }).selectOption({ label: "Kathmandu Manpower (demo) (agency)" });
+  await alice.getByLabel("Amount").fill("300");
+  await alice.getByLabel("Reference (optional)").fill("Transfer 4471");
+  await alice.getByRole("button", { name: "Record payment" }).click();
+  await alice.getByText("Payment recorded. Someone else must confirm it.").waitFor();
+  await alice.getByTestId("fin-payment").filter({ hasText: "Transfer 4471" }).getByText("Waiting for confirmation").waitFor();
+  await alice.screenshot({ path: `${shotDir}/35-finance-staff.png`, fullPage: true });
+  await a11y(alice, "finance");
+  ok("staff prepare an invoice and record a payment, but cannot approve or confirm their own work");
+
+  await owner.goto(bishalUrl);
+  const fapp = owner.locator('[data-testid="application"]', { hasText: "Sunrise Construction" });
+  await fapp.getByText("Price", { exact: true }).click();
+  await fapp.getByTestId("application-price").getByRole("button", { name: "Draft invoice from this price" }).click();
+  await fapp.getByTestId("application-price").getByText("Draft created.").waitFor();
+  await owner.goto(`${BASE}/finance`);
+  await owner.getByTestId("fin-doc").filter({ hasText: "Placement fee: " }).getByText("Draft", { exact: true }).waitFor();
+  const oinv = () => owner.getByTestId("fin-doc").filter({ hasText: "Placement fee, Bishal Gurung" });
+  await oinv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await oinv().getByRole("button", { name: "Approve" }).click();
+  await oinv().getByText("Approved", { exact: true }).waitFor();
+  await oinv().getByRole("button", { name: /Placement fee, Bishal Gurung/ }).click();
+  await oinv().getByRole("button", { name: "Post", exact: true }).click();
+  await oinv().getByText("800.00 EUR open").waitFor();
+  await oinv().getByText(/INV-\d{4}-000002/).waitFor();
+  await owner.getByRole("button", { name: "Payments", exact: true }).click();
+  const opay = () => owner.getByTestId("fin-payment").filter({ hasText: "Transfer 4471" });
+  await opay().getByRole("button", { name: /Transfer 4471/ }).click();
+  await opay().getByRole("button", { name: "Confirm payment" }).click();
+  await opay().getByText("300.00 EUR not allocated").waitFor();
+  await opay().getByRole("button", { name: /Transfer 4471/ }).click();
+  const invNo = /INV-\d{4}-000002/;
+  const settleSel = opay().getByLabel("Settle document");
+  const optLabel = (await settleSel.locator("option").allTextContents()).find((x) => invNo.test(x));
+  assert.ok(optLabel, "the new invoice is offered for allocation");
+  await settleSel.selectOption({ label: optLabel! });
+  assert.equal(await opay().getByLabel("Amount").inputValue(), "300.00");
+  await opay().getByRole("button", { name: "Allocate", exact: true }).click();
+  await opay().getByText("Confirmed", { exact: true }).waitFor();
+  await opay().getByText(/not allocated/).waitFor({ state: "detached" });
+  await owner.getByRole("button", { name: "Invoices and bills", exact: true }).click();
+  await oinv().getByText("500.00 EUR open").waitFor();
+  await owner.mouse.move(0, 0);
+  await owner.waitForTimeout(300); // let the tab colours finish their transition
+    await owner.screenshot({ path: `${shotDir}/36-finance-owner.png`, fullPage: true });
+  ok("the owner drafts an invoice from a saved price, posts the staff invoice, confirms the payment and allocates it: 500 stays open");
+
+  // ------------------------------------------------------------------ 22. SERVICE PRICES: locked price, first advance, Paid in Full
+  await alice.goto(`${BASE}/services`);
+  const wiaRow = alice.getByTestId("service-row").filter({ hasText: "Work Inside Albania" });
+  await wiaRow.getByTestId("service-price").getByText("500.00 EUR").waitFor();
+  assert.equal(await wiaRow.getByText("Agency price").count(), 0, "staff never see the agency price");
+  assert.equal(await alice.getByRole("button", { name: "Add service" }).count(), 0, "only the owner adds services");
+  await alice.goto(detailUrl);
+  const svp = alice.getByTestId("service-orders");
+  await svp.getByRole("button", { name: "Add service" }).click();
+  await svp.getByLabel("Country", { exact: true }).selectOption("AL");
+  await svp.getByLabel("Service", { exact: true }).selectOption({ label: "Work Inside Albania (Employment)" });
+  await svp.getByTestId("locked-price").getByText("500.00 EUR").waitFor();
+  await svp.getByLabel("Amount received").fill("200");
+  await svp.getByLabel("Cash box or bank account").selectOption({ label: "1010 Cash box Tirana" });
+  await svp.getByLabel("Receipt number (optional)").fill("R-0001");
+  await svp.getByRole("button", { name: "Save request" }).click();
+  await svp.getByText("Request saved.").waitFor();
+  const so = () => svp.getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await so().getByTestId("agreed-price").getByText("500.00 EUR").waitFor();
+  await so().getByTestId("pending-paid").getByText("200.00 EUR").waitFor();
+  await so().getByTestId("remaining").getByText("500.00 EUR").waitFor();
+  assert.equal(await so().getByTestId("confirm-payment").count(), 0, "staff cannot confirm money they recorded");
+  await alice.screenshot({ path: `${shotDir}/37-service-request-staff.png`, fullPage: true });
+  ok("staff add Work Inside Albania with the owner's locked 500 EUR and a 200 EUR first advance waiting for confirmation");
+
+  await owner.goto(detailUrl);
+  const osp = owner.getByTestId("service-orders");
+  const oso = () => osp.getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await oso().getByTestId("confirm-payment").click();
+  await oso().getByTestId("confirmed-paid").getByText("200.00 EUR").waitFor();
+  await oso().getByTestId("remaining").getByText("300.00 EUR").waitFor();
+  await oso().getByRole("button", { name: "Record money received" }).click();
+  await oso().getByLabel("Amount received").fill("300");
+  await oso().getByRole("button", { name: "Save payment" }).click();
+  await oso().getByTestId("pending-paid").getByText("300.00 EUR").waitFor();
+  await oso().getByTestId("confirm-payment").click();
+  await oso().getByTestId("paid-in-full").waitFor();
+  await oso().getByTestId("remaining").getByText("0.00 EUR").waitFor();
+  await oso().getByTestId("agreed-price").getByText("500.00 EUR").waitFor();
+  await owner.screenshot({ path: `${shotDir}/38-service-paid-in-full.png`, fullPage: true });
+  await a11y(owner, "candidate file with services and payments");
+  await owner.goto(`${BASE}/services`);
+  await owner.getByTestId("service-row").filter({ hasText: "Seasonal work Italy" }).getByText("Price not set").waitFor();
+  await owner.getByTestId("service-row").filter({ hasText: "Work Inside Albania" }).getByText(/Agency price/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/39-service-prices-owner.png`, fullPage: true });
+  await a11y(owner, "service prices");
+  ok("200 confirmed leaves 300; 300 more makes it Paid in Full with the price still 500");
+
+  // ------------------------------------------------------------------ 23. RECRUITMENT COMPANIES: deal, candidate source, direct employer = no cost
+  await alice.goto(`${BASE}/recruiters`);
+  const rrow = alice.getByTestId("recruiter-row").filter({ hasText: "Pokhara Recruitment (demo)" });
+  await rrow.getByText("Amounts are visible to the owner only.").waitFor();
+  assert.equal(await rrow.getByRole("button", { name: "New deal" }).count(), 0, "only the owner sets deals");
+  await alice.goto(detailUrl);
+  const cs = alice.getByTestId("candidate-source");
+  await cs.getByText("Came to us directly.").waitFor();
+  await cs.getByRole("button", { name: "Change source" }).click();
+  await cs.getByLabel("Company", { exact: true }).selectOption({ label: "Pokhara Recruitment (demo) (NP)" });
+  await cs.getByRole("button", { name: "Save source" }).click();
+  await cs.getByText("Source saved.").waitFor();
+  await cs.getByText("The cost is visible to the owner only.").waitFor();
+  assert.equal(await cs.getByRole("button", { name: "Change source" }).count(), 0, "staff cannot change a source that is set");
+  ok("staff link a direct candidate to a recruitment company; the cost stays hidden from them");
+
+  await owner.goto(detailUrl);
+  const ocs = owner.getByTestId("candidate-source");
+  await ocs.getByTestId("source-cost").getByText(/300\.00 EUR.*100\.00 EUR.*200\.00 EUR/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/40-candidate-source-recruiter.png`, fullPage: true });
+  await ocs.getByRole("button", { name: "Change source" }).click();
+  await ocs.getByLabel("Source", { exact: true }).selectOption("employer");
+  await ocs.getByLabel("Direct employer", { exact: true }).selectOption({ index: 1 });
+  await ocs.getByLabel("Reason", { exact: true }).fill("The employer sent this candidate");
+  await ocs.getByRole("button", { name: "Save source" }).click();
+  await ocs.getByTestId("source-free").waitFor();
+  await a11y(owner, "candidate source");
+  await owner.goto(`${BASE}/recruiters`);
+  await owner.getByTestId("recruiter-row").filter({ hasText: "Pokhara Recruitment (demo)" }).getByText("300.00 EUR per candidate").waitFor();
+  await owner.screenshot({ path: `${shotDir}/41-recruiters-owner.png`, fullPage: true });
+  await a11y(owner, "recruitment companies");
+  ok("the owner sees the kept 300 EUR deal and switches the source to a direct employer with no recruitment cost");
+
+  // ------------------------------------------------------------------ 24. SUB-AGENCIES AND AGENCY DEALS
+  await alice.goto(`${BASE}/agencies`);
+  await alice.getByTestId("agency").filter({ hasText: "Pokhara Sub-agent (demo)" }).getByText("Sub-agency of Kathmandu Manpower (demo)").waitFor();
+  await alice.getByTestId("agency").filter({ hasText: /^Kathmandu Manpower \(demo\)/ }).getByRole("link").click();
+  await alice.getByTestId("agency-structure").getByTestId("sub-agencies").getByText("Pokhara Sub-agent (demo)").waitFor();
+  await alice.getByTestId("agency-deal").getByText("Agency pays us 400.00 EUR per candidate").waitFor();
+  assert.equal(await alice.getByTestId("agency-deal").getByRole("button", { name: "New deal" }).count(), 0, "only the owner sets agency deals");
+  await alice.getByTestId("agency-structure").getByRole("link", { name: "Add sub-agency" }).click();
+  await alice.waitForURL(/\/agencies\?parent=/);
+  const sf = alice.getByRole("form", { name: "Add agency" });
+  await sf.getByLabel("Name", { exact: true }).fill("Butwal Sub-agent");
+  await sf.getByLabel(/^Country code/).fill("NP");
+  assert.notEqual(await sf.getByLabel("Sub-agency of (optional)").inputValue(), "", "the main agency is preselected");
+  await sf.getByRole("button", { name: "Create agency" }).click();
+  await alice.getByText("Agency created.").waitFor();
+  await alice.getByTestId("agency").filter({ hasText: "Butwal Sub-agent" }).getByText("Sub-agency of Kathmandu Manpower (demo)").waitFor();
+  await alice.screenshot({ path: `${shotDir}/42-sub-agencies.png`, fullPage: true });
+  ok("staff open a sub-agency under the agency they handle; the agency deal shows to sale-price viewers, set by the owner only");
+
+  await owner.goto(bishalUrl);
+  const at = owner.getByTestId("agency-terms");
+  await at.getByTestId("terms-buy").getByText("400.00 EUR").waitFor();
+  await at.getByTestId("terms-balance").getByText("400.00 EUR").waitFor();
+  await at.getByRole("button", { name: "Change date" }).click();
+  await at.getByLabel("Reason", { exact: true }).fill("The agency asked for two more weeks");
+  await at.getByRole("button", { name: "Save" }).click();
+  await at.getByText("Date changed.").waitFor();
+  await owner.screenshot({ path: `${shotDir}/43-agency-terms.png`, fullPage: true });
+  await a11y(owner, "agency deal on a candidate");
+  ok("an agency candidate keeps the 400 EUR deal with a balance and a full-payment date that can be moved with a reason");
+
+  // ------------------------------------------------------------------ 25. LOGOS
+  // A real PNG made by the browser itself (a navy square with a gold bar), so no image library is needed here.
+  const makePng = (page: import("playwright").Page, w: number, h: number) => page.evaluate(async ([w, h]) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d")!; g.fillStyle = "#0b2545"; g.fillRect(0, 0, w, h); g.fillStyle = "#c9a227"; g.fillRect(0, h * 0.4, w, h * 0.2);
+    return c.toDataURL("image/png").split(",")[1]!;
+  }, [w, h] as const).then((b64) => ({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(b64, "base64") }));
+  await owner.goto(`${BASE}/`);
+  const cl = owner.getByTestId("logo-card").filter({ hasText: "Company logo" });
+  await cl.getByText("No logo yet").waitFor();
+  await cl.getByLabel("Upload logo").setInputFiles(await makePng(owner, 600, 200));
+  await cl.getByText("Logo saved.").waitFor();
+  await cl.getByTestId("logo-img").waitFor();
+  await owner.getByTestId("company-logo").first().waitFor();
+  await owner.screenshot({ path: `${shotDir}/44-company-logo.png`, fullPage: true });
+  await a11y(owner, "dashboard with company logo");
+  await alice.goto(`${BASE}/`);
+  await alice.getByTestId("company-logo").first().waitFor();
+  assert.equal(await alice.getByTestId("logo-card").count(), 0, "only the owner changes the company logo");
+  ok("the owner uploads the company logo; everyone sees it in the menu, only the owner can change it");
+
+  await alice.goto(`${BASE}/agencies`);
+  await alice.getByTestId("agency").filter({ hasText: /^Kathmandu Manpower \(demo\)/ }).getByRole("link").click();
+  const al = alice.getByTestId("logo-card");
+  await al.getByText("No logo yet").waitFor();
+  await al.getByLabel("Upload logo").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("definitely not a picture") });
+  await al.getByText("This file is not a valid PNG or JPEG image.").waitFor();
+  await al.getByLabel("Upload logo").setInputFiles(await makePng(alice, 256, 256));
+  await al.getByText("Logo saved.").waitFor();
+  await al.getByRole("button", { name: "Remove logo" }).click();
+  await al.getByText("Logo removed.").waitFor();
+  await al.getByText("No logo yet").waitFor();
+  await alice.goto(`${BASE}/employers`);
+  const er = alice.getByTestId("employer").filter({ hasText: "Sunrise Construction" });
+  await er.getByRole("button", { name: "Logo" }).click();
+  await er.getByLabel("Upload logo").setInputFiles(await makePng(alice, 300, 120));
+  await er.getByText("Logo saved.").waitFor();
+  await er.getByTestId("logo-img").first().waitFor();
+  await alice.screenshot({ path: `${shotDir}/45-employer-logo.png`, fullPage: true });
+  ok("staff add, check and remove logos on the agencies and employers they may edit; a non-image is refused");
+
+  // ------------------------------------------------------------------ 26. SPENDING, SALARIES, REPORTS
+  await alice.goto(`${BASE}/spending`);
+  await alice.getByRole("button", { name: "Record spending" }).click();
+  const xsp = alice.getByRole("form", { name: "Record spending" });
+  await xsp.getByLabel("Amount").fill("45");
+  await xsp.getByLabel("What was it for").fill("Printer paper and toner");
+  assert.equal(await xsp.getByLabel("Category").locator("option", { hasText: "Staff salaries" }).count(), 0, "staff cannot pick a salary category");
+  await xsp.getByRole("button", { name: "Save spending" }).click();
+  await alice.getByText("Spending saved. It waits for confirmation.").waitFor();
+  const xap = alice.getByTestId("expense").filter({ hasText: "Printer paper and toner" });
+  await xap.getByText("Waiting", { exact: true }).waitFor();
+  assert.equal(await xap.getByRole("button", { name: "Confirm" }).count(), 0, "the person who recorded it cannot confirm it");
+  await alice.goto(`${BASE}/salaries`);
+  await alice.getByRole("alert").waitFor();
+  assert.equal(await alice.getByTestId("salary-sheet").count(), 0, "staff do not see the salary sheet");
+  ok("staff record spending that waits for someone else's confirmation; salaries stay hidden from them");
+
+  await owner.goto(`${BASE}/spending`);
+  const xop = owner.getByTestId("expense").filter({ hasText: "Printer paper and toner" });
+  await xop.getByRole("button", { name: "Confirm" }).click();
+  await xop.getByText("Confirmed", { exact: true }).waitFor();
+  await owner.getByRole("button", { name: "Record spending" }).click();
+  const xos = owner.getByRole("form", { name: "Record spending" });
+  await xos.getByLabel("Category").selectOption({ label: "Staff salaries" });
+  await xos.getByLabel("Person").selectOption({ label: "Alice Staff" });
+  await xos.getByLabel("Amount").fill("600");
+  await xos.getByLabel("What was it for").fill("Salary");
+  await xos.getByRole("button", { name: "Save spending" }).click();
+  await owner.getByText("Spending saved. It waits for confirmation.").waitFor();
+  await owner.getByTestId("expense").filter({ hasText: "Salary" }).filter({ hasText: "600" }).getByRole("button", { name: "Confirm" }).click();
+  await owner.getByTestId("expense").filter({ hasText: "Salary" }).filter({ hasText: "600" }).getByText("Confirmed", { exact: true }).waitFor();
+  await owner.getByTestId("spend-totals").getByText(/645/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/46-spending.png`, fullPage: true });
+  await a11y(owner, "spending");
+  await owner.goto(`${BASE}/salaries`);
+  const salRow = owner.getByTestId("salary-row").filter({ hasText: "Alice" });
+  await salRow.getByText("Paid in full").waitFor();
+  await owner.screenshot({ path: `${shotDir}/47-salaries.png`, fullPage: true });
+  await a11y(owner, "salaries");
+  ok("the owner confirms spending, pays a salary as a salary spending line, and the sheet shows it paid in full");
+
+  await owner.goto(`${BASE}/reports`);
+  await owner.getByRole("tab", { name: "Month" }).click();
+  const xcats = owner.getByTestId("report-categories");
+  await xcats.getByText("Office costs").waitFor();
+  await xcats.locator("li", { hasText: "Staff salaries" }).getByText(/600/).waitFor();
+  await owner.getByTestId("report-activity").waitFor();
+  await owner.screenshot({ path: `${shotDir}/48-report-month.png`, fullPage: true });
+  await a11y(owner, "reports");
+  await bob.goto(`${BASE}/reports`);
+  await bob.getByRole("alert").waitFor();
+  assert.equal(await bob.getByTestId("report").count(), 0, "bob has no report:view");
+  ok("the monthly report shows confirmed spending per category and the work done; staff without report access are refused");
+
+  // ------------------------------------------------------------------ 27. PRINTING: agreement, receipt, invoice, company report
+  await owner.goto(detailUrl);
+  const pso = owner.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await pso.getByTestId("print-receipt").first().click();
+  await owner.waitForURL(/\/print\/service-order\/.+doc=receipt/);
+  const rcpt = owner.getByTestId("print-sheet");
+  await rcpt.getByTestId("receipt-amount").getByText("200.00 EUR").waitFor();
+  await rcpt.getByText("Paid in full", { exact: true }).waitFor();
+  await rcpt.getByTestId("print-logo").waitFor();
+  await rcpt.getByText("Peliçeria, Rruga 5 Maji, City Garden Residence", { exact: true }).waitFor();
+  assert.equal(await rcpt.getByTestId("not-confirmed").count(), 0, "a confirmed payment prints as a receipt");
+  await owner.screenshot({ path: `${shotDir}/49-print-receipt.png`, fullPage: true });
+  await a11y(owner, "printed receipt");
+  await owner.goto(detailUrl);
+  await pso.getByTestId("print-agreement").click();
+  await owner.waitForURL(/doc=agreement/);
+  await owner.getByTestId("agreement-price").getByText("500.00 EUR").waitFor();
+  await owner.getByTestId("print-sheet").getByText("Paid in full", { exact: true }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/50-print-agreement.png`, fullPage: true });
+  ok("the service agreement and payment receipts print with the company logo, office address and the locked price");
+
+  await owner.goto(`${BASE}/finance`);
+  const pdoc = owner.getByTestId("fin-doc").filter({ hasText: "Placement fee, demo candidate" });
+  await pdoc.getByRole("button").first().click();
+  await pdoc.getByTestId("print-doc").click();
+  await owner.waitForURL(/\/print\/invoice\//);
+  await owner.getByTestId("invoice-total").getByText(/1,500\.00 EUR/).waitFor();
+  await owner.getByTestId("invoice-party").getByText("Kathmandu Manpower (demo)").waitFor();
+  assert.equal(await owner.getByTestId("not-final").count(), 0, "a posted invoice is final");
+  await owner.screenshot({ path: `${shotDir}/51-print-invoice.png`, fullPage: true });
+  ok("a posted invoice prints with its lines and total");
+
+  await owner.goto(`${BASE}/candidates`);
+  await owner.getByTestId("select-mode").click();
+  const picks = owner.getByTestId("pick-candidate");
+  await picks.nth(0).check();
+  await picks.nth(1).check();
+  await owner.getByTestId("selection-bar").getByText("2 selected").waitFor();
+  await owner.getByLabel("Company name on the report (optional)").fill("Sunrise Construction");
+  await owner.getByRole("button", { name: "Company report" }).click();
+  await owner.waitForURL(/\/print\/candidates\?ids=/);
+  await owner.getByText("2 candidates proposed to Sunrise Construction").waitFor();
+  assert.equal(await owner.getByTestId("report-row").count(), 2);
+  assert.equal(await owner.getByTestId("report-table").getByText(/@|\+\d{6,}/).count(), 0, "the company report never shows e-mail or phone");
+  await owner.screenshot({ path: `${shotDir}/52-print-company-report.png`, fullPage: true });
+  await a11y(owner, "company report");
+  ok("chosen candidates print as a company report with photos and no contact details");
+
+  // ------------------------------------------------------------------ 28. MISSING DOCUMENTS: required list per service, status, reminders
+  await owner.goto(`${BASE}/services`);
+  const rdRow = owner.getByTestId("service-row").filter({ hasText: "Work Inside Albania" });
+  await rdRow.getByTestId("required-docs-toggle").click();
+  const rdEd = rdRow.getByTestId("required-docs-editor");
+  await rdEd.getByText("Introduction video in English").waitFor();
+  assert.equal(await rdEd.getByTestId("required-doc-item").count(), 7, "the Work Inside Albania defaults are seeded");
+  await rdEd.getByLabel("Document", { exact: true }).fill("Police clearance");
+  await rdEd.getByRole("button", { name: "Add to the list" }).click();
+  await rdEd.getByTestId("required-doc-item").filter({ hasText: "Police clearance" }).waitFor();
+  await rdEd.getByLabel("Document", { exact: true }).fill("police clearance ");
+  await rdEd.getByRole("button", { name: "Add to the list" }).click();
+  await rdEd.getByText("This document is already on the list.").waitFor();
+  await owner.screenshot({ path: `${shotDir}/53-required-documents-list.png`, fullPage: true });
+  await rdEd.getByTestId("required-doc-item").filter({ hasText: "Police clearance" }).getByRole("button", { name: "Remove" }).click();
+  await rdEd.locator('[data-testid="required-doc-item"][data-active="false"]').filter({ hasText: "Police clearance" }).waitFor();
+  ok("the owner keeps the required documents per service, starting from the Work Inside Albania list; duplicates are refused");
+
+  await alice.goto(detailUrl);
+  const rdo = alice.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" }).getByTestId("order-documents");
+  await rdo.getByTestId("missing-count").waitFor();
+  const wv = rdo.getByTestId("required-doc").filter({ hasText: "Work video" });
+  assert.equal(await wv.getAttribute("data-status"), "missing");
+  assert.equal(await rdo.getByTestId("required-doc").filter({ hasText: "Police clearance" }).count(), 0, "a removed item is not asked for");
+  await wv.getByTestId("hand-check").click();
+  await rdo.locator('[data-testid="required-doc"][data-status="received"]').filter({ hasText: "Work video" }).waitFor();
+  await rdo.getByTestId("remind").click();
+  const waLinkEl = rdo.getByTestId("remind-whatsapp");
+  const waHref = (await waLinkEl.getAttribute("href")) ?? "";
+  assert.match(waHref, /^https:\/\/wa\.me\/355691234567\?text=/, "WhatsApp opens on the candidate's number");
+  assert.ok(decodeURIComponent(waHref).includes("Introduction video in English"), "the message lists what is missing");
+  assert.ok(!decodeURIComponent(waHref).includes("Work video"), "a received item is not asked for again");
+  await alice.context().route("https://wa.me/**", (r) => r.abort());
+  const [waPopup] = await Promise.all([alice.waitForEvent("popup"), waLinkEl.click()]);
+  await waPopup.close();
+  await rdo.getByTestId("reminder-log").getByText(/WhatsApp reminder by/).waitFor();
+  await alice.screenshot({ path: `${shotDir}/54-order-documents.png`, fullPage: true });
+  await a11y(alice, "order documents");
+  ok("each request shows received and missing documents; videos are ticked by hand and a WhatsApp reminder opens with the list and is logged");
+
+  await alice.goto(`${BASE}/missing-documents`);
+  const mrow = alice.getByTestId("missing-row").filter({ has: alice.getByTestId("missing-items").getByText(/Introduction video in English/) }).first();
+  await mrow.getByText(/Last reminder/).waitFor();
+  await alice.getByLabel("Only those not reminded in the last 3 days").check();
+  assert.equal(await alice.getByTestId("missing-row").filter({ hasText: /Last reminder/ }).count(), 0, "recently reminded requests are hidden by the filter");
+  await alice.getByLabel("Only those not reminded in the last 3 days").uncheck();
+  await alice.screenshot({ path: `${shotDir}/55-missing-documents.png`, fullPage: true });
+  await a11y(alice, "missing documents");
+  ok("the missing documents page lists every open request with what it misses and when it was last reminded");
+
+  // ------------------------------------------------------------------ 29. BULK SHARE TO AN EMPLOYER: secret link, contacts hidden, revoke
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  const shPicks = alice.getByTestId("pick-candidate");
+  await shPicks.nth(0).check();
+  await shPicks.nth(1).check();
+  await alice.getByTestId("share-open").click();
+  const shForm = alice.getByTestId("share-form");
+  await shForm.getByLabel("Employer", { exact: true }).selectOption({ label: "Harbor Metalworks" });
+  assert.equal(await shForm.getByLabel("Hide e-mail and phone").isChecked(), true, "contacts are hidden by default");
+  await shForm.getByLabel("Message (optional)").fill("Welders for March");
+  await shForm.getByRole("button", { name: "Create link for 2" }).click();
+  const shLink = await alice.getByTestId("share-link").inputValue();
+  assert.match(shLink, /\/s\/[A-Za-z0-9_-]{32}$/, "a secret link is shown once");
+  await alice.screenshot({ path: `${shotDir}/56-share-link.png`, fullPage: true });
+  await a11y(alice, "share with employer");
+  ok("staff pick candidates and create a secret link for one employer, with e-mail and phone hidden by default");
+
+  const shCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const emp = await shCtx.newPage();
+  await emp.goto(shLink);
+  await emp.getByTestId("share-page").getByText("2 candidates proposed to Harbor Metalworks").waitFor();
+  await emp.getByText("Welders for March").waitFor();
+  assert.equal(await emp.getByTestId("shared-candidate").count(), 2);
+  assert.equal(await emp.getByTestId("shared-contacts").count(), 0, "no contact list when hidden");
+  assert.equal(await emp.getByTestId("shared-candidate").getByText(/@|00355/).count(), 0, "the employer never sees the candidates' e-mail or phone");
+  await emp.screenshot({ path: `${shotDir}/57-employer-shared-page.png`, fullPage: true });
+  await a11y(emp, "employer shared page");
+  ok("the employer opens the link without an account and sees profiles with photos, without e-mail or phone");
+
+  await alice.goto(`${BASE}/shares`);
+  const shRow = alice.getByTestId("share-row").filter({ hasText: "Harbor Metalworks" }).first();
+  await shRow.getByTestId("share-meta").getByText(/Opened 1 times/).waitFor();
+  await alice.screenshot({ path: `${shotDir}/58-shares.png`, fullPage: true });
+  await shRow.getByTestId("share-revoke").click();
+  await alice.locator('[data-testid="share-row"][data-state="revoked"]').first().waitFor();
+  await emp.reload();
+  await emp.getByTestId("share-gone").waitFor();
+  assert.equal(await emp.getByTestId("shared-candidate").count(), 0);
+  await shCtx.close();
+  ok("staff see when the link was opened and can revoke it; a revoked link shows nothing");
+
+  // ------------------------------------------------------------------ 30. TEAM AND ACCESS: accounts, one-time setup link, department access, agency portal
+  const TEAM_PW = "Erion-Setup-Pass-2026";
+  async function signInWith(page: import("playwright").Page, email: string, pw: string) {
+    await page.goto(`${BASE}/login`);
+    await page.getByLabel(/^Email$/).fill(email);
+    await page.getByLabel(/^Password$/).fill(pw);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  }
+  await owner.goto(`${BASE}/team`);
+  const tmForm = owner.getByTestId("account-form");
+  await tmForm.getByLabel("Full name").fill("Erion Hoxha");
+  await tmForm.getByLabel("E-mail").fill("erion@demo.test");
+  await tmForm.getByTestId("account-create").click();
+  const tmLink = await owner.getByTestId("setup-link").first().inputValue();
+  assert.match(tmLink, /\/setup\/[A-Za-z0-9_-]{32}$/, "a one-time setup link is shown");
+  const erionRow = owner.locator('[data-testid="team-account"][data-email="erion@demo.test"]');
+  await erionRow.getByTestId("awaiting-setup").waitFor();
+  await owner.screenshot({ path: `${shotDir}/59-team-new-account.png`, fullPage: true });
+  await a11y(owner, "team and access");
+  ok("the owner opens a staff account and gets a one-time link; no password is set by the office");
+
+  const tmCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const erion = await tmCtx.newPage();
+  await erion.goto(tmLink);
+  await erion.getByLabel("New password").fill("short");
+  await erion.getByLabel("Repeat password").fill("short");
+  await erion.getByRole("button", { name: "Save password" }).click();
+  await erion.getByText("Use at least 12 characters.").waitFor();
+  await erion.getByLabel("New password").fill(TEAM_PW);
+  await erion.getByLabel("Repeat password").fill(TEAM_PW);
+  await a11y(erion, "set your password");
+  await erion.getByRole("button", { name: "Save password" }).click();
+  await erion.getByTestId("setup-done").waitFor();
+  await erion.goto(tmLink);
+  await erion.getByLabel("New password").fill(TEAM_PW);
+  await erion.getByLabel("Repeat password").fill(TEAM_PW);
+  await erion.getByRole("button", { name: "Save password" }).click();
+  await erion.getByText("This link is not valid any more. Ask the office for a new one.").waitFor();
+  ok("the person chooses their own password from the link; the link works only once");
+
+  await signInWith(erion, "erion@demo.test", TEAM_PW);
+  await erion.waitForURL(`${BASE}/`);
+  assert.equal(await erion.locator("aside").first().getByRole("link", { name: "Candidates" }).count(), 0, "no access before the owner gives it");
+  await owner.reload();
+  const erionRow2 = owner.locator('[data-testid="team-account"][data-email="erion@demo.test"]');
+  await erionRow2.getByTestId("grant-toggle").click();
+  const gForm = erionRow2.getByTestId("grant-form");
+  await gForm.getByTestId("grant-permission").selectOption({ label: "See candidates" });
+  await gForm.getByTestId("grant-scope").selectOption({ label: "One department" });
+  await gForm.getByTestId("grant-ref").selectOption({ label: "Tirana desk" });
+  await gForm.getByTestId("grant-add").click();
+  await erionRow2.getByTestId("grant-chip").filter({ hasText: "See candidates · Tirana desk" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/60-team-access.png`, fullPage: true });
+  await tmCtx.clearCookies();
+  await signInWith(erion, "erion@demo.test", TEAM_PW);
+  await erion.waitForURL(`${BASE}/`);
+  await erion.locator("aside").first().getByRole("link", { name: "Candidates" }).waitFor();
+  ok("the owner gives access per department; the person sees the new menu at the next sign-in");
+
+  await owner.goto(`${BASE}/team`);
+  const tmForm2 = owner.getByTestId("account-form");
+  await tmForm2.getByLabel("Full name").fill("Ram Thapa");
+  await tmForm2.getByLabel("E-mail").fill("ram.portal@demo.test");
+  await tmForm2.getByTestId("account-agency").selectOption({ label: "Agency: Kathmandu Manpower (demo)" });
+  await tmForm2.getByTestId("account-create").click();
+  const agLink = await owner.getByTestId("setup-link").first().inputValue();
+  const agCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const agPage = await agCtx.newPage();
+  await agPage.goto(agLink);
+  await agPage.getByLabel("New password").fill(TEAM_PW);
+  await agPage.getByLabel("Repeat password").fill(TEAM_PW);
+  await agPage.getByRole("button", { name: "Save password" }).click();
+  await agPage.getByTestId("setup-done").waitFor();
+  await signInWith(agPage, "ram.portal@demo.test", TEAM_PW);
+  await agPage.waitForURL(`${BASE}/`);
+  await agPage.getByTestId("agency-banner").getByText(/Kathmandu Manpower/).waitFor();
+  await agPage.goto(`${BASE}/candidates`);
+  await agPage.getByTestId("agency-banner").waitFor();
+  await agPage.screenshot({ path: `${shotDir}/61-agency-portal.png`, fullPage: true });
+  await a11y(agPage, "agency portal");
+  assert.equal(await agPage.locator("aside").first().getByRole("link", { name: "Team and access" }).count(), 0, "only the owner manages the team");
+  await tmCtx.close();
+  await agCtx.close();
+  ok("an agency account signs in to its own portal and sees only its agency's work");
+
+  // ------------------------------------------------------------------ 31. EMPLOYER PORTAL: select from the link, office approves, employer sends the contract
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  await alice.getByTestId("pick-candidate").nth(2).check();
+  await alice.getByTestId("share-open").click();
+  const epForm = alice.getByTestId("share-form");
+  await epForm.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction" });
+  await epForm.getByRole("button", { name: "Create link for 1" }).click();
+  const epLink = await alice.getByTestId("share-link").inputValue();
+
+  const epCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const epPage = await epCtx.newPage();
+  await epPage.goto(epLink);
+  const epCard = epPage.getByTestId("shared-candidate").first();
+  const epName = (await epCard.locator("p.font-semibold").first().innerText()).trim();
+  await epCard.getByTestId("portal-select").click();
+  await epCard.getByLabel("Message to the office (optional)").fill("Can start in March");
+  await epCard.getByTestId("portal-select-confirm").click();
+  await epCard.locator('[data-testid="portal-request"][data-state="pending"]').getByText("Selection received").waitFor();
+  await epPage.screenshot({ path: `${shotDir}/62-employer-portal-selected.png`, fullPage: true });
+  await a11y(epPage, "employer portal");
+  ok("the employer selects a candidate from the shared link; it arrives as a request waiting for the office");
+
+  await owner.goto(`${BASE}/candidates`);
+  await owner.getByPlaceholder("Search name or file number").fill(epName.split(" ")[0]!);
+  await owner.getByRole("button", { name: "Search", exact: true }).click();
+  await owner.getByRole("link", { name: new RegExp(epName.split(" ")[0]!, "i") }).first().click();
+  const epRq = owner.getByTestId("employer-requests").getByTestId("employer-request").filter({ hasText: "Employer portal" }).filter({ hasText: "Sunrise Construction" });
+  await epRq.getByText("Can start in March").waitFor();
+  await epRq.getByRole("button", { name: "Approve and reserve" }).click();
+  await epRq.getByRole("button", { name: "Confirm" }).click();
+  await epRq.getByText("Approved", { exact: true }).waitFor();
+  ok("the office sees the selection marked as coming from the employer portal and approves it as usual");
+
+  await epPage.reload();
+  const epCard2 = epPage.getByTestId("shared-candidate").first();
+  await epCard2.locator('[data-testid="portal-request"][data-state="approved"]').waitFor();
+  await epCard2.getByTestId("portal-upload").getByLabel("File").setInputFiles({
+    name: "contract.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"),
+  });
+  await epCard2.getByTestId("portal-upload-send").click();
+  await epCard2.getByText("Document received. The office will check it.").waitFor();
+  await epCard2.getByTestId("portal-documents").getByText("Contract v1").waitFor();
+  await epPage.screenshot({ path: `${shotDir}/63-employer-portal-upload.png`, fullPage: true });
+  await a11y(epPage, "employer portal upload");
+  await epCtx.close();
+  await owner.reload();
+  await owner.getByText(/Sent by the employer through the portal/).first().waitFor();
+  ok("after approval the employer sends the contract from the same page; the office sees it came through the portal");
+
+  // ------------------------------------------------------------------ 32. CANDIDATE TRACKING PAGE: private link, no login, stop it
+  const tkCard = owner.getByTestId("tracking-card");
+  await tkCard.scrollIntoViewIfNeeded();
+  await tkCard.getByTestId("tracking-state").getByText("No link yet.").waitFor();
+  await tkCard.getByTestId("tracking-create").click();
+  const tkLink = await tkCard.getByTestId("tracking-link").inputValue();
+  if (!/\/t\/[A-Za-z0-9_-]{20,}$/.test(tkLink)) throw new Error(`unexpected tracking link ${tkLink}`);
+  await tkCard.getByTestId("tracking-state").getByText(/Link active until/).waitFor();
+  await tkCard.screenshot({ path: `${shotDir}/64-tracking-card.png` });
+  ok("staff make a private tracking link for the candidate, shown once with copy, WhatsApp and e-mail");
+
+  const tkCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const tkPage = await tkCtx.newPage();
+  await tkPage.goto(tkLink);
+  await tkPage.getByTestId("track-page").getByText(`Hello ${epName.split(" ")[0]}`, { exact: false }).waitFor();
+  await tkPage.getByTestId("track-procedure").waitFor();
+  await tkPage.screenshot({ path: `${shotDir}/65-tracking-page-mobile.png`, fullPage: true });
+  await a11y(tkPage, "candidate tracking page");
+  ok("the candidate opens the link on a phone without logging in and sees the procedure");
+
+  await owner.reload();
+  const tkCard2 = owner.getByTestId("tracking-card");
+  await tkCard2.getByTestId("tracking-state").getByText(/opened 1 times/).waitFor();
+  await tkCard2.getByRole("button", { name: "Stop the link" }).click();
+  await tkCard2.getByRole("button", { name: "Stop the link" }).last().click();
+  await tkCard2.getByTestId("tracking-state").getByText("No link yet.").waitFor();
+  await tkPage.reload();
+  await tkPage.getByTestId("track-gone").waitFor();
+  await tkCtx.close();
+  ok("staff see the link was opened and can stop it; the old link then shows only the office contact");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
+  console.error(`\nBrowser diagnostics (${diag.length} entries, last 40):\n${diag.slice(-40).join("\n")}`);
+  for (const [i, p] of livePages.entries()) {
+    if (p.isClosed()) continue;
+    console.error(`page ${i}: ${p.url()}  title="${await p.title().catch(() => "?")}"`);
+    await p.screenshot({ path: `${shotDir}/failure-${i}.png`, fullPage: true }).catch(() => undefined);
+  }
   process.exitCode = 1;
 } finally {
   await browser.close();

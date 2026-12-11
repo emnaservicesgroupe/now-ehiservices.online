@@ -138,7 +138,6 @@ export function registerCandidateRoutes(
       const where = ["archived_at IS NULL"];
       const params: unknown[] = [];
       const p = (v: unknown) => { params.push(v); return `$${params.length}`; };
-      if (q.sex) where.push(`sex = ${p(q.sex)}`);
       if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
       else if (q.applicationStatus) where.push(`EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id AND fa.status = ${p(q.applicationStatus)})`);
       if (q.nationality) where.push(`nationality = ${p(q.nationality)}`);
@@ -150,8 +149,14 @@ export function registerCandidateRoutes(
       else if (q.passport === "soon") where.push(`passport_expiry >= ${tirana} AND passport_expiry <= ${tirana} + interval '7 months'`);
       else if (q.passport === "missing") where.push("passport_expiry IS NULL");
       if (q.q) { const n = p(`%${escapeLike(q.q)}%`); where.push(`(given_names ILIKE ${n} ESCAPE '\\' OR family_name ILIKE ${n} ESCAPE '\\' OR file_no ILIKE ${n} ESCAPE '\\')`); }
-      // Exact count of what THIS actor may see under the same filters (BR: counters respect scope).
-      const total = Number((await db.query(`SELECT count(*) AS n FROM candidates WHERE ${where.join(" AND ")}`, params)).rows[0].n);
+      // Exact counts of what THIS actor may see under the same filters (BR: counters respect scope), per sex BEFORE the sex
+      // filter is applied, so All / Male / Female / Unknown show what each choice would return (blueprint T26). Each
+      // person is one row: no join can count someone twice.
+      const bySex = (await db.query(`SELECT sex, count(*)::int AS n FROM candidates WHERE ${where.join(" AND ")} GROUP BY sex`, params)).rows;
+      const sexCounts = { male: 0, female: 0, unknown: 0, all: 0 };
+      for (const r of bySex) { sexCounts[r.sex as "male" | "female" | "unknown"] = r.n; sexCounts.all += r.n; }
+      const total = q.sex ? sexCounts[q.sex] : sexCounts.all;
+      if (q.sex) where.push(`sex = ${p(q.sex)}`);
       if (q.cursor) {
         let c: z.infer<typeof cursorShape>;
         try { c = cursorShape.parse(JSON.parse(Buffer.from(q.cursor, "base64url").toString("utf8"))); }
@@ -168,6 +173,7 @@ export function registerCandidateRoutes(
       return {
         items: page.map((r) => ({ ...toCandidate(r), employerApplication: r.headline ?? null, photoId: r.photo_id ?? null })),
         total,
+        sexCounts,
         nextCursor: rows.length > q.limit && last ? Buffer.from(JSON.stringify([last.cursor_ts, last.id])).toString("base64url") : null,
       };
     });

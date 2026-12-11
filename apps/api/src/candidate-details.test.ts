@@ -231,6 +231,26 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     expect([p2.expired, p2.expiresSoon]).toEqual([false, true]);
   });
 
+  it("keeps a suggested passport expiry marked as unchecked until someone confirms it; verifying confirms it; old rows stay confirmed", async () => {
+    const c = await newCandidate("alice");
+    // Issue 11/10/2026 -> suggested expiry 11/10/2031, sent as not yet checked.
+    const p = j(await post("alice", `/api/v1/candidates/${c}/passports`, { number: pnum(), issuingCountry: "AL", issueDate: "2026-10-11", expiryDate: "2031-10-11", expiryConfirmed: false }));
+    expect(p).toMatchObject({ issueDate: "2026-10-11", expiryDate: "2031-10-11", expiryConfirmed: false });
+    // The candidate's list date is the same saved expiry (no second copy of the rule).
+    expect(j(await get("alice", `/api/v1/candidates/${c}`)).passportExpiry).toBe("2031-10-11");
+    // Correcting the expiry to match the passport, then confirming it: both stick.
+    const fixed = j(await patch("alice", `/api/v1/candidates/${c}/passports/${p.id}`, { version: p.version, expiryDate: "2031-10-10", expiryConfirmed: true }));
+    expect(fixed).toMatchObject({ expiryDate: "2031-10-10", expiryConfirmed: true });
+    expect(j(await get("alice", `/api/v1/candidates/${c}/details`)).passports[0]).toMatchObject({ expiryDate: "2031-10-10", expiryConfirmed: true });
+    // Verifying a passport also confirms a suggested expiry.
+    const p2 = j(await post("alice", `/api/v1/candidates/${c}/passports`, { number: pnum(), issuingCountry: "AL", issueDate: "2024-02-29", expiryDate: "2029-02-28", expiryConfirmed: false, isCurrent: false }));
+    const v = j(await patch("alice", `/api/v1/candidates/${c}/passports/${p2.id}`, { version: p2.version, verificationStatus: "verified" }));
+    expect(v).toMatchObject({ verificationStatus: "verified", expiryConfirmed: true });
+    // Passports sent without the flag (typed from the passport, and every row before this change) count as confirmed.
+    const p3 = j(await post("alice", `/api/v1/candidates/${c}/passports`, { number: pnum(), issuingCountry: "AL", expiryDate: "2030-05-05", isCurrent: false }));
+    expect(p3.expiryConfirmed).toBe(true);
+  });
+
   it("records spouse, children and siblings (parents stay on the candidate), no future birth dates, archive instead of delete", async () => {
     const c = await newCandidate("alice");
     expect((await post("alice", `/api/v1/candidates/${c}/family`, { relation: "father", givenNames: "Ilir" })).statusCode).toBe(422);
