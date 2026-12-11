@@ -76,6 +76,10 @@ export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: Docu
       }[e.code] as [string, string, number];
       throw new HttpError(msg[2], msg[0], msg[1]);
     }
+    // A passport must be a scanned PDF (decided by the owner): a phone-camera photo is refused whatever its name says.
+    // The type comes from the file's own bytes, never from its name or the upload header.
+    if (q.kind === "passport_scan" && file.contentType !== "application/pdf")
+      throw new HttpError(422, "document.passport_pdf_only", "A passport must be uploaded as a scanned PDF from a scanner or printer. Photos taken with a phone camera are not accepted.");
     const sha = createHash("sha256").update(bytes).digest("hex");
     const name = cleanFileName(q.name, `${q.kind}.${file.contentType === "application/pdf" ? "pdf" : file.contentType === "image/png" ? "png" : "jpg"}`);
     const rls = (e: unknown) => {

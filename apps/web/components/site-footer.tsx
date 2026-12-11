@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BrandMark } from "@globe-bridge/ui";
 import { fmt, type Dict, type Locale } from "@/lib/content";
+import { CONTACT, mailtoUrl, whatsappUrl } from "@/lib/contact";
 
 export function SiteFooter({ locale, d }: { locale: Locale; d: Dict }) {
   const base = `/${locale}`;
@@ -22,6 +23,8 @@ export function SiteFooter({ locale, d }: { locale: Locale; d: Dict }) {
         <ul className="space-y-1 text-sm">
           <li><Link href={`${base}/contact`} className="inline-flex min-h-11 items-center hover:text-white hover:underline">{d.nav.contact}</Link></li>
           <li><Link href={`${base}/privacy`} className="inline-flex min-h-11 items-center hover:text-white hover:underline">{d.footer.privacy}</Link></li>
+          <li><a href={whatsappUrl()} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center hover:text-white hover:underline"><span className="me-1">{d.contact.whatsappLabel}:</span><span dir="ltr">{CONTACT.whatsappDisplay}</span></a></li>
+          <li><a href={mailtoUrl()} className="inline-flex min-h-11 items-center break-all hover:text-white hover:underline"><span dir="ltr">{CONTACT.email}</span></a></li>
         </ul>
       </div>
       <div className="border-t border-white/10 px-4 py-4 text-center text-xs text-navy-100/80">{fmt(d.footer.rights, { y: new Date().getFullYear() })}</div>

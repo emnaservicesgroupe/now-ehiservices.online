@@ -124,6 +124,21 @@ describe.skipIf(!adminUrl)("candidate documents (API + database)", () => {
     expect(JSON.stringify(items)).not.toContain("data"); // the list never carries file contents
   });
 
+  it("a passport is accepted only as a scanned PDF: a picture is refused whatever the file is called, other kinds still take pictures", async () => {
+    const before = (await admin.query("SELECT count(*)::int AS n FROM candidate_documents WHERE candidate_id=$1 AND kind='passport_scan'", [cand])).rows[0].n;
+    // a real PNG named like a PDF (the type is decided from the bytes, not the name)
+    const disguised = await upload(tok["alice"]!, cand, await png(), "kind=passport_scan&name=passport.pdf");
+    expect(disguised.statusCode).toBe(422);
+    expect(j(disguised).error.code).toBe("document.passport_pdf_only");
+    const plain = await upload(tok["alice"]!, cand, await png(), "kind=passport_scan&name=passport.png");
+    expect(plain.statusCode).toBe(422);
+    expect((await admin.query("SELECT count(*)::int AS n FROM candidate_documents WHERE candidate_id=$1 AND kind='passport_scan'", [cand])).rows[0].n).toBe(before);
+    // the same picture is fine for a document that is not a passport
+    expect((await upload(tok["alice"]!, cand, await png(), "kind=national_id&name=id-front.png")).statusCode).toBe(201);
+    // and a PDF passport is accepted
+    expect((await upload(tok["alice"]!, cand, pdf("/Passport PDF only "), "kind=passport_scan&name=scan.pdf")).statusCode).toBe(201);
+  });
+
   it("two simultaneous uploads of the same kind get different version numbers", async () => {
     const [x, y] = await Promise.all([1, 2].map((n) => upload(tok["alice"]!, cand, pdf(`/Race ${n} `), "kind=diploma&name=d.pdf")));
     expect([x!.statusCode, y!.statusCode]).toEqual([201, 201]);
