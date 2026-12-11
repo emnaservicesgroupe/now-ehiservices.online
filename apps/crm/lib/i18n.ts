@@ -238,6 +238,14 @@ const en = {
     settings: "Inside Albania handler", settingsHint: "New requests from people living in Albania go to this person, chosen by account, not by name.",
     handler: "Handler", department: "Department for approved candidates", none: "Not set", save: "Save", saved: "Saved.",
   },
+  app: {
+    badge: "Website application", show: "Application details", reference: "Reference", route: "Route", submitted: "Submitted",
+    routes: { albania_inside: "Albania, living in Albania", albania_abroad: "Albania, from abroad", romania: "Romania", canada_job_search: "Canada job search", tourist_visa: "European tourist visa" } as Record<string, string>,
+    fields: { givenNames: "Given names", familyName: "Family name", dateOfBirth: "Date of birth", sex: "Sex", nationality: "Nationality", residenceCountry: "Lives in", destinationCountry: "Destination", phone: "Phone", email: "Email", profession: "Profession", yearsExperience: "Years of experience", fatherGivenNames: "Father's given name(s)", motherGivenNames: "Mother's given name(s)", cvLanguage: "CV language", message: "Message" } as Record<string, string>,
+    docs: "Documents", noDocs: "No documents were uploaded.", download: "Download", loading: "Loading the application…", failed: "The application could not be loaded.",
+    kinds: { passport_scan: "Passport (scanned PDF)", cv: "CV", photo: "Photo", birth_certificate: "Birth certificate", diploma: "Diploma", experience_certificate: "Experience certificate", professional_certificate: "Professional certificate", residence_permit: "Residence permit" } as Record<string, string>,
+    notScanned: "Files are checked by type and content. A virus scan runs only when the scanner service is connected.",
+  },
   cand: {
     title: "Candidates", add: "Add candidate", fileNo: "File no.", name: "Name", sex: "Sex", created: "Added", version: "Version",
     searchPh: "Search name or file number", noResults: "No candidates match", noResultsBody: "Try a different search or clear the filters.",
@@ -947,6 +955,14 @@ const ar: Dict = {
     problems: { not_configured: "لم تُحدَّد مسؤولة داخل ألبانيا", user_inactive: "حساب المسؤولة معطّل", no_permission: "المسؤولة لا تملك صلاحية رؤية الطلبات" },
     settings: "مسؤولة داخل ألبانيا", settingsHint: "تذهب الطلبات الجديدة من المقيمين في ألبانيا إلى هذا الحساب، المحدد بالحساب لا بالاسم.",
     handler: "المسؤولة", department: "قسم المرشحين المعتمدين", none: "غير محدد", save: "حفظ", saved: "تم الحفظ.",
+  },
+  app: {
+    badge: "طلب من الموقع", show: "تفاصيل الطلب", reference: "المرجع", route: "المسار", submitted: "أُرسل",
+    routes: { albania_inside: "ألبانيا، مقيم في ألبانيا", albania_abroad: "ألبانيا، من الخارج", romania: "رومانيا", canada_job_search: "البحث عن عمل في كندا", tourist_visa: "تأشيرة سياحية أوروبية" },
+    fields: { givenNames: "الاسم", familyName: "اللقب", dateOfBirth: "تاريخ الميلاد", sex: "الجنس", nationality: "الجنسية", residenceCountry: "بلد الإقامة", destinationCountry: "الوجهة", phone: "الهاتف", email: "البريد", profession: "المهنة", yearsExperience: "سنوات الخبرة", fatherGivenNames: "اسم الأب", motherGivenNames: "اسم الأم", cvLanguage: "لغة السيرة الذاتية", message: "الرسالة" },
+    docs: "المستندات", noDocs: "لم تُرفع مستندات.", download: "تنزيل", loading: "جارٍ تحميل الطلب…", failed: "تعذّر تحميل الطلب.",
+    kinds: { passport_scan: "جواز السفر (PDF ممسوح)", cv: "السيرة الذاتية", photo: "الصورة", birth_certificate: "شهادة الميلاد", diploma: "الدبلوم", experience_certificate: "شهادة خبرة", professional_certificate: "شهادة مهنية", residence_permit: "بطاقة الإقامة" },
+    notScanned: "تُفحص الملفات بنوعها ومحتواها. لا يعمل فحص الفيروسات إلا عند توصيل خدمة الفحص.",
   },
   cand: {
     title: "المترشحون", add: "إضافة مترشح", fileNo: "رقم الملف", name: "الاسم", sex: "الجنس", created: "تاريخ الإضافة", version: "الإصدار",

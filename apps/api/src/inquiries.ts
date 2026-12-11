@@ -38,7 +38,7 @@ const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
 
 const COLS = `id, status, interest, full_name, email, phone, country, message, locale, source, email_verified, consent_version, consent_at,
   handled_by, handled_at, created_at, updated_at, version, route, residence_country, nationality, route_conflict, assigned_user_id,
-  assignment_state, approval_state, candidate_id, converted_at,
+  assignment_state, approval_state, candidate_id, converted_at, (application_id IS NOT NULL) AS has_application,
   (SELECT display_name FROM users u WHERE u.id = inquiries.assigned_user_id) AS assigned_user_name`;
 type Row = Record<string, any>;
 const toInquiry = (r: Row) => ({
@@ -47,7 +47,7 @@ const toInquiry = (r: Row) => ({
   consentAt: r.consent_at, handledBy: r.handled_by, handledAt: r.handled_at, createdAt: r.created_at, updatedAt: r.updated_at, version: r.version,
   route: r.route, residenceCountry: r.residence_country, nationality: r.nationality, routeConflict: r.route_conflict,
   assignedUserId: r.assigned_user_id, assignedUserName: r.assigned_user_name, assignmentState: r.assignment_state,
-  approvalState: r.approval_state, candidateId: r.candidate_id, convertedAt: r.converted_at,
+  approvalState: r.approval_state, candidateId: r.candidate_id, convertedAt: r.converted_at, hasApplication: r.has_application === true,
 });
 const PROBLEMS = ["not_configured", "user_inactive", "no_permission"] as const;
 
