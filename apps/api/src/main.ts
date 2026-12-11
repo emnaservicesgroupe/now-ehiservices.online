@@ -53,6 +53,22 @@ function piiKey(): Buffer | undefined {
   return k;
 }
 
+/**
+ * Which proxy hops may set the client address (X-Forwarded-For). A number trusts exactly that many hops nearest to us,
+ * so a client cannot pick its own address by sending the header itself (audit S-05); "true" trusts every hop and is
+ * refused in production. Addresses or CIDR ranges (comma-separated) are also accepted.
+ */
+function trustProxy(raw: string | undefined): boolean | number | string {
+  const v = (raw ?? "").trim();
+  if (v === "" || v === "false") return false;
+  if (/^\d+$/.test(v)) return Number(v);
+  if (v === "true") {
+    if (prod) throw new Error("TRUST_PROXY=true trusts any client-sent X-Forwarded-For; set the number of proxy hops (1 behind Traefik)");
+    return true;
+  }
+  return v;
+}
+
 const pii = piiKey();
 const app = await buildApp({
   ...(pii ? { piiKey: pii } : {}),
@@ -69,7 +85,7 @@ const app = await buildApp({
   lockoutSec: num("LOCKOUT_SEC", 900),
   allowedOrigins: (env["ALLOWED_ORIGINS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   cookieSecure: prod || env["COOKIE_SECURE"] === "true",
-  trustProxy: env["TRUST_PROXY"] === "true",
+  trustProxy: trustProxy(env["TRUST_PROXY"]),
   rateLimit: { global: num("RATE_LIMIT_GLOBAL", 300), login: num("RATE_LIMIT_LOGIN", 10), public: num("RATE_LIMIT_PUBLIC", 5) },
   logger: true,
 });

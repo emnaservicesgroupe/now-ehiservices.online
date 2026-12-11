@@ -5,7 +5,7 @@ import { HttpError, unauthorized } from "./errors";
 import {
   base32Decode, base32Encode, decrypt, dummyHash, encrypt, hashPassword, otpauthUri, randomToken, sha256Hex, verifyPassword, verifyTotp,
 } from "./security";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
 type Key = CryptoKey | KeyObject;
 
@@ -42,6 +42,13 @@ export type AuthContext = Readonly<{
 }>;
 
 type Tokens = { accessToken: string; expiresIn: number; refreshToken: string; refreshMaxAgeSec: number };
+
+/** An owner-issued enrolment code is valid for 24 hours. */
+export const ENROLLMENT_CODE_TTL_SEC = 24 * 3600;
+/** 16 base32 characters = 80 random bits: not guessable, short enough to read out over the phone. */
+const newEnrollmentCode = () => base32Encode(randomBytes(10));
+const formatEnrollmentCode = (c: string) => c.match(/.{1,4}/g)!.join("-");
+export const normalizeEnrollmentCode = (c: string) => c.toUpperCase().replace(/[^A-Z2-7]/g, "");
 
 const invalid = () => new HttpError(401, "auth.invalid_credentials", "Email or password is incorrect.");
 
@@ -263,10 +270,25 @@ export class AuthService {
   }
 
   // ------------------------------------------------------------------ MFA
-  async enrollMfa(ctx: AuthContext) {
+  /**
+   * Starts authenticator enrolment. A password-only session may NOT bind an authenticator on its own (audit S-02):
+   * it needs the one-time enrolment code the owner issued for this account. The only exception is the owner's first
+   * enrolment (bootstrap), when the owner account has no authenticator at all.
+   */
+  async enrollMfa(ctx: AuthContext, enrollmentCode?: string) {
     const pool = this.d.authPool;
     if ((await pool.query("SELECT 1 FROM mfa_factors WHERE user_id=$1 AND kind='totp' AND confirmed_at IS NOT NULL", [ctx.userId])).rowCount) {
       throw new HttpError(409, "mfa.already_enrolled", "Two-factor authentication is already enabled.");
+    }
+    if (!ctx.isOwner) {
+      const c = (await pool.query("SELECT mfa_enroll_hash, mfa_enroll_expires_at FROM user_credentials WHERE user_id=$1", [ctx.userId])).rows[0];
+      const valid = c?.mfa_enroll_hash && enrollmentCode
+        && new Date(c.mfa_enroll_expires_at) > this.d.now()
+        && timingSafeEqual(Buffer.from(sha256Hex(normalizeEnrollmentCode(enrollmentCode))), Buffer.from(c.mfa_enroll_hash));
+      if (!valid) {
+        await this.audit(pool, "auth.mfa_enroll_refused", ctx.userId, { codeGiven: Boolean(enrollmentCode) });
+        throw new HttpError(403, "mfa.enrollment_code_required", "Ask the owner for a two-factor setup code, then enter it here.");
+      }
     }
     const secret = base32Encode(randomBytes(20));
     await tx(pool, async (db) => {
@@ -285,7 +307,31 @@ export class AuthService {
     await tx(pool, async (db) => {
       await db.query("UPDATE mfa_factors SET confirmed_at=$2, last_used_step=$3 WHERE id=$1", [f.id, this.d.now(), step]);
       await db.query("UPDATE sessions SET mfa_passed=true WHERE family_id=$1", [ctx.familyId]);
+      // the enrolment code is single-use: it is spent once an authenticator is bound
+      await db.query("UPDATE user_credentials SET mfa_enroll_hash=NULL, mfa_enroll_expires_at=NULL WHERE user_id=$1", [ctx.userId]);
       await this.audit(db, "auth.mfa_enrolled", ctx.userId);
+    });
+  }
+
+  /**
+   * Owner action: removes the account's authenticator (lost phone, new staff member), signs it out everywhere and issues a
+   * one-time enrolment code. The code is returned ONCE, to be handed over in person or by phone, and only its hash is kept.
+   */
+  async issueMfaEnrollment(targetUserId: string, actorId: string) {
+    if (targetUserId === actorId) throw new HttpError(409, "mfa.reset_self", "You cannot reset your own two-factor authentication here.");
+    const now = this.d.now();
+    const code = newEnrollmentCode();
+    const expiresAt = new Date(now.getTime() + ENROLLMENT_CODE_TTL_SEC * 1000);
+    return tx(this.d.authPool, async (db) => {
+      const u = (await db.query("SELECT id, is_owner FROM users WHERE id=$1 FOR UPDATE", [targetUserId])).rows[0];
+      if (!u) throw new HttpError(404, "user.not_found", "User not found.");
+      if (u.is_owner) throw new HttpError(409, "mfa.reset_owner", "The owner's two-factor authentication cannot be reset here.");
+      const removed = await db.query("DELETE FROM mfa_factors WHERE user_id=$1", [targetUserId]);
+      await db.query("UPDATE users SET token_version = token_version + 1 WHERE id=$1", [targetUserId]);
+      await db.query("UPDATE sessions SET revoked_at=$2, revoke_reason='mfa_reset' WHERE user_id=$1 AND revoked_at IS NULL", [targetUserId, now]);
+      await db.query("UPDATE user_credentials SET mfa_enroll_hash=$2, mfa_enroll_expires_at=$3 WHERE user_id=$1", [targetUserId, sha256Hex(code), expiresAt]);
+      await this.audit(db, "auth.mfa_enrollment_issued", actorId, { target: targetUserId, factorsRemoved: removed.rowCount, expiresAt }, targetUserId);
+      return { enrollmentCode: formatEnrollmentCode(code), expiresAt: expiresAt.toISOString() };
     });
   }
 

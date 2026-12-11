@@ -67,7 +67,7 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     await admin.query("INSERT INTO legal_entities (id, name) VALUES ($1, 'Test Entity')", [E1]);
     const hash = await hashPassword(PW);
     for (const [k, id] of Object.entries(ids)) {
-      await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,$2,$3)", [id, `${k}@det.test`, k]);
+      await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,$2,$3,false)", [id, `${k}@det.test`, k]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
     }
     const grant = (u: string, p: string, kind: string) =>
@@ -82,7 +82,7 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     app = await buildApp({
       appPool, authPool, jwt: await generateKeyPair("EdDSA", { crv: "Ed25519" }), mfaKey: Buffer.alloc(32, 9), now: () => new Date(),
       accessTtlSec: 600, refreshIdleSec: 86_400, refreshAbsoluteSec: 86_400, maxFailedAttempts: 5, accountMaxFailedAttempts: 50, lockoutSec: 900,
-      allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000, public: 100_000 }, logger: false,
+      allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000, public: 100_000, passportReveals: 3 }, logger: false,
     });
     await app.ready();
     for (const k of Object.keys(ids) as Who[]) {
@@ -173,6 +173,10 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     expect(au.rows).toEqual([{ actor_id: ids.alice }]);
     expect((await get("viewer", `/api/v1/candidates/${c}/passports/${p.id}/number`)).statusCode).toBe(403);
     expect((await get("bob", `/api/v1/candidates/${c}/passports/${p.id}/number`)).statusCode).toBe(404);
+    // each user may reveal only a few numbers an hour (3 in this test): a stolen session cannot harvest them (audit S-08)
+    for (let i = 0; i < 2; i++) expect((await get("alice", `/api/v1/candidates/${c}/passports/${p.id}/number`)).statusCode).toBe(200);
+    expect((await get("alice", `/api/v1/candidates/${c}/passports/${p.id}/number`)).statusCode).toBe(429);
+    expect((await get("bob", `/api/v1/candidates/${c}/passports/${p.id}/number`)).statusCode).toBe(404); // counted per user
     // the idempotency record never holds the clear number either
     const idem = await admin.query("SELECT request_hash, response::text AS r FROM idempotency_keys WHERE route LIKE '%/passports'");
     expect(JSON.stringify(idem.rows)).not.toContain(num);

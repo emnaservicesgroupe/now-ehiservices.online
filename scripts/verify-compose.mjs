@@ -65,12 +65,14 @@ try {
   assert.equal(svc.api.deploy.replicas, 2);
   assert.equal(svc.web.deploy.replicas, 2);
   const apiLabels = svc.api.labels;
-  assert.match(apiLabels["traefik.http.routers.gb-api-site.rule"], /Host\(`site\.test`\) && PathPrefix\(`\/api\/`\)/);
+  // the public website's host reaches ONLY the public endpoints; the staff API is on the CRM host alone (audit S-04)
+  assert.equal(apiLabels["traefik.http.routers.gb-api-site.rule"], "Host(`site.test`) && PathPrefix(`/api/v1/public/`)");
   assert.match(apiLabels["traefik.http.routers.gb-api-crm.rule"], /Host\(`crm\.test`\) && PathPrefix\(`\/api\/`\)/);
   assert.equal(apiLabels["traefik.http.services.gb-api.loadbalancer.healthcheck.path"], "/readyz");
   assert.ok(Number(apiLabels["traefik.http.routers.gb-api-site.priority"]) > Number(svc.web.labels["traefik.http.routers.gb-web.priority"]));
   assert.match(svc.api.environment.ALLOWED_ORIGINS, /https:\/\/site\.test,https:\/\/crm\.test/);
-  ok("API and web run 2 replicas behind Traefik with /readyz health checks; /api/ routes outrank the page routes on both hosts");
+  assert.equal(svc.api.environment.TRUST_PROXY, "1", "trust exactly one proxy hop (Traefik), never every X-Forwarded-For entry");
+  ok("API and web run 2 replicas behind Traefik with /readyz health checks; API routes outrank the page routes; site host serves only /api/v1/public/; one trusted proxy hop");
 
   // startup order: db healthy -> migrate completes -> api
   assert.equal(svc.migrate.depends_on.postgres.condition, "service_healthy");

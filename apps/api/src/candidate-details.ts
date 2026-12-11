@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { withActor } from "@globe-bridge/database";
 import { HttpError, notFound, parse } from "./errors";
@@ -175,7 +175,7 @@ const visiblePassportClash = async (db: PoolClient, country: string, hash: strin
 
 export function registerCandidateDetailRoutes(
   app: FastifyInstance,
-  deps: { appPool: Pool; piiKey: Buffer },
+  deps: { appPool: Pool; piiKey: Buffer; revealsPerHour?: number },
   guard: (req: any) => AuthContext,
 ) {
   const keys = derivePiiKeys(deps.piiKey);
@@ -336,8 +336,16 @@ export function registerCandidateDetailRoutes(
     });
   });
 
-  /** The full number, for staff allowed to read identity documents. Every read is audited (docs/05). */
-  app.get(`${base}/passports/:childId/number`, async (req) => {
+  /**
+   * The full number, for staff allowed to read identity documents. Every read is audited (docs/05), and each user may
+   * reveal at most `revealsPerHour` numbers an hour (audit S-08): a stolen session cannot harvest the passport register.
+   * The limit is counted per signed-in user, after authentication (preHandler), and shared by every API replica.
+   */
+  const revealLimit = { config: { rateLimit: {
+    max: deps.revealsPerHour ?? 30, timeWindow: "1 hour", hook: "preHandler" as const,
+    keyGenerator: (req: FastifyRequest) => `passport-reveal:${req.auth?.userId ?? req.ip}`,
+  } } };
+  app.get(`${base}/passports/:childId/number`, revealLimit, async (req) => {
     const ctx = guard(req);
     const { id, childId } = parse(childParam, req.params);
     return withActor(deps.appPool, ctx.userId, async (db) => {

@@ -119,7 +119,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: "4000"
-      TRUST_PROXY: "true"                           # only Traefik can reach this container (internal network + no published port)
+      TRUST_PROXY: "1"                              # one hop: the client address is the one Traefik saw, never one the client sent
       ALLOWED_ORIGINS: "https://${SITE_HOST:?set SITE_HOST},https://${CRM_HOST:?set CRM_HOST}"
       DATABASE_URL_FILE: /run/secrets/db_app_url
       AUTH_DATABASE_URL_FILE: /run/secrets/db_auth_url
@@ -139,8 +139,9 @@ services:
       traefik.http.services.gb-api.loadbalancer.healthcheck.interval: 10s
       traefik.http.middlewares.gb-edge-limit.ratelimit.average: "100"
       traefik.http.middlewares.gb-edge-limit.ratelimit.burst: "200"
-      # the API is reachable under /api/ on BOTH public hosts, so the browser only ever talks to its own origin
-      traefik.http.routers.gb-api-site.rule: Host(`${SITE_HOST}`) && PathPrefix(`/api/`)
+      # The public website only needs the public endpoints (contact form, job list), so its host routes ONLY those;
+      # the staff API (sign-in, candidates, ...) is reachable on the CRM host alone (audit S-04).
+      traefik.http.routers.gb-api-site.rule: Host(`${SITE_HOST}`) && PathPrefix(`/api/v1/public/`)
       traefik.http.routers.gb-api-site.entrypoints: websecure
       traefik.http.routers.gb-api-site.priority: "100"
       traefik.http.routers.gb-api-site.middlewares: gb-edge-limit

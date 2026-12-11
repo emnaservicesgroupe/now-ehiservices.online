@@ -18,6 +18,9 @@ export default function MfaSetup() {
   const [setup, setSetup] = useState<Enrollment | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  // Staff need the owner's one-time setup code; only the owner's own first setup goes without (bootstrap).
+  const needsSetupCode = state.status === "authed" && !state.me.isOwner;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -30,7 +33,9 @@ export default function MfaSetup() {
 
   async function start() {
     setBusy(true); setError(null);
-    try { setSetup(await api<Enrollment>("/api/v1/auth/mfa/enroll", { method: "POST" })); } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
+    try {
+      setSetup(await api<Enrollment>("/api/v1/auth/mfa/enroll", { method: "POST", body: needsSetupCode ? { enrollmentCode: setupCode } : {} }));
+    } catch (e) { setError(errorMessage(t, e)); } finally { setBusy(false); }
   }
   async function confirm(e: FormEvent) {
     e.preventDefault();
@@ -52,7 +57,14 @@ export default function MfaSetup() {
             <p className="text-sm text-slate-700">{t.mfa.intro}</p>
             {error && <Alert tone="danger">{error}</Alert>}
             {!setup ? (
-              <Button onClick={start} loading={busy}>{t.mfa.start}</Button>
+              <div className="space-y-4">
+                {needsSetupCode && (
+                  <Field label={t.mfa.setupCode} htmlFor="setup-code" hint={t.mfa.setupCodeHint}>
+                    <Input id="setup-code" autoComplete="off" maxLength={40} required value={setupCode} onChange={(e) => setSetupCode(e.target.value)} dir="ltr" className="font-mono uppercase tracking-wider" />
+                  </Field>
+                )}
+                <Button onClick={start} loading={busy} disabled={needsSetupCode && setupCode.trim().length < 16}>{t.mfa.start}</Button>
+              </div>
             ) : (
               <form onSubmit={confirm} className="space-y-4" noValidate>
                 <div className="flex justify-center">

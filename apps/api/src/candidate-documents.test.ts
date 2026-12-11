@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client, Pool } from "pg";
 import { generateKeyPair } from "jose";
 import sharp from "sharp";
+import { deflateSync } from "node:zlib";
 import { migrate } from "@globe-bridge/database";
 import { buildApp } from "./server";
 import { hashPassword } from "./security";
@@ -32,6 +33,20 @@ describe("what counts as an acceptable document (decided from the bytes)", () =>
     for (const extra of ["/JavaScript (app.alert(1)) ", "/JS (x) ", "/Launch /Win << >> ", "/EmbeddedFile ", "/OpenAction 2 0 R ", "/AA << >> ", "/RichMedia ", "/XFA ", "/J#61vaScript (x) "]) {
       expect(await why(pdf(extra)), extra).toBe("active_content");
     }
+  });
+  it("looks inside compressed streams: a script hidden in a Flate stream or object stream is refused (audit S-03)", async () => {
+    const withStream = (content: Buffer) => Buffer.concat([
+      Buffer.from("%PDF-1.5\n1 0 obj\n<< /Type /Catalog >>\nendobj\n2 0 obj\n<< /Type /ObjStm /Filter /FlateDecode >>\nstream\n", "latin1"),
+      content, Buffer.from("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1"),
+    ]);
+    const hidden = withStream(deflateSync(Buffer.from("<< /S /JavaScript /JS (app.alert(1)) >>", "latin1")));
+    expect(hidden.toString("latin1")).not.toContain("JavaScript"); // invisible to a raw-bytes scan
+    expect(await why(hidden)).toBe("active_content");
+    expect(await why(withStream(deflateSync(Buffer.from("<< /S /Java#53cript >>", "latin1"))))).toBe("active_content");
+    expect(await why(withStream(deflateSync(Buffer.from("BT /F1 12 Tf (Curriculum vitae) Tj ET", "latin1"))))).toBe("accepted");
+    expect(await why(pdf("/Encrypt 5 0 R "))).toBe("active_content"); // encrypted: cannot be inspected
+    // a "zip bomb" (tiny stream, huge when inflated) is refused, not inflated without limit
+    expect(await why(withStream(deflateSync(Buffer.alloc(64 * 1024 * 1024))))).toBe("active_content");
   });
   it("cleans file names: no path, quotes or control characters; never empty", () => {
     expect(cleanFileName("..\\..\\etc/passwd", "x.pdf")).toBe("passwd");

@@ -53,7 +53,7 @@ jobs:
         run: pnpm verify:compose
       - name: Browser end-to-end (CRM + website + API + PostgreSQL, accessibility, RTL, mobile)
         run: |
-          npm install -g playwright@latest
+          npm install -g playwright@1.65.2   # same version as the lockfile (playwright-core); never @latest in CI
           playwright install --with-deps chromium
           NODE_PATH="$(npm root -g)" E2E_SHOTS="$RUNNER_TEMP/e2e-shots" pnpm e2e
       - name: Upload screenshots

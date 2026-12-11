@@ -254,7 +254,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     a.inject({ method: "POST", url: "/api/v1/auth/login", headers: BROWSER, remoteAddress: ipAddr, payload: { email: e, password } });
   const mkUser = async (name: string) => {
     const id = randomUUID(), em = `${name}-${id.slice(0, 8)}@gb.test`;
-    await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,$2,$3)", [id, em, name]);
+    await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,$2,$3,false)", [id, em, name]);
     await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, await hashPassword(PW)]);
     return { id, em };
   };
@@ -378,23 +378,58 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     expect((await app.inject({ url: "/api/v1/auth/me", headers: bearer(bobT) })).statusCode).toBe(401);
   });
 
+  it("behind one proxy, the client address is the one the proxy saw, never one the client wrote itself (audit S-05)", async () => {
+    const proxied = await buildApp({ ...baseDeps, trustProxy: 1 });
+    try {
+      const r = await proxied.inject({ method: "POST", url: "/api/v1/auth/login", remoteAddress: "10.0.0.2",
+        headers: { ...BROWSER, "x-forwarded-for": "6.6.6.6, 203.0.113.7" }, payload: { email: email.alice, password: "wrong-password" } });
+      expect(r.statusCode).toBe(401);
+      const ev = await admin.query("SELECT detail->>'ip' AS ip FROM audit_events WHERE action='auth.login_failed' AND actor_id=$1 ORDER BY id DESC LIMIT 1", [ids.alice]);
+      expect(ev.rows[0].ip).toBe("203.0.113.7"); // the spoofed first entry is ignored
+      await admin.query("DELETE FROM login_throttle WHERE user_id=$1", [ids.alice]);
+      await admin.query("UPDATE user_credentials SET failed_attempts=0, locked_until=NULL WHERE user_id=$1", [ids.alice]);
+    } finally {
+      await proxied.close();
+    }
+  });
+
   // ---------------------------------------------------------------- MFA lifecycle (uses a dedicated user)
   it("enforces MFA for a user that requires it: gated until enrolled, TOTP at login afterwards, codes are single-use", async () => {
     const mid = randomUUID();
-    await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,'mfa@gb.test','Mfa User',true)", [mid]);
+    await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,'mfa@gb.test','Mfa User')", [mid]);
     await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [mid, await hashPassword(PW)]);
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'candidate:view','created')", [mid]);
 
     const l = await login("mfa@gb.test");
     expect(l.statusCode).toBe(200);
     expect(j(l).mfa).toEqual({ enrolled: false, required: true, passed: false });
-    const t = j(l).accessToken as string;
+    let t = j(l).accessToken as string;
     expect((await app.inject({ url: "/api/v1/auth/me", headers: bearer(t) })).statusCode).toBe(200); // allowed: needed to enroll
     const gated = await app.inject({ url: "/api/v1/candidates", headers: bearer(t) });
     expect(gated.statusCode).toBe(403);
     expect(j(gated).error.code).toBe("auth.mfa_enrollment_required");
 
-    const enr = j(await app.inject({ method: "POST", url: "/api/v1/auth/mfa/enroll", headers: bearer(t) }));
+    // a password alone cannot bind an authenticator: an owner-issued one-time code is needed (audit S-02)
+    const self = await app.inject({ method: "POST", url: "/api/v1/auth/mfa/enroll", headers: bearer(t) });
+    expect(self.statusCode).toBe(403);
+    expect(j(self).error.code).toBe("mfa.enrollment_code_required");
+    expect((await app.inject({ method: "POST", url: `/api/v1/users/${mid}/mfa-enrollment`, headers: bearer(await token(email.alice)) })).statusCode).toBe(403);
+    const ot = await ownerToken();
+    expect((await app.inject({ method: "POST", url: `/api/v1/users/${ids.owner}/mfa-enrollment`, headers: bearer(ot) })).statusCode).toBe(409);
+    const issuedR = await app.inject({ method: "POST", url: `/api/v1/users/${mid}/mfa-enrollment`, headers: bearer(ot) });
+    expect(issuedR.statusCode, issuedR.body).toBe(200);
+    const issued = j(issuedR);
+    expect(issued.enrollmentCode).toMatch(/^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/);
+    const stored = (await admin.query("SELECT mfa_enroll_hash FROM user_credentials WHERE user_id=$1", [mid])).rows[0].mfa_enroll_hash;
+    expect(stored).not.toContain(issued.enrollmentCode.replace(/-/g, "")); // only a hash is kept
+    expect((await app.inject({ url: "/api/v1/auth/me", headers: bearer(t) })).statusCode).toBe(401); // issuing signs the account out
+    t = j(await login("mfa@gb.test")).accessToken as string;
+    const badCode = await app.inject({ method: "POST", url: "/api/v1/auth/mfa/enroll", headers: bearer(t), payload: { enrollmentCode: "AAAA-AAAA-AAAA-AAAA" } });
+    expect(badCode.statusCode).toBe(403);
+
+    const enrR = await app.inject({ method: "POST", url: "/api/v1/auth/mfa/enroll", headers: bearer(t), payload: { enrollmentCode: issued.enrollmentCode.toLowerCase().replace(/-/g, " ") } });
+    expect(enrR.statusCode).toBe(200);
+    const enr = j(enrR);
     expect(enr.otpauthUri).toMatch(/^otpauth:\/\/totp\//);
     const secret = base32Decode(enr.secret);
     const wrong = await app.inject({ method: "POST", url: "/api/v1/auth/mfa/confirm", headers: bearer(t), payload: { code: "000000" } });
@@ -422,6 +457,13 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     const replay = await login("mfa@gb.test", PW, code);
     expect(replay.statusCode).toBe(401);
     expect(j(replay).error.code).toBe("auth.invalid_code");
+    // the code was spent when the authenticator was bound
+    expect((await admin.query("SELECT mfa_enroll_hash FROM user_credentials WHERE user_id=$1", [mid])).rows[0].mfa_enroll_hash).toBeNull();
+    // owner reset (lost phone): the authenticator is removed and every session of the account ends at once
+    const live = j(ok).accessToken as string;
+    expect((await app.inject({ method: "POST", url: `/api/v1/users/${mid}/mfa-enrollment`, headers: bearer(ot) })).statusCode).toBe(200);
+    expect((await app.inject({ url: "/api/v1/auth/me", headers: bearer(live) })).statusCode).toBe(401);
+    expect((await admin.query("SELECT count(*)::int AS n FROM mfa_factors WHERE user_id=$1", [mid])).rows[0].n).toBe(0);
     clock -= 90_000;
   });
 
@@ -537,7 +579,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
   it("lists with keyset pagination (no duplicates, no gaps), sex filter, and an exact total", async () => {
     // a dedicated user keeps the data set deterministic
     const pid = randomUUID();
-    await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,'pager@gb.test','Pager')", [pid]);
+    await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,'pager@gb.test','Pager',false)", [pid]);
     await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [pid, await hashPassword(PW)]);
     for (const p of ["candidate:view", "candidate:create"]) await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created')", [pid, p]);
     const t = await token("pager@gb.test");
@@ -569,7 +611,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
 
   it("a user without any grant can neither read nor create (deny by default), and creation outside one's entity is refused", async () => {
     const nid = randomUUID();
-    await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,'nogrant@gb.test','No Grant')", [nid]);
+    await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,'nogrant@gb.test','No Grant',false)", [nid]);
     await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [nid, await hashPassword(PW)]);
     const t = await token("nogrant@gb.test");
     expect(j(await app.inject({ url: "/api/v1/candidates", headers: bearer(t) })).total).toBe(0);
@@ -601,7 +643,7 @@ describe.skipIf(!adminUrl)("API: auth, sessions, MFA, candidates", () => {
     const rows = async (email: string) => (await admin.query("SELECT * FROM inquiries WHERE email=$1", [email])).rows;
     const staff = async (perms: string[]) => {
       const id = randomUUID(), em = `triage-${id}@gb.test`;
-      await admin.query("INSERT INTO users (id, email, display_name) VALUES ($1,$2,'Triage')", [id, em]);
+      await admin.query("INSERT INTO users (id, email, display_name, mfa_required) VALUES ($1,$2,'Triage',false)", [id, em]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, await hashPassword(PW)]);
       for (const p of perms) await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [id, p]);
       return token(em);
