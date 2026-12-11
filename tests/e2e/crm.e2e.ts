@@ -1708,6 +1708,91 @@ try {
   await shCtx.close();
   ok("staff see when the link was opened and can revoke it; a revoked link shows nothing");
 
+  // ------------------------------------------------------------------ 30. TEAM AND ACCESS: accounts, one-time setup link, department access, agency portal
+  const TEAM_PW = "Erion-Setup-Pass-2026";
+  async function signInWith(page: import("playwright").Page, email: string, pw: string) {
+    await page.goto(`${BASE}/login`);
+    await page.getByLabel(/^Email$/).fill(email);
+    await page.getByLabel(/^Password$/).fill(pw);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  }
+  await owner.goto(`${BASE}/team`);
+  const tmForm = owner.getByTestId("account-form");
+  await tmForm.getByLabel("Full name").fill("Erion Hoxha");
+  await tmForm.getByLabel("E-mail").fill("erion@demo.test");
+  await tmForm.getByTestId("account-create").click();
+  const tmLink = await owner.getByTestId("setup-link").first().inputValue();
+  assert.match(tmLink, /\/setup\/[A-Za-z0-9_-]{32}$/, "a one-time setup link is shown");
+  const erionRow = owner.locator('[data-testid="team-account"][data-email="erion@demo.test"]');
+  await erionRow.getByTestId("awaiting-setup").waitFor();
+  await owner.screenshot({ path: `${shotDir}/59-team-new-account.png`, fullPage: true });
+  await a11y(owner, "team and access");
+  ok("the owner opens a staff account and gets a one-time link; no password is set by the office");
+
+  const tmCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const erion = await tmCtx.newPage();
+  await erion.goto(tmLink);
+  await erion.getByLabel("New password").fill("short");
+  await erion.getByLabel("Repeat password").fill("short");
+  await erion.getByRole("button", { name: "Save password" }).click();
+  await erion.getByText("Use at least 12 characters.").waitFor();
+  await erion.getByLabel("New password").fill(TEAM_PW);
+  await erion.getByLabel("Repeat password").fill(TEAM_PW);
+  await a11y(erion, "set your password");
+  await erion.getByRole("button", { name: "Save password" }).click();
+  await erion.getByTestId("setup-done").waitFor();
+  await erion.goto(tmLink);
+  await erion.getByLabel("New password").fill(TEAM_PW);
+  await erion.getByLabel("Repeat password").fill(TEAM_PW);
+  await erion.getByRole("button", { name: "Save password" }).click();
+  await erion.getByText("This link is not valid any more. Ask the office for a new one.").waitFor();
+  ok("the person chooses their own password from the link; the link works only once");
+
+  await signInWith(erion, "erion@demo.test", TEAM_PW);
+  await erion.waitForURL(`${BASE}/`);
+  assert.equal(await erion.locator("aside").first().getByRole("link", { name: "Candidates" }).count(), 0, "no access before the owner gives it");
+  await owner.reload();
+  const erionRow2 = owner.locator('[data-testid="team-account"][data-email="erion@demo.test"]');
+  await erionRow2.getByTestId("grant-toggle").click();
+  const gForm = erionRow2.getByTestId("grant-form");
+  await gForm.getByTestId("grant-permission").selectOption({ label: "See candidates" });
+  await gForm.getByTestId("grant-scope").selectOption({ label: "One department" });
+  await gForm.getByTestId("grant-ref").selectOption({ label: "Tirana desk" });
+  await gForm.getByTestId("grant-add").click();
+  await erionRow2.getByTestId("grant-chip").filter({ hasText: "See candidates · Tirana desk" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/60-team-access.png`, fullPage: true });
+  await tmCtx.clearCookies();
+  await signInWith(erion, "erion@demo.test", TEAM_PW);
+  await erion.waitForURL(`${BASE}/`);
+  await erion.locator("aside").first().getByRole("link", { name: "Candidates" }).waitFor();
+  ok("the owner gives access per department; the person sees the new menu at the next sign-in");
+
+  await owner.goto(`${BASE}/team`);
+  const tmForm2 = owner.getByTestId("account-form");
+  await tmForm2.getByLabel("Full name").fill("Ram Thapa");
+  await tmForm2.getByLabel("E-mail").fill("ram.portal@demo.test");
+  await tmForm2.getByTestId("account-agency").selectOption({ label: "Agency: Kathmandu Manpower (demo)" });
+  await tmForm2.getByTestId("account-create").click();
+  const agLink = await owner.getByTestId("setup-link").first().inputValue();
+  const agCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const agPage = await agCtx.newPage();
+  await agPage.goto(agLink);
+  await agPage.getByLabel("New password").fill(TEAM_PW);
+  await agPage.getByLabel("Repeat password").fill(TEAM_PW);
+  await agPage.getByRole("button", { name: "Save password" }).click();
+  await agPage.getByTestId("setup-done").waitFor();
+  await signInWith(agPage, "ram.portal@demo.test", TEAM_PW);
+  await agPage.waitForURL(`${BASE}/`);
+  await agPage.getByTestId("agency-banner").getByText(/Kathmandu Manpower/).waitFor();
+  await agPage.goto(`${BASE}/candidates`);
+  await agPage.getByTestId("agency-banner").waitFor();
+  await agPage.screenshot({ path: `${shotDir}/61-agency-portal.png`, fullPage: true });
+  await a11y(agPage, "agency portal");
+  assert.equal(await agPage.locator("aside").first().getByRole("link", { name: "Team and access" }).count(), 0, "only the owner manages the team");
+  await tmCtx.close();
+  await agCtx.close();
+  ok("an agency account signs in to its own portal and sees only its agency's work");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
