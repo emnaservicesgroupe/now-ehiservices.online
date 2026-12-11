@@ -1,4 +1,5 @@
 "use client";
+import { flagEmoji } from "@/lib/flags";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -209,10 +210,22 @@ function CandidatesView() {
                       <span className="ltr-iso block font-mono text-xs text-slate-600">{c.fileNo}</span>
                     </span>
                   </span>
-                  <span className="text-sm text-slate-700">{sexLabel(c.sex)}{country(c) ? ` · ${country(c)}` : ""}</span>
-                  {(c.profession || c.nationality) && (
-                    <span className="min-w-0 truncate text-sm text-slate-700" title={[c.profession, c.nationality && t.person.countries[c.nationality]].filter(Boolean).join(" · ")}>
-                      {[c.profession, c.nationality ? (t.person.countries[c.nationality] ?? c.nationality) : null].filter(Boolean).join(" · ")}
+                  <span className="text-sm text-slate-700">{sexLabel(c.sex)}{c.profession ? ` · ${c.profession}` : ""}</span>
+                  {(c.nationality || c.destinationCountry) && (
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700" data-testid="card-countries">
+                      {c.nationality && (
+                        <span className="inline-flex items-center gap-1" title={t.person.nationality}>
+                          <span aria-hidden className="text-base leading-none">{flagEmoji(c.nationality)}</span>
+                          {t.person.countries[c.nationality] ?? c.nationality}
+                        </span>
+                      )}
+                      {c.destinationCountry && (
+                        <span className="inline-flex items-center gap-1" title={t.person.destination}>
+                          <span aria-hidden className="inline-block rtl:-scale-x-100">→</span><span className="sr-only">{t.person.destination}:</span>
+                          <span aria-hidden className="text-base leading-none">{flagEmoji(c.destinationCountry)}</span>
+                          {country(c)}
+                        </span>
+                      )}
                     </span>
                   )}
                   {passportChip(c) && <span>{passportChip(c)}</span>}

@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import {
-  newKey, REASON_REQUIRED, STATUS_TONE,
+  ACCEPTED_OR_LATER, newKey, REASON_REQUIRED, STATUS_TONE,
   type ApplicationStatus, type Employer, type EmployerApplication, type HistoryEntry, type Job } from "@/lib/applications";
 
 /** Fill {placeholders} with values wrapped in <bdi>, so a Latin name or a date never scrambles an Arabic sentence (and vice versa). */
@@ -124,7 +124,7 @@ function ApplicationCard({ app, onChanged, onStale }: { app: EmployerApplication
       {canChange && options.length === 0 && !isOwner && <p className="mt-3 text-xs text-slate-600">{t.rec.noAllowed}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {app.status === "accepted" && !app.isPrimary && can("application:set_primary") && (
+        {ACCEPTED_OR_LATER.has(app.status) && !app.isPrimary && can("application:set_primary") && (
           <Button variant="secondary" onClick={makePrimary} loading={busy}>{t.rec.makePrimary}</Button>
         )}
         {isOwner && !correcting && <Button variant="ghost" onClick={() => { setCorrecting(true); setNext(""); }}>{t.rec.correct}</Button>}

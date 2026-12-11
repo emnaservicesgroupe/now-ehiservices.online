@@ -8,7 +8,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { ConfirmButton } from "@/components/confirm-button";
 import {
   countryName, RELATIONS,
-  age, passportCountries, passportTone,
+  addYears, age, passportCountries, passportTone, PASSPORT_SUGGESTED_YEARS,
   type CandidateContact, type CandidateDetails as Details, type ContactKind, type FamilyMember, type Passport, type Relation,
 } from "@/lib/details";
 
@@ -175,17 +175,27 @@ function ContactsCard({ base, items, canEdit, reload }: { base: string; items: C
 function PassportsCard({ base, items, can, reload }: { base: string; items: Passport[]; can: Details["can"]; reload: () => Promise<void> }) {
   const { t, f, locale } = useI18n();
   const a = useAction(reload);
-  const empty = { number: "", issuingCountry: "AL", authority: "", issueDate: "", expiryDate: "" };
+  const empty = { number: "", issuingCountry: "AL", authority: "", issueDate: "", expiryDate: "", expirySuggested: false, expiryChecked: false, recheck: false };
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [shown, setShown] = useState<Record<string, string>>({});
+  const today = new Date().toISOString().slice(0, 10);
+  // Issue date typed: suggest an expiry 5 calendar years later, unless the expiry was typed by hand (then ask to re-check it).
+  const setIssue = (v: string) => setForm((fm) => {
+    if (!fm.expiryDate || fm.expirySuggested) {
+      const next = v ? addYears(v, PASSPORT_SUGGESTED_YEARS) : "";
+      return { ...fm, issueDate: v, expiryDate: next, expirySuggested: Boolean(next), expiryChecked: false, recheck: false };
+    }
+    return { ...fm, issueDate: v, recheck: Boolean(v) && v !== fm.issueDate };
+  });
   const key = useRef<string>("");
   const day = (iso: string) => new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     key.current ||= crypto.randomUUID();
-    const body = { number: form.number, issuingCountry: form.issuingCountry, authority: form.authority || null, issueDate: form.issueDate || null, expiryDate: form.expiryDate };
+    const body = { number: form.number, issuingCountry: form.issuingCountry, authority: form.authority || null, issueDate: form.issueDate || null,
+      expiryDate: form.expiryDate, expiryConfirmed: !form.expirySuggested || form.expiryChecked };
     const ok = await a.run("add", () => api(`${base}/passports`, { method: "POST", idempotencyKey: key.current, body }), t.det.added);
     if (ok) { setOpen(false); key.current = ""; setForm(empty); }
     else key.current = ""; // refused requests are not stored; the next try is a new request
@@ -214,11 +224,20 @@ function PassportsCard({ base, items, can, reload }: { base: string; items: Pass
               </Select>
             </Field>
             <Field label={t.det.issueDate} htmlFor="pp-issue" error={a.errors["issueDate"]}>
-              <Input id="pp-issue" type="date" value={form.issueDate} onChange={(e) => setForm({ ...form, issueDate: e.target.value })} />
+              <Input id="pp-issue" type="date" value={form.issueDate} onChange={(e) => setIssue(e.target.value)} />
             </Field>
             <Field label={t.det.expiryDate} htmlFor="pp-expiry" hint={t.det.expiryHint} error={a.errors["expiryDate"]}>
-              <Input id="pp-expiry" type="date" required value={form.expiryDate} onChange={(e) => setForm({ ...form, expiryDate: e.target.value })} />
+              <Input id="pp-expiry" type="date" required value={form.expiryDate}
+                onChange={(e) => setForm({ ...form, expiryDate: e.target.value, expirySuggested: false, expiryChecked: false, recheck: false })} />
             </Field>
+            {form.expirySuggested && form.expiryDate && (
+              <div className="sm:col-span-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="expiry-suggested">
+                <p>{t.det.expirySuggestedNote}</p>
+                <Check id="pp-expiry-ok" label={t.det.expiryMatches} checked={form.expiryChecked} onChange={(v) => setForm({ ...form, expiryChecked: v })} />
+              </div>
+            )}
+            {form.recheck && <p className="sm:col-span-2 text-sm text-amber-900" role="status">{t.det.expiryRecheck}</p>}
+            {form.expiryDate && form.expiryDate < today && <p className="sm:col-span-2 text-sm font-medium text-red-700" role="alert">{t.det.expiryPast}</p>}
             <Field label={t.det.authority} htmlFor="pp-authority">
               <Input id="pp-authority" dir="auto" maxLength={120} value={form.authority} onChange={(e) => setForm({ ...form, authority: e.target.value })} />
             </Field>
@@ -244,6 +263,7 @@ function PassportsCard({ base, items, can, reload }: { base: string; items: Pass
                     <StatusChip tone={passportTone(p)}>{p.expired ? t.det.expired : p.expiresSoon ? t.det.expiresSoon : t.det.statuses[p.verificationStatus]}</StatusChip>
                     {(p.expired || p.expiresSoon) && <span className="text-slate-700">{t.det.statuses[p.verificationStatus]}</span>}
                     <span className="text-slate-600">{f(t.det.validUntil, { date: day(p.expiryDate) })}</span>
+                    {!p.expiryConfirmed && <StatusChip tone="attention"><span data-testid="expiry-unconfirmed">{t.det.expiryUnconfirmed}</span></StatusChip>}
                     {p.authority && <span dir="auto" className="text-slate-500">· {p.authority}</span>}
                   </p>
                 </div>
@@ -251,6 +271,9 @@ function PassportsCard({ base, items, can, reload }: { base: string; items: Pass
                   {can.revealPassportNumber && (shown[p.id]
                     ? <Button size="sm" variant="ghost" onClick={() => setShown(({ [p.id]: _, ...rest }) => rest)}><EyeOff className="size-4" aria-hidden />{t.det.hide}</Button>
                     : <Button size="sm" variant="ghost" loading={a.busy === `show-${p.id}`} onClick={() => reveal(p)}><Eye className="size-4" aria-hidden />{t.det.show}</Button>)}
+                  {can.edit && !p.expiryConfirmed && (
+                    <Button size="sm" variant="secondary" loading={a.busy === p.id} onClick={() => change(p, { expiryConfirmed: true })}>{t.det.confirmExpiry}</Button>
+                  )}
                   {can.verifyPassport && p.verificationStatus === "unverified" && (
                     <>
                       <Button size="sm" variant="secondary" loading={a.busy === p.id} onClick={() => change(p, { verificationStatus: "verified" })}>{t.det.verify}</Button>

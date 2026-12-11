@@ -1,4 +1,5 @@
 "use client";
+import { flagEmoji } from "@/lib/flags";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -85,6 +86,12 @@ function Detail() {
       <div>
         <h1 className="text-2xl font-semibold text-navy-900">{c.givenNames} {c.familyName}</h1>
         <p className="mt-1 text-sm text-slate-600"><span className="ltr-iso font-mono">{c.fileNo}</span> · {date(c.createdAt)} · {t.cand.version} {c.version}</p>
+        {(c.nationality || c.destinationCountry) && (
+          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-700" data-testid="candidate-countries">
+            {c.nationality && <span className="inline-flex items-center gap-1"><span className="text-slate-500">{t.person.nationality}:</span><span aria-hidden className="text-base leading-none">{flagEmoji(c.nationality)}</span>{t.person.countries[c.nationality] ?? c.nationality}</span>}
+            {c.destinationCountry && <span className="inline-flex items-center gap-1"><span className="text-slate-500">{t.person.destination}:</span><span aria-hidden className="text-base leading-none">{flagEmoji(c.destinationCountry)}</span>{t.person.countries[c.destinationCountry] ?? c.destinationCountry}</span>}
+          </p>
+        )}
       </div>
       {c.mergedInto && (
         <Alert tone="warning">

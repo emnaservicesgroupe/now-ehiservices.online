@@ -393,7 +393,9 @@ try {
 
   // ---- profession / nationality / passport on the card, and the list filters
   const welder = alice.getByTestId("candidate-card").filter({ hasText: "Welder" });
-  await welder.getByText("Welder · Tunisia").waitFor();
+  await welder.getByText(/Welder$/).waitFor();
+  await welder.getByTestId("card-countries").getByText("Tunisia").waitFor();
+  assert.ok((await welder.getByTestId("card-countries").innerText()).includes("\u{1F1F9}\u{1F1F3}"), "the nationality flag is on the card");
   await welder.getByText("Passport expired").waitFor();
   await a11y(alice, "candidates list (cards, filters and passport chip)");
   await alice.getByLabel("Passport", { exact: true }).selectOption("expired");
@@ -725,13 +727,19 @@ try {
 
   await pass.getByRole("button", { name: "Add passport" }).click();
   await alice.getByLabel(/^Passport number/).fill("BN7654321");
-  await alice.getByLabel(/^Date of expiry/).fill("2034-05-01");
+  // Issue 11/10/2026: the expiry is suggested as 11/10/2031 and flagged as a suggestion to check.
+  await alice.getByLabel(/^Date of issue/).fill("2026-10-11");
+  assert.equal(await alice.getByLabel(/^Date of expiry/).inputValue(), "2031-10-11", "issue + 5 calendar years is suggested");
+  await pass.getByTestId("expiry-suggested").getByText("Please check it against the passport").waitFor();
   await pass.getByRole("button", { name: "Add", exact: true }).click();
   await pass.getByText("Previous passport").waitFor();
   assert.equal(await pass.getByText("Current passport").count(), 1, "one current passport");
-  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2034-05-01"; i++) await alice.waitForTimeout(100);
-  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2034-05-01", "the current passport's expiry is shown on the profile");
-  ok("a renewal becomes the current passport, the old one stays on file, and the profile shows the new expiry");
+  await pass.getByTestId("expiry-unconfirmed").waitFor();
+  await pass.getByRole("button", { name: "Expiry matches passport" }).click();
+  await pass.getByTestId("expiry-unconfirmed").waitFor({ state: "detached" });
+  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2031-10-11"; i++) await alice.waitForTimeout(100);
+  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2031-10-11", "the current passport's expiry is shown on the profile");
+  ok("a renewal becomes the current passport; issue 11/10/2026 suggests expiry 11/10/2031, flagged until confirmed; the profile shows the saved expiry");
 
   const fam = alice.getByTestId("family");
   await fam.getByRole("button", { name: "Add family member" }).click();
