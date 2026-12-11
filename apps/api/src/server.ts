@@ -12,6 +12,7 @@ import { registerRecruitmentRoutes } from "./recruitment";
 import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
 import { registerCandidateFormRoutes } from "./candidate-forms";
+import { registerCandidateDocumentRoutes } from "./candidate-documents";
 import { registerCandidateDetailRoutes } from "./candidate-details";
 import { registerDuplicateRoutes } from "./duplicates";
 import { registerAssignmentRoutes } from "./assignments";
@@ -117,7 +118,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/documents")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -191,6 +192,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerCandidateRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateFormRoutes(app, { appPool: deps.appPool }, guard);
+  registerCandidateDocumentRoutes(app, { appPool: deps.appPool }, guard);
   registerRecruitmentRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);

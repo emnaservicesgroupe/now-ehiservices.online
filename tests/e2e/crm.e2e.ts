@@ -302,7 +302,7 @@ try {
     return c.toDataURL("image/jpeg", 0.9).split(",")[1]!;
   });
   const photoBytes = Buffer.from(b64, "base64");
-  await alice.locator('input[type="file"]').setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photoBytes });
+  await alice.locator('input[type="file"][accept="image/jpeg,image/png"]').setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photoBytes });
   await alice.getByText("Photo saved.").waitFor();
   await alice.getByTestId("photo-img").waitFor();
   await alice.waitForFunction(() => { const i = document.querySelector('[data-testid="photo-img"]') as HTMLImageElement | null; return !!i && i.naturalWidth === 360; });
@@ -311,7 +311,7 @@ try {
   await a11y(alice, "candidate with photo and I-Form");
   ok("a JPEG photo uploads, shows in the card, and the 'missing' note disappears");
 
-  await alice.locator('input[type="file"]').setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("this is not a picture at all") });
+  await alice.locator('input[type="file"][accept="image/jpeg,image/png"]').setInputFiles({ name: "notes.png", mimeType: "image/png", buffer: Buffer.from("this is not a picture at all") });
   await alice.getByRole("alert").filter({ hasText: "not a valid JPEG or PNG" }).waitFor();
   await alice.getByTestId("photo-img").waitFor();
   ok("a fake image is refused with a clear message and the current photo stays");
@@ -330,6 +330,44 @@ try {
   assert.ok((await zip.file(media[0]!)!.async("nodebuffer")).equals(photoBytes), "the photo on the form is the uploaded photo, byte for byte");
   await alice.getByText("Form downloaded.").waitFor();
   ok("downloads a Word I-Form containing the name, father, mother, age and the uploaded photo");
+
+  // ---- documents: versions, refusals, download, review
+  await alice.goto(detailUrl);
+  const docs = alice.getByTestId("documents-panel");
+  await docs.waitFor();
+  await docs.getByText("No documents yet.").waitFor();
+  const pdfBytes = (n: string, extra = "") => Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Type /Catalog /N ${n} ${extra}>>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
+  const sendDoc = async (buffer: Buffer, expires = "") => {
+    await docs.getByLabel("File", { exact: true }).setInputFiles({ name: "passport.pdf", mimeType: "application/pdf", buffer });
+    await docs.getByLabel(/Expiry date/).fill(expires);
+    await docs.getByRole("button", { name: "Upload" }).click();
+  };
+  await docs.getByLabel("Document type").selectOption({ label: "Passport (scan)" });
+  await sendDoc(pdfBytes("1"), "2020-02-02");
+  await docs.getByText("Document saved as version 1.").waitFor();
+  await docs.locator(".gb-tone-danger", { hasText: "Expired" }).waitFor(); // the printed expiry has passed
+  await sendDoc(pdfBytes("2"));
+  await docs.getByText("Document saved as version 2.").waitFor();
+  await docs.getByText("Earlier versions (1)").waitFor();
+  await sendDoc(pdfBytes("2"));
+  await docs.getByText("This exact file is already the latest version; nothing was added.").waitFor();
+  await sendDoc(pdfBytes("3", "/JavaScript (app.alert(1)) "));
+  await docs.getByText(/contains scripts or embedded files/).waitFor();
+  assert.equal(await docs.getByText("Version 3").count(), 0, "a refused file is not stored");
+  const [docDl] = await Promise.all([alice.waitForEvent("download"), docs.getByRole("button", { name: /^Download/ }).first().click()]);
+  assert.equal(docDl.suggestedFilename(), "passport.pdf");
+  ok("documents: each upload is a new version, the same file adds nothing, a PDF with scripts is refused, an expired document is flagged, and the file downloads");
+
+  await docs.locator("summary", { hasText: "Review" }).first().click();
+  await docs.getByLabel("Decision").selectOption("rejected");
+  await docs.getByRole("button", { name: "Save decision" }).click();
+  await docs.getByText("A rejection needs a reason.").waitFor();
+  await docs.getByLabel("Reason or note").fill("Photo page is cut off");
+  await docs.getByRole("button", { name: "Save decision" }).click();
+  await docs.getByText("Decision saved.").waitFor();
+  await docs.locator(".gb-tone-danger", { hasText: "Rejected" }).waitFor();
+  await a11y(alice, "candidate documents panel (EN)");
+  ok("documents: a rejection needs a reason, the decision shows on the document, accessibility passes");
 
   // ---- candidate list with a real photo: cards, table photo column, switching, opening a card
   await alice.goto(`${BASE}/candidates`);

@@ -17,6 +17,7 @@ import { CandidateDetails } from "@/components/candidate-details";
 import { DuplicatesNotice } from "@/components/duplicates-notice";
 import { CandidateEvents } from "@/components/candidate-events";
 import { CandidateAssignment } from "@/components/candidate-assignment";
+import { DocumentsPanel } from "@/components/documents-panel";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -107,6 +108,7 @@ function Detail() {
       </Card>
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
+      {can("document:view") && <DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} />}
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>

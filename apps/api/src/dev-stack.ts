@@ -69,6 +69,9 @@ for (const u of [users.alice, users.bob]) {
 }
 // Alice may also download personal-data forms (the Albania I-Form) for the candidates she can see; Bob may not.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'candidate:export','created')", [users.alice.id]);
+// Documents: both may add and read documents of their own candidates; only Alice may also review (verify / reject) them.
+for (const p of ["document:view", "document:upload"]) await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'created'), ($3,$2,'created')", [users.alice.id, p, users.bob.id]);
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'document:review','created')", [users.alice.id]);
 // Alice may also read full passport numbers and check passports on her candidates; Bob sees them masked.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'candidate:view_identity','created'), ($1,'candidate:verify','created')", [users.alice.id]);
 await admin.end();
