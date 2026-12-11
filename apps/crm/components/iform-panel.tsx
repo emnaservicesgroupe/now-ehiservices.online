@@ -46,6 +46,7 @@ export function IFormPanel({ candidateId, refreshKey }: { candidateId: string; r
     <Card className="p-4 sm:p-6" aria-labelledby={`${uid}-h`} data-testid="iform-panel">
       <h2 id={`${uid}-h`} className="text-lg font-semibold text-navy-900">{t.iform.title}</h2>
       <p className="mt-1 text-sm text-slate-700">{t.iform.intro}</p>
+      <p className="mt-1 text-sm text-slate-700">{t.iform.draftNote}</p>
       {status.missing.length > 0 && (
         <div className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900" role="note">
           <p className="font-medium">{t.iform.missingTitle}</p>

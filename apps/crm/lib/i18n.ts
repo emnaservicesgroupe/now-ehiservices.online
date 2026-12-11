@@ -278,6 +278,7 @@ const en = {
   iform: {
     title: "Albania I-Form", intro: "Download the I-Form as a Word file, pre-filled with this candidate's name, father's name, mother's name, age and photo.",
     download: "Download I-Form (Word)", preparing: "Preparing…", ready: "Form downloaded.",
+    draftNote: "The downloaded file is marked “DRAFT – NOT OFFICIAL FORM” until the official blank form is supplied and approved.",
     missingTitle: "Not on file yet — these boxes will stay empty:", cannot: "You do not have permission to download this form.",
     missing: { dateOfBirth: "Date of birth (age)", fatherName: "Father's name", motherName: "Mother's name", photo: "Photo" } as Record<string, string>,
     others: "The other boxes on the form (CV, diplomas, passport copy, contact details, children, visas…) are not filled by the system.",
@@ -987,6 +988,7 @@ const ar: Dict = {
   iform: {
     title: "نموذج I-Form لألبانيا", intro: "حمّل نموذج I-Form كملف Word معبأ باسم المترشح واسم الأب واسم الأم والعمر والصورة.",
     download: "تحميل I-Form (Word)", preparing: "جارٍ التجهيز…", ready: "تم تحميل النموذج.",
+    draftNote: "الملف المحمّل مكتوب عليه «DRAFT – NOT OFFICIAL FORM» (مسودة وليست نموذجًا رسميًا) إلى أن يُسلَّم النموذج الرسمي الفارغ ويُعتمد.",
     missingTitle: "غير متوفر بعد — ستبقى هذه الخانات فارغة:", cannot: "ليست لديك صلاحية تحميل هذا النموذج.",
     missing: { dateOfBirth: "تاريخ الميلاد (العمر)", fatherName: "اسم الأب", motherName: "اسم الأم", photo: "الصورة" },
     others: "بقية خانات النموذج (السيرة الذاتية، الشهادات، نسخة الجواز، بيانات الاتصال، الأبناء، التأشيرات…) لا يملؤها النظام.",

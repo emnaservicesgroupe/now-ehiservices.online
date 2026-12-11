@@ -28,6 +28,12 @@ export const xmlEscape = (s: string) =>
 const textRun = (s: string, bold = false) =>
   `<w:r><w:rPr>${FONT}${bold ? "<w:b/>" : ""}</w:rPr><w:t xml:space="preserve">${xmlEscape(s)}</w:t></w:r>`;
 
+/** Printed at the very top of every filled form. Remove it only when the owner supplies the official blank form and approves. */
+export const DRAFT_BANNER = "DRAFT – NOT OFFICIAL FORM";
+const draftBanner = () =>
+  `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr><w:r><w:rPr>${FONT}<w:b/><w:color w:val="B91C1C"/><w:sz w:val="28"/></w:rPr>` +
+  `<w:t xml:space="preserve">${xmlEscape(DRAFT_BANNER)}</w:t></w:r></w:p>`;
+
 const REL_ID = "rIdGbPhoto";
 
 function pictureRun(photo: NonNullable<IFormData["photo"]>, fileName: string): string {
@@ -103,6 +109,9 @@ export async function buildIForm(template: Buffer, d: IFormData): Promise<Buffer
     out = out.replace(row, () => filled); // function form: a name containing "$&" or "$1" must stay literal text
   }
   for (const [t] of LABELS) if (!seen.has(t)) throw new Error(`I-Form template: row for "${t}" not found`);
+  // The owner asked for every filled form to say it is a draft until the official blank form is supplied (docs/10 D-44).
+  if (!out.includes("<w:body>")) throw new Error("I-Form template: document body not found");
+  out = out.replace("<w:body>", () => `<w:body>${draftBanner()}`);
   zip.file("word/document.xml", out);
 
   if (d.photo) {

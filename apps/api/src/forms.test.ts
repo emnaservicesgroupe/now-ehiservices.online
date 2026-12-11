@@ -386,6 +386,10 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     expect(xml).toContain(">Ahmed<");
     expect(xml).toContain(">Fatma<");
     expect(xml).toContain(`>${yearNow - 1990}<`); // born 1 January 1990
+    // marked as a draft at the very top, before the template's own first paragraph, until the official form is supplied (D-44)
+    expect(xml).toContain("DRAFT – NOT OFFICIAL FORM");
+    expect(xml.indexOf("DRAFT – NOT OFFICIAL FORM")).toBeLessThan(xml.indexOf("Mohammed Amine Ben Salah"));
+    expect(xml).toContain('<w:body><w:p><w:pPr><w:jc w:val="center"/>');
     expect((await z.file("word/media/gb-photo.jpg")!.async("nodebuffer")).equals((await real(360, 470, 3)))).toBe(true);
     const a = (await admin.query("SELECT actor_id FROM audit_events WHERE action='candidate.iform_downloaded' AND subject_id=$1", [c.id])).rows;
     expect(a).toHaveLength(1);
