@@ -1,0 +1,13 @@
+# Gives the API its OWN key for passport numbers (security audit A7), instead of reusing the MFA key.
+# Add this file ONLY after the stored numbers were moved to that key with rekey-pii (docs/runbooks/pii-rekey.md):
+#   docker compose --env-file /opt/globe-bridge/deploy.vars -f infrastructure/docker/compose.yml \
+#     -f infrastructure/docker/compose.pii-key.yml up -d
+# Adding it before the re-key would make existing passport numbers unreadable.
+secrets:
+  pii_enc_key: { file: "${SECRETS_DIR}/pii_enc_key" }
+
+services:
+  api:
+    environment:
+      PII_ENC_KEY_FILE: /run/secrets/pii_enc_key
+    secrets: [db_app_url, db_auth_url, jwt_private_key, jwt_public_key, mfa_enc_key, pii_enc_key]

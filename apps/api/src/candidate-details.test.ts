@@ -4,6 +4,8 @@ import { Client, Pool } from "pg";
 import { generateKeyPair } from "jose";
 import { migrate } from "@globe-bridge/database";
 import { buildApp } from "./server";
+import { rekeyPassports } from "./pii-rekey";
+import { decrypt, derivePiiKeys, identifierHash } from "./security";
 import { hashPassword, normalizePassportNumber } from "./security";
 
 // Candidate contacts, passports and family on a real PostgreSQL, through the HTTP API, as the app role (RLS applies).
@@ -295,5 +297,60 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     const b = await post("alice", `/api/v1/candidates/${c}/family`, body, key);
     expect(b.headers["idempotency-replayed"]).toBe("true");
     expect(j(b).id).toBe(j(a).id);
+  });
+
+  it("moves every passport number to a new key without changing anything else, and back again (audit A7)", async () => {
+    const oldKey = Buffer.alloc(32, 9); // the API above runs without its own PII key: the MFA key is the master
+    const newKey = Buffer.alloc(32, 7);
+    const snap = async () => (await admin.query(
+      "SELECT id, number_enc, number_hash, verification_status, verified_by, updated_at, version FROM passports ORDER BY id")).rows;
+    const before = await snap();
+    expect(before.length).toBeGreaterThan(1);
+    const dupReviews = (await admin.query("SELECT count(*)::int AS n FROM duplicate_reviews")).rows[0].n;
+
+    // a wrong old key is refused before anything is written
+    await expect(rekeyPassports(admin, Buffer.alloc(32, 1), newKey, true)).rejects.toThrow(/OLD key does not open/);
+    expect(await snap()).toEqual(before);
+    // dry run: proves the old key opens every row, writes nothing
+    expect(await rekeyPassports(admin, oldKey, newKey, false)).toEqual({ rows: before.length, applied: false });
+    expect(await snap()).toEqual(before);
+
+    expect(await rekeyPassports(admin, oldKey, newKey, true)).toEqual({ rows: before.length, applied: true });
+    const after = await snap();
+    const nk = derivePiiKeys(newKey);
+    for (const [i, r] of after.entries()) {
+      const was = before[i];
+      expect(r.number_enc).not.toBe(was.number_enc);
+      expect(r.number_hash).not.toBe(was.number_hash);
+      // the same number, now under the new key; nothing else moved
+      expect(decrypt(nk.enc, r.number_enc)).toBe(decrypt(derivePiiKeys(oldKey).enc, was.number_enc));
+      expect(identifierHash(nk.mac, "passport", decrypt(nk.enc, r.number_enc))).toBe(r.number_hash);
+      expect({ ...r, number_enc: 0, number_hash: 0 }).toEqual({ ...was, number_enc: 0, number_hash: 0 });
+    }
+    expect((await admin.query("SELECT count(*)::int AS n FROM duplicate_reviews")).rows[0].n).toBe(dupReviews);
+    expect((await admin.query("SELECT count(*)::int AS n FROM audit_events WHERE action='pii.rekeyed'")).rows[0].n).toBe(1);
+
+    // an API given the new key reads the numbers; the triggers are back on (a printed-data edit still resets verification)
+    const keyed = await buildApp({
+      appPool, authPool, jwt: await generateKeyPair("EdDSA", { crv: "Ed25519" }), mfaKey: Buffer.alloc(32, 9), piiKey: newKey, now: () => new Date(),
+      accessTtlSec: 600, refreshIdleSec: 86_400, refreshAbsoluteSec: 86_400, maxFailedAttempts: 5, accountMaxFailedAttempts: 50, lockoutSec: 900,
+      allowedOrigins: [ORIGIN], cookieSecure: true, trustProxy: false, rateLimit: { global: 100_000, login: 100_000, public: 100_000, passportReveals: 1000 }, logger: false,
+    });
+    try {
+      const at = j(await keyed.inject({ method: "POST", url: "/api/v1/auth/login", headers: BROWSER, payload: { email: "alice@det.test", password: PW } })).accessToken;
+      const own = (await admin.query("SELECT p.id, p.candidate_id FROM passports p JOIN candidates c ON c.id=p.candidate_id WHERE c.creator_user_id=$1 AND c.archived_at IS NULL AND p.archived_at IS NULL LIMIT 1", [ids.alice])).rows[0];
+      const shown = await keyed.inject({ url: `/api/v1/candidates/${own.candidate_id}/passports/${own.id}/number`, headers: { authorization: `Bearer ${at}` } });
+      expect(shown.statusCode, shown.body).toBe(200);
+      expect(j(shown).number).toMatch(/^[A-Z0-9]{5,20}$/);
+    } finally {
+      await keyed.close();
+    }
+    const trig = (await admin.query("SELECT count(*)::int AS n FROM pg_trigger WHERE tgrelid='passports'::regclass AND NOT tgisinternal AND tgenabled='D'")).rows[0].n;
+    expect(trig).toBe(0);
+
+    // reversible: swap the keys
+    await rekeyPassports(admin, newKey, oldKey, true);
+    const back = await snap();
+    for (const [i, r] of back.entries()) expect(r.number_hash).toBe(before[i].number_hash);
   });
 });
