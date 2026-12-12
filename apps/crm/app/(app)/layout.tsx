@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound, BellRing } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { api } from "@/lib/api";
@@ -50,6 +50,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const items = gated ? [] : [
     { href: "/", label: t.nav.dashboard, icon: LayoutDashboard, group: t.nav.groupOverview, show: true },
     { href: "/calendar", label: t.nav.calendar, icon: CalendarDays, group: t.nav.groupOverview, show: true },
+    { href: "/alerts", label: t.nav.alerts, icon: BellRing, group: t.nav.groupOverview, show: true },
     { href: "/candidates", label: t.nav.candidates, icon: Users, group: t.nav.groupRecruitment, show: can("candidate:view") },
     { href: "/employers", label: t.nav.employers, icon: Building2, group: t.nav.groupRecruitment, show: can("employer:view") },
     { href: "/jobs", label: t.nav.jobs, icon: Briefcase, group: t.nav.groupRecruitment, show: can("job:view") },

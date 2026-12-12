@@ -202,6 +202,18 @@ async function status() {
   console.log(`db   ${(await portOpen(PORT_DB)) ? "running" : "stopped"}  (port ${PORT_DB})`);
 }
 
+// ── local:mcp: the CRM as an MCP server for an assistant on THIS computer (stdio, no port) ───────────────────
+async function mcp() {
+  ensureHome();
+  const env = readEnvFile();
+  if (!env["DATABASE_URL"]) fail("not set up yet: run `pnpm local:setup` first");
+  if (!isLocalHost(new URL(env["DATABASE_URL"]!).hostname)) fail("DATABASE_URL is not this computer. Refusing to start.");
+  if (!(await portOpen(PORT_DB))) fail("PostgreSQL is not running. Run `pnpm local:db` first.");
+  const email = process.argv[3] ?? "recruiter@globebridge.local";   // a staff account, never the owner: the server refuses an owner
+  const child = spawn("npx", ["--no-install", "tsx", "apps/api/src/mcp-main.ts"], { cwd: ROOT, stdio: "inherit", env: { ...process.env, ...env, MCP_USER_EMAIL: email, NODE_ENV: "development" } as NodeJS.ProcessEnv });
+  child.on("exit", (code) => process.exit(code ?? 0));
+}
+
 // ── local:reset: removes the LOCAL test database only ──────────────────────────────────────────────────────────────────────
 async function reset() {
   if (!process.argv.includes("--yes")) fail("this deletes the local test database " + DB + " and its login file. Run again with --yes to confirm.");
@@ -226,7 +238,7 @@ async function demo() {
     const pw = `${rnd(10)}-Aa1!`;
     const hash = await hashPassword(pw);
     const staff = [
-      ["recruiter@globebridge.local", "Recruiter (demo)", ["candidate:view", "candidate:create", "candidate:update", "candidate:share", "document:view", "document:upload"], ["created", "assigned"]],
+      ["recruiter@globebridge.local", "Recruiter (demo)", ["candidate:view", "candidate:create", "candidate:update", "candidate:share", "document:view", "document:upload", "application:view", "job:view", "employer:view"], ["created", "assigned"]],
       ["viewer@globebridge.local", "Read-only (demo)", ["candidate:view"], ["assigned"]],
     ] as const;
     const lines: string[] = [];
@@ -249,6 +261,6 @@ async function demo() {
 }
 
 const cmd = process.argv[2];
-const table: Record<string, () => void | Promise<void>> = { db: dbStart, "db-stop": dbStop, setup, demo, start, stop, status, reset };
+const table: Record<string, () => void | Promise<void>> = { db: dbStart, "db-stop": dbStop, setup, demo, start, stop, status, reset, mcp };
 if (!cmd || !table[cmd]) fail(`usage: tsx scripts/local.ts <${Object.keys(table).join("|")}>`);
 await table[cmd!]!();

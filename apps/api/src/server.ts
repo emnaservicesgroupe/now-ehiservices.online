@@ -9,6 +9,8 @@ import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
 import { registerWorldClockRoutes } from "./world-clocks";
+import { registerAgentAlertRoutes } from "./agent-alerts";
+import { registerAgentRoutes } from "./agent-routes";
 import { registerWebsiteApplicationRoutes } from "./website-applications";
 import { registerEmployerRequestRoutes } from "./employer-requests";
 import { registerInterviewRoutes } from "./interviews";
@@ -44,6 +46,8 @@ export type AppDeps = AuthDeps & Readonly<{
   trustProxy: boolean;
   rateLimit: { global: number; login: number; public: number };
   logger: boolean;
+  /** How many agent tool calls one person may make per day (Tirane calendar day). Default 500. */
+  agentDailyCap?: number;
   /** 32 bytes from the key store for personal identifiers; when absent, derived (HKDF, own labels) from mfaKey. */
   piiKey?: Buffer;
   /** Virus scanner for uploaded documents (ClamAV). Absent = documents are stored without a scan result. */
@@ -144,7 +148,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/documents") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders") || req.url.startsWith("/api/v1/recruiters") || req.url.startsWith("/api/v1/logos") || req.url.startsWith("/api/v1/spending") || req.url.startsWith("/api/v1/salaries") || req.url.startsWith("/api/v1/reports") || req.url.startsWith("/api/v1/required-documents") || req.url.startsWith("/api/v1/missing-documents") || req.url.startsWith("/api/v1/candidate-shares") || req.url.startsWith("/api/v1/team") || req.url.startsWith("/api/v1/me/agency")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/documents") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders") || req.url.startsWith("/api/v1/recruiters") || req.url.startsWith("/api/v1/logos") || req.url.startsWith("/api/v1/spending") || req.url.startsWith("/api/v1/salaries") || req.url.startsWith("/api/v1/reports") || req.url.startsWith("/api/v1/required-documents") || req.url.startsWith("/api/v1/missing-documents") || req.url.startsWith("/api/v1/candidate-shares") || req.url.startsWith("/api/v1/team") || req.url.startsWith("/api/v1/me/agency") || req.url.startsWith("/api/v1/agent/")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -237,6 +241,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerWebsiteApplicationRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins, scanner: deps.scanner }, guard);
   registerWorldClockRoutes(app, { appPool: deps.appPool }, guard);
+  registerAgentAlertRoutes(app, { appPool: deps.appPool, authPool: deps.authPool }, guard);
+  registerAgentRoutes(app, { appPool: deps.appPool, authPool: deps.authPool, dailyCap: deps.agentDailyCap ?? 500 }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
   registerDuplicateRoutes(app, { appPool: deps.appPool }, guard);

@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/errors";
 import { LogoEditor } from "@/components/logo";
 import { WorldClocks } from "@/components/world-clocks";
 import { OpsCounters } from "@/components/ops-counters";
+import { FinanceBlock } from "@/components/finance-block";
 import { firstName, greetingPeriod } from "@/lib/clocks";
 import type { CandidatePage } from "@/lib/candidates";
 import type { EmployerSummary } from "@/lib/applications";
@@ -64,6 +65,7 @@ export default function Dashboard() {
 
       <WorldClocks />
       <OpsCounters />
+      <FinanceBlock />
 
       <section aria-label={t.dash.title} className="grid gap-4 sm:grid-cols-3">
         <StatCard label={t.dash.total} value={data?.all.total} loading={!data && !error} hint={t.dash.unitHint} href="/candidates" />

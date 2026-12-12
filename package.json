@@ -25,7 +25,8 @@
     "local:start": "tsx scripts/local.ts start",
     "local:stop": "tsx scripts/local.ts stop",
     "local:status": "tsx scripts/local.ts status",
-    "local:reset": "tsx scripts/local.ts reset"
+    "local:reset": "tsx scripts/local.ts reset",
+    "local:mcp": "tsx scripts/local.ts mcp"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

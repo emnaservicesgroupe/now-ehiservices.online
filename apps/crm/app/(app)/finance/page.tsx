@@ -443,7 +443,9 @@ export default function FinancePage() {
   const [entityId, setEntityId] = useState("");
   const [tab, setTab] = useState<"documents" | "payments">("documents");
   const [side, setSide] = useState<"" | "receivable" | "payable">("");
-  const [filter, setFilter] = useState<"" | "open" | "unpaid" | "posted">("");
+  const [filter, setFilter] = useState<"" | "open" | "unpaid" | "overdue" | "posted">("");
+  const [direction, setDirection] = useState<"" | "received" | "paid">("");
+  const [period, setPeriod] = useState<"" | "today" | "week" | "month" | "year">("");
   const [docs, setDocs] = useState<FinanceDocument[] | null>(null);
   const [payments, setPayments] = useState<Payment[] | null>(null);
   const [openDocs, setOpenDocs] = useState<FinanceDocument[]>([]);
@@ -455,6 +457,16 @@ export default function FinancePage() {
   const [ok, setOk] = useState<string | null>(null);
   const [form, setForm] = useState<null | "doc" | "payment">(null);
   const [draft, setDraft] = useState<DocDraft>(blankDoc());
+
+  // A dashboard number links here with the filters that define it (?tab=&side=&status=&direction=&period=), so the list is its own definition.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("tab") === "payments") setTab("payments");
+    const sd = q.get("side"); if (sd === "receivable" || sd === "payable") setSide(sd);
+    const st = q.get("status"); if (st === "open" || st === "unpaid" || st === "overdue" || st === "posted") setFilter(st);
+    const di = q.get("direction"); if (di === "received" || di === "paid") setDirection(di);
+    const pe = q.get("period"); if (pe === "today" || pe === "week" || pe === "month" || pe === "year") setPeriod(pe);
+  }, []);
 
   useEffect(() => {
     api<{ items: Entity[] }>("/api/v1/reference/entities").then((e) => { setEntities(e.items); if (e.items[0]) setEntityId(e.items[0].id); })
@@ -468,7 +480,7 @@ export default function FinancePage() {
       const dq = `${q}${side ? `&side=${side}` : ""}${filter ? `&status=${filter}` : ""}`;
       const [d, p, u, a, s, sup] = await Promise.all([
         api<{ items: FinanceDocument[] }>(`/api/v1/finance/documents?${dq}`),
-        api<{ items: Payment[] }>(`/api/v1/finance/payments?${q}${side ? `&side=${side}` : ""}`),
+        api<{ items: Payment[] }>(`/api/v1/finance/payments?${q}${side ? `&side=${side}` : ""}${direction ? `&direction=${direction}` : ""}${period ? `&period=${period}` : ""}`),
         api<{ items: FinanceDocument[] }>(`/api/v1/finance/documents?${q}&status=unpaid&limit=200`),
         api<{ items: LedgerAccount[] }>(`/api/v1/ledger/accounts?${q}`),
         api<{ settings: FinanceSettings }>(`/api/v1/finance/settings?${q}`),
@@ -476,7 +488,7 @@ export default function FinancePage() {
       ]);
       setDocs(d.items); setPayments(p.items); setOpenDocs(u.items); setAccounts(a.items); setSettings(s.settings); setSuppliers(sup.items);
     } catch (err) { setError(errorMessage(t, err)); }
-  }, [entityId, side, filter, t]);
+  }, [entityId, side, filter, direction, period, t]);
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
@@ -542,7 +554,7 @@ export default function FinancePage() {
           {tab === "documents" && (
             <Field label={t.lg.show} htmlFor={`${uid}-f`}>
               <Select id={`${uid}-f`} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
-                <option value="">{t.lg.allEntries}</option><option value="open">{t.lg.waiting}</option><option value="unpaid">{t.fi.unpaid}</option><option value="posted">{t.fi.docStatus.posted}</option>
+                <option value="">{t.lg.allEntries}</option><option value="open">{t.lg.waiting}</option><option value="unpaid">{t.fi.unpaid}</option><option value="overdue">{t.fi.overdue}</option><option value="posted">{t.fi.docStatus.posted}</option>
               </Select>
             </Field>
           )}
