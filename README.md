@@ -31,7 +31,7 @@
 | Public website (AR/EN, RTL, static, SEO) with a working contact form and a step-by-step application form (saved draft, files, server-side checks) → CRM inbox | `apps/web` | same suite |
 | Docker images, Traefik load balancer, hardened Compose stack | [`infrastructure/docker/`](infrastructure/docker) | bundles run natively in production mode (`pnpm verify:bundle`); Compose security properties asserted (`pnpm verify:compose`). **Images themselves not yet built — no Docker daemon in the authoring sandbox.** |
 
-**Local delivery (2026-12-12):** 473 unit/API/database tests and 257 browser checks pass on a real PostgreSQL; nothing is deployed. Start with [`docs/delivery/LOCAL_IMPLEMENTATION_REPORT_AR.md`](docs/delivery/LOCAL_IMPLEMENTATION_REPORT_AR.md) and [`docs/delivery/LOCAL_RUNBOOK_AR.md`](docs/delivery/LOCAL_RUNBOOK_AR.md).
+**Local delivery (2026-12-12):** 503 unit/API/database tests and 271 browser checks pass on a real PostgreSQL; nothing is deployed. Start with [`docs/delivery/LOCAL_IMPLEMENTATION_REPORT_AR.md`](docs/delivery/LOCAL_IMPLEMENTATION_REPORT_AR.md) and [`docs/delivery/LOCAL_RUNBOOK_AR.md`](docs/delivery/LOCAL_RUNBOOK_AR.md).
 
 Run everything locally: `pnpm install && pnpm build:apps && TEST_DATABASE_URL=<superuser url> pnpm e2e` (see [`docs/09`](docs/09_DEPLOYMENT_GUIDE.md) for deployment).
 
