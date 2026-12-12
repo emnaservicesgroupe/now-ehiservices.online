@@ -164,7 +164,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded text-navy-900 hover:bg-brand-50 lg:hidden" aria-label={t.common.menu} aria-expanded={open} aria-controls="drawer">
             <Menu className="size-5" aria-hidden />
           </button>
-          <GlobalSearch pages={items.map(({ href, label }) => ({ href, label }))} canCandidates={can("candidate:view")} />
+          <GlobalSearch pages={items.map(({ href, label }) => ({ href, label }))} canCandidates={!gated && can("candidate:view")} />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <button type="button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded px-3 text-sm font-medium text-navy-900 hover:bg-brand-50">{t.common.language}</button>
             <div className="hidden text-end sm:block">
@@ -176,12 +176,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </header>
-        <main id="main" className={cn("mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6", authed && can("candidate:create") && "pb-24 sm:pb-24")}>
+        <main id="main" className={cn("mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6", authed && !gated && can("candidate:create") && "pb-24 sm:pb-24")}>
           {agency && <p className="mb-4 rounded-md bg-gold-100 px-4 py-2 text-sm font-medium text-navy-900 print:hidden" data-testid="agency-banner">{t.tm.agencyBanner.replace("{name}", agency.name)}</p>}
           {children}
         </main>
         {/* The assistant reads dropped files into a draft candidate. Only people who may add candidates see it; the database checks the creation again. */}
-        {authed && can("candidate:create") && <AssistantPanel />}
+        {authed && !gated && can("candidate:create") && <AssistantPanel />}
       </div>
     </div>
   );

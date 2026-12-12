@@ -51,9 +51,12 @@ async function signIn(page: import("playwright").Page, email: string, totp?: str
 }
 
 async function a11y(page: import("playwright").Page, label: string) {
+  // The page title can arrive a moment after a client-side navigation (streamed metadata), most visibly on a slow machine. Axe is asked to judge
+  // the settled page; a page that never gets a title still fails the document-title rule below, so nothing is weakened.
+  await page.waitForFunction(() => document.title.trim().length > 0, undefined, { timeout: 10_000 }).catch(() => undefined);
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  assert.equal(bad.length, 0, `axe (${label}): ${bad.map((v) => `${v.id} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`).join("; ")}`);
+  assert.equal(bad.length, 0, `axe (${label}) at ${page.url()} with title "${await page.title().catch(() => "?")}": ${bad.map((v) => `${v.id} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`).join("; ")}`);
   ok(`accessibility: no serious/critical violations — ${label}`);
 }
 
