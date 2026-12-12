@@ -77,6 +77,8 @@ for (const u of [users.alice, users.bob]) {
     await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,'all')", [u.id, p]);
   }
 }
+// Jobs: Alice writes and publishes; Bob is the second person who approves (nobody approves their own job, the owner aside).
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'job:approve','all')", [users.bob.id]);
 // Agencies: staff see and work only the agencies they are responsible for ('assigned'); the owner sees all of them.
 for (const u of [users.alice, users.bob]) {
   for (const p of ["agency:view", "agency:create", "agency:update"]) {

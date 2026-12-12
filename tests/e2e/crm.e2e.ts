@@ -681,18 +681,37 @@ try {
   await alice.getByLabel(/^Positions/).fill("3");
   await alice.getByLabel(/^Salary from/).fill("2400");
   await alice.getByLabel(/^Salary to/).fill("1800");
-  await alice.getByLabel(/^Publication/).selectOption("published");
+  // a new job is a draft for staff: "Open" is not even offered until a second person has approved it
+  assert.deepEqual(await alice.getByLabel(/^Publication/).locator("option").allTextContents(), ["Draft"], "staff can only create a draft");
+  await alice.getByLabel(/^Category|^Trade \/ category/).selectOption("welder");
   await alice.getByRole("button", { name: "Create job" }).click();
   await alice.getByRole("alert").first().waitFor(); // minimum above maximum
   await alice.getByLabel(/^Salary to/).fill("2800");
   await alice.getByRole("button", { name: "Create job" }).dblclick();
   await alice.getByText("Job created.").waitFor();
   const jobRow = alice.getByTestId("job").filter({ hasText: "Forklift driver" });
-  await jobRow.getByText("Open", { exact: true }).waitFor();
+  await jobRow.getByText("Draft", { exact: true }).first().waitFor();
   assert.equal(await alice.getByTestId("job").count(), 1, "a double click creates the job once");
+  // the review flow: Alice sends it, Bob (job:approve) approves it, only then can Alice open it
+  await jobRow.getByRole("button", { name: /^Send for review/ }).click();
+  await jobRow.getByText("In review", { exact: true }).waitFor();
+  await bob.goto(`${BASE}/jobs`);
+  const bobRow = bob.getByTestId("job").filter({ hasText: "Forklift driver" });
+  await bobRow.waitFor();
+  assert.equal(await bobRow.getByRole("button", { name: /^Approve/ }).count(), 1, "the second person sees the Approve button");
+  await bobRow.getByRole("button", { name: /^Approve/ }).click();
+  await bobRow.getByText("Approved", { exact: true }).waitFor();
+  await alice.reload();
+  const jobRow2 = alice.getByTestId("job").filter({ hasText: "Forklift driver" });
+  await jobRow2.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(await jobRow2.getByRole("button", { name: /^Approve/ }).count(), 0, "the writer has no Approve button");
+  await jobRow2.getByRole("button", { name: /^Edit/ }).click();
+  await jobRow2.getByLabel(/^Publication/).selectOption("published");
+  await jobRow2.getByRole("button", { name: "Save changes" }).click();
+  await jobRow2.getByText("Open", { exact: true }).waitFor();
   await alice.screenshot({ path: `${shotDir}/16-jobs.png`, fullPage: true });
   await a11y(alice, "jobs (EN)");
-  ok("a job order is created for an employer and published (salary range validated, double-click safe)");
+  ok("a job order is written, reviewed by a second person, approved and only then published (salary range validated, double-click safe)");
 
   const pubCard = w.getByTestId("public-job").filter({ hasText: "Forklift driver" });
   await w.goto(`${WEB}/en/jobs`);
