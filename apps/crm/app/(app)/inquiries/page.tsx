@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, EmptyState, Select, Skeleton, StatusChip, type Tone } from "@globe-bridge/ui";
 import Link from "next/link";
 import { Mail, MessageCircle, Phone } from "lucide-react";
+import { ApplicationPanel } from "@/components/application-panel";
 import { InsideAlbaniaSettings } from "@/components/inside-albania-settings";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -15,7 +16,7 @@ type Inquiry = {
   createdAt: string; version: number;
   route: "inside_albania" | "abroad" | "general"; residenceCountry: string | null; nationality: string | null; routeConflict: boolean;
   assignedUserId: string | null; assignedUserName: string | null; assignmentState: "not_applicable" | "assigned" | "needs_assignment" | "failed";
-  approvalState: "pending" | "converted"; candidateId: string | null;
+  approvalState: "pending" | "converted"; candidateId: string | null; hasApplication: boolean;
 };
 type HistoryRow = { id: string; outcome: string; problem: string | null; at: string; newUserName: string | null; changedByName: string | null };
 type Page = { items: Inquiry[]; total: number; nextCursor: string | null };
@@ -139,6 +140,7 @@ export default function InquiriesPage() {
                       {i.assignmentState === "assigned" && i.route === "inside_albania" && <StatusChip tone="info">{f(t.ia.assignedTo, { name: i.assignedUserName ?? "" })}</StatusChip>}
                       {i.assignmentState === "needs_assignment" && <StatusChip tone="warning">{t.ia.needs}</StatusChip>}
                       {i.assignmentState === "failed" && <StatusChip tone="danger">{t.ia.failed}</StatusChip>}
+                      {i.hasApplication && <StatusChip tone="info">{t.app.badge}</StatusChip>}
                       {i.routeConflict && <StatusChip tone="attention">{t.ia.conflict}</StatusChip>}
                       {i.approvalState === "converted"
                         ? <StatusChip tone="success">{t.ia.converted}</StatusChip>
@@ -164,6 +166,8 @@ export default function InquiriesPage() {
                   {!i.emailVerified && <StatusChip tone="attention">{t.inq.unverified}</StatusChip>}
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{t.inq.received}: {date(i.createdAt)} · {t.inq.consent}: <span className="ltr-iso">{i.consentVersion}</span> · {date(i.consentAt)}</p>
+
+                {i.hasApplication && <ApplicationPanel inquiryId={i.id} />}
 
                 {notes[i.id] && <div className="mt-3"><Alert tone={notes[i.id]!.tone}>{notes[i.id]!.text}</Alert></div>}
                 <div className="mt-3 flex flex-wrap items-center gap-2">

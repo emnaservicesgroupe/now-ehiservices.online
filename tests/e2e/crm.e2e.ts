@@ -1482,6 +1482,8 @@ try {
   const sf = alice.getByRole("form", { name: "Add agency" });
   await sf.getByLabel("Name", { exact: true }).fill("Butwal Sub-agent");
   await sf.getByLabel(/^Country code/).fill("NP");
+  // The parent comes from the link at once, but the select only shows it after the list of main agencies has loaded; wait for that, then check.
+  await alice.waitForFunction(() => [...document.querySelectorAll("select")].some((el) => el.id.endsWith("-par") && el.value !== ""));
   assert.notEqual(await sf.getByLabel("Sub-agency of (optional)").inputValue(), "", "the main agency is preselected");
   await sf.getByRole("button", { name: "Create agency" }).click();
   await alice.getByText("Agency created.").waitFor();
@@ -1902,6 +1904,86 @@ try {
   await tkPage.getByTestId("track-gone").waitFor();
   await tkCtx.close();
   ok("staff see the link was opened and can stop it; the old link then shows only the office contact");
+
+  // ------------------------------------------------------------------ public application form → staff inbox
+  const apEmail = `apply-e2e-${Date.now()}@example.test`;
+  const apCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ap = await apCtx.newPage();
+  await ap.goto(`${WEB}/en/apply`);
+  await ap.getByRole("button", { name: "Start my application" }).waitFor();
+  await a11y(ap, "application form, choose step (EN)");
+  await ap.locator("#route").selectOption("albania_abroad");
+  await ap.getByRole("button", { name: "Start my application" }).click();
+  await ap.locator("legend", { hasText: "About you" }).waitFor();
+  await ap.getByLabel("Given names (as in your passport)").fill("Samir");
+  await ap.getByLabel("Family name (as in your passport)").fill("Applicant");
+  await ap.getByLabel("Date of birth").fill("1990-05-12");
+  await ap.locator("#f-nationality").selectOption("TN");
+  await ap.locator("#f-residenceCountry").selectOption("TN");
+  await ap.getByLabel("Phone / WhatsApp (with country code)").fill("+216 20 123 456");
+  await ap.locator("#f-email").fill(apEmail);
+  await ap.screenshot({ path: `${shotDir}/70-application-about-you.png`, fullPage: true });
+  await a11y(ap, "application form, about you (EN)");
+  await ap.getByRole("button", { name: "Save and continue", exact: true }).click();
+  await ap.locator("legend", { hasText: "Work and family" }).waitFor();
+  await ap.locator("#f-profession").fill("Welder");
+  await ap.getByLabel("Father's given names").fill("Ahmed");
+  await ap.getByLabel("Mother's given names").fill("Leila");
+  await ap.getByRole("button", { name: "Save and continue", exact: true }).click();
+  await ap.locator("legend", { hasText: "Documents" }).waitFor();
+  ok("the public form takes the route, the personal details and the family names, saving each step");
+
+  const docBlock = (label: string) => ap.locator("div.rounded-md", { has: ap.getByText(label, { exact: false }) }).filter({ has: ap.locator('input[type="file"]') }).last();
+  const passportBlock = docBlock("Passport (scanned PDF)");
+  await passportBlock.locator('input[type="file"]').setInputFiles({ ...(await makePng(owner, 300, 400)), name: "passport-photo.png" });
+  await ap.getByRole("alert").filter({ hasText: "A passport must be uploaded as a scanned PDF" }).waitFor();
+  ok("a phone photo of a passport is refused with a clear message: the passport must be a scanned PDF");
+  await passportBlock.locator('input[type="file"]').setInputFiles({ name: "passport.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1") });
+  await passportBlock.getByText("Uploaded:").waitFor();
+  await docBlock("CV").locator('input[type="file"]').first().setInputFiles({ name: "cv.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n", "latin1") });
+  await docBlock("Passport photo").locator('input[type="file"]').setInputFiles({ ...(await makePng(owner, 300, 400)), name: "photo.png" });
+  await ap.getByText("Uploaded:").nth(2).waitFor();
+  await ap.screenshot({ path: `${shotDir}/71-application-documents.png`, fullPage: true });
+  await a11y(ap, "application form, documents (EN)");
+  await ap.getByRole("button", { name: "Save and continue", exact: true }).click();
+  await ap.getByRole("heading", { name: "Check before sending" }).waitFor();
+  await ap.getByText("Everything required is filled in.").waitFor();
+  await ap.getByRole("button", { name: "Send my application" }).click();
+  await ap.getByRole("alert").filter({ hasText: "Please tick the box to agree before sending." }).waitFor();
+  await ap.getByRole("checkbox").check();
+  await ap.getByRole("button", { name: "Send my application" }).click();
+  await ap.getByText("Application received").waitFor();
+  const apRef = /APP-[0-9A-F]{8}/.exec(await ap.getByText(/Your reference is/).innerText())?.[0];
+  assert.ok(apRef, "the done screen shows the reference");
+  await ap.screenshot({ path: `${shotDir}/72-application-received.png`, fullPage: true });
+  await a11y(ap, "application form, received (EN)");
+  ok("the application cannot be sent without consent, and once sent shows a reference");
+  await apCtx.close();
+
+  const apm = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const apmPage = await apm.newPage();
+  await apmPage.goto(`${WEB}/ar/apply`);
+  await apmPage.locator("#route").waitFor();
+  assert.equal(await apmPage.locator("html").getAttribute("dir"), "rtl");
+  const apOverflow = await apmPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(apOverflow <= 1, `no horizontal scroll on /ar/apply (mobile), overflow ${apOverflow}px`);
+  await a11y(apmPage, "application form, choose step (AR, phone)");
+  await apm.close();
+  ok("the application form works right-to-left on a phone without sideways scrolling");
+
+  await owner.goto(`${BASE}/inquiries`);
+  const apCard = owner.getByRole("listitem").filter({ hasText: apEmail });
+  await apCard.getByText("Website application", { exact: true }).waitFor();
+  await apCard.getByText("Application details").click();
+  const apPanel = apCard.getByTestId("application-panel");
+  await apPanel.getByText(apRef!).waitFor();
+  await apPanel.getByText("Passport (scanned PDF)").waitFor();
+  await apPanel.getByText("Welder").waitFor();
+  const [apDl] = await Promise.all([owner.waitForEvent("download"), apPanel.getByRole("button", { name: /^Download: Passport/ }).click()]);
+  assert.equal(apDl.suggestedFilename(), "passport.pdf");
+  await owner.screenshot({ path: `${shotDir}/73-crm-application-panel.png`, fullPage: true });
+  await a11y(owner, "CRM inquiries with an application panel");
+  ok("staff see the application's answers and files in the inbox and can download the passport PDF");
 
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
