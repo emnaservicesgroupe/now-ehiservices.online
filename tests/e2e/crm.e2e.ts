@@ -406,7 +406,7 @@ try {
   await sectionBar.getByRole("link", { name: "Consent and portal", exact: true }).and(alice.locator('[aria-current="true"]')).waitFor();
   await a11y(alice, "candidate page with the section bar");
   await alice.keyboard.press("Control+k");
-  const searchBox = alice.getByRole("dialog", { name: "Search" });
+  const searchBox = alice.getByRole("dialog", { name: "Quick find" });
   await searchBox.waitFor();
   await searchBox.getByRole("combobox").fill("Employ");
   await searchBox.getByRole("option", { name: "Employers", exact: true }).waitFor();

@@ -6,7 +6,7 @@ const en = {
   appName: "Globe Bridge CRM",
   common: { loading: "Loading…", retry: "Try again", save: "Save changes", cancel: "Cancel", search: "Search", back: "Back", all: "All", male: "Male", female: "Female", unknown: "Unknown", signOut: "Sign out", language: "العربية", menu: "Menu", close: "Close", none: "—", requiredHint: "Required", loadMore: "Load more", showing: "Showing {n} of {total}" },
   dt: { placeholder: "DD/MM/YYYY", placeholderMonth: "MM/YYYY", open: "Open calendar", dialog: "Choose a date", dialogMonth: "Choose a month", prev: "Previous month", next: "Next month", prevYear: "Previous year", nextYear: "Next year", month: "Month", year: "Year", today: "Today", clear: "Clear", invalid: "Enter a real date as DD/MM/YYYY, for example 25/03/1990.", invalidMonth: "Enter a real month as MM/YYYY, for example 03/2026.", tooEarly: "The date cannot be before {min}.", tooLate: "The date cannot be after {max}." },
-  gs: { open: "Search", title: "Search", placeholder: "Search pages and candidates", pages: "Pages", candidates: "Candidates", none: "Nothing matches that.", searching: "Searching…", typeMore: "Type at least 2 letters to search candidates." },
+  gs: { open: "Quick find", title: "Quick find", placeholder: "Quick find: pages and candidates", pages: "Pages", candidates: "Candidates", none: "Nothing matches that.", searching: "Searching…", typeMore: "Type at least 2 letters to search candidates." },
   nv: { collapse: "Collapse the menu", expand: "Expand the menu" },
   asst: {
     open: "Assistant", title: "Candidate assistant", close: "Close the assistant",
@@ -1017,7 +1017,7 @@ const ar: Dict = {
   appName: "نظام غلوب بريدج",
   common: { loading: "جارٍ التحميل…", retry: "إعادة المحاولة", save: "حفظ التغييرات", cancel: "إلغاء", search: "بحث", back: "رجوع", all: "الكل", male: "ذكور", female: "إناث", unknown: "غير محدد", signOut: "تسجيل الخروج", language: "English", menu: "القائمة", close: "إغلاق", none: "—", requiredHint: "مطلوب", loadMore: "عرض المزيد", showing: "عرض {n} من {total}" },
   dt: { placeholder: "DD/MM/YYYY", placeholderMonth: "MM/YYYY", open: "فتح التقويم", dialog: "اختر تاريخًا", dialogMonth: "اختر شهرًا", prev: "الشهر السابق", next: "الشهر التالي", prevYear: "السنة السابقة", nextYear: "السنة التالية", month: "الشهر", year: "السنة", today: "اليوم", clear: "مسح", invalid: "أدخل تاريخًا صحيحًا بصيغة يوم/شهر/سنة، مثال: 25/03/1990.", invalidMonth: "أدخل شهرًا صحيحًا بصيغة شهر/سنة، مثال: 03/2026.", tooEarly: "لا يمكن أن يكون التاريخ قبل {min}.", tooLate: "لا يمكن أن يكون التاريخ بعد {max}." },
-  gs: { open: "بحث", title: "بحث", placeholder: "ابحث في الصفحات والمترشحين", pages: "الصفحات", candidates: "المترشحون", none: "لا توجد نتائج مطابقة.", searching: "جارٍ البحث…", typeMore: "اكتب حرفين على الأقل للبحث عن المترشحين." },
+  gs: { open: "العثور السريع", title: "العثور السريع", placeholder: "العثور السريع: الصفحات والمترشحون", pages: "الصفحات", candidates: "المترشحون", none: "لا توجد نتائج مطابقة.", searching: "جارٍ البحث…", typeMore: "اكتب حرفين على الأقل للبحث عن المترشحين." },
   nv: { collapse: "طيّ القائمة", expand: "توسيع القائمة" },
   asst: {
     open: "المساعد", title: "مساعد المترشحين", close: "إغلاق المساعد",
