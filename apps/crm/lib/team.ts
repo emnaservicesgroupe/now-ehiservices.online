@@ -15,7 +15,7 @@ export type SetupLink = { id: string; setupCode: string; setupUntil: string };
 /** Permissions the owner hands out most. Owner-only ones (approvals, permission management) are refused by the server. */
 export const PERMISSIONS = [
   "candidate:view", "candidate:create", "candidate:update", "candidate:share", "candidate:export", "candidate:export_contacts",
-  "employer:view", "job:view", "job:create", "job:update", "job:approve", "employer_request:view", "interview:manage",
+  "employer:view", "job:view", "job:create", "job:update", "job:approve", "chat:use", "chat:group", "employer_request:view", "interview:manage",
   "agency:view", "recruiter:view", "inquiry:view", "duplicate:review",
   "price:view_sale", "ledger:view", "ledger:create", "report:view", "salary:view",
 ] as const;

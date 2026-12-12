@@ -2267,6 +2267,76 @@ try {
   await bobExpCtx.close();
   ok("the owner picks candidates and columns, downloads a CSV with exactly those columns and an Excel file with contacts when asked; both files really arrive");
 
+  // ------------------------------------------------------------------ INTERNAL CHAT: direct, group, file, unread badge, read receipt, search, members only
+  const chAliceCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const chAlice = await chAliceCtx.newPage();
+  await signIn(chAlice, seed.users.alice.email);
+  await chAlice.waitForURL(`${BASE}/`);
+  const chBobCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const chBob = await chBobCtx.newPage();
+  await signIn(chBob, seed.users.bob.email);
+  await chBob.waitForURL(`${BASE}/`);
+
+  await chAlice.goto(`${BASE}/chat`);
+  await chAlice.getByText("No conversations yet").waitFor();
+  await a11y(chAlice, "chat (empty, EN)");
+  await chAlice.getByTestId("chat-new").click();
+  await chAlice.getByLabel("Person", { exact: true }).selectOption({ label: "Bob Staff" });
+  await chAlice.getByRole("button", { name: "Start chat" }).click();
+  await chAlice.getByTestId("chat-title").getByText("Bob Staff").waitFor();
+  await chAlice.getByTestId("chat-input").fill("Hello Bob 🙏 the contract is ready");
+  await chAlice.getByTestId("chat-send").click();
+  await chAlice.getByTestId("chat-message").getByText("the contract is ready").waitFor();
+
+  await chBob.goto(`${BASE}/chat`);
+  await chBob.getByTestId("chat-unread").first().waitFor();
+  assert.equal((await chBob.getByTestId("chat-unread").first().textContent())?.trim(), "1", "Bob sees one unread message on the menu");
+  await chBob.getByTestId("chat-conv").filter({ hasText: "Alice Staff" }).click();
+  await chBob.getByTestId("chat-message").getByText("the contract is ready").waitFor();
+  await chBob.getByTestId("chat-unread").first().waitFor({ state: "detached" }); // the menu renders twice (sidebar + mobile drawer)
+  await chAlice.getByTestId("chat-seen").getByText("Seen", { exact: true }).waitFor({ timeout: 20_000 });
+  await chBob.getByTestId("chat-file").setInputFiles({
+    name: "plan.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"),
+  });
+  await chBob.getByTestId("chat-message").getByText("plan.pdf").waitFor();
+  await chAlice.getByTestId("chat-message").getByText("plan.pdf").waitFor({ timeout: 20_000 });
+  await chBob.screenshot({ path: `${shotDir}/90-chat-direct.png`, fullPage: true });
+  await a11y(chBob, "chat conversation (EN)");
+  ok("two colleagues chat: unread badge on the menu, the message is read, the sender sees it was seen, a scanned file arrives");
+
+  await chBob.getByTestId("chat-new").click();
+  assert.equal(await chBob.getByRole("button", { name: "New group" }).count(), 0, "a person without chat:group cannot start a group");
+  await chAlice.getByTestId("chat-new").click();
+  await chAlice.getByRole("button", { name: "New group" }).click();
+  await chAlice.getByLabel("Group name").fill("Office team");
+  await chAlice.getByLabel("Bob Staff", { exact: true }).check();
+  await chAlice.getByRole("button", { name: "Create group" }).click();
+  await chAlice.getByTestId("chat-title").getByText("Office team").waitFor();
+  await chAlice.getByTestId("chat-input").fill("Welcome to the office group");
+  await chAlice.getByTestId("chat-send").click();
+  await chAlice.getByTestId("chat-message").getByText("Welcome to the office group").waitFor();
+  await chAlice.getByTestId("chat-search").fill("contract");
+  await chAlice.getByTestId("chat-search").press("Enter");
+  await chAlice.getByTestId("chat-hits").getByText(/the contract is ready/).waitFor();
+  await chAlice.screenshot({ path: `${shotDir}/91-chat-search.png`, fullPage: true });
+  ok("a group is created by someone allowed to, and the search finds messages in the person's own conversations");
+
+  // the owner is not in these conversations, so cannot read them
+  await owner.goto(`${BASE}/chat`);
+  await owner.getByText("No conversations yet").waitFor();
+  await chBobCtx.close();
+  await chAlice.context().addCookies([{ name: "gb_lang", value: "ar", url: BASE }]);
+  await chAlice.goto(`${BASE}/chat`);
+  await chAlice.getByRole("heading", { name: "المحادثات" }).waitFor();
+  assert.equal(await chAlice.locator("html").getAttribute("dir"), "rtl");
+  await chAlice.getByTestId("chat-conv").first().click();
+  await chAlice.getByTestId("chat-message").first().waitFor();
+  await chAlice.screenshot({ path: `${shotDir}/92-chat-ar.png`, fullPage: true });
+  await a11y(chAlice, "chat conversation (AR, RTL)");
+  await chAliceCtx.close();
+  ok("only the members read a conversation (not even the owner); the chat works right-to-left in Arabic");
+
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {

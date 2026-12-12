@@ -161,6 +161,8 @@ for (const p of ["document:view", "document:upload"]) await admin.query("INSERT 
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'document:review','created')", [users.alice.id]);
 // Alice may also read full passport numbers and check passports on her candidates; Bob sees them masked.
 await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'candidate:view_identity','created'), ($1,'candidate:verify','created')", [users.alice.id]);
+// Internal chat: Alice and Bob can chat; only Alice may start groups. The owner reaches it through the all-permissions grant.
+await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,'chat:use','all'), ($2,'chat:use','all'), ($1,'chat:group','all')", [users.alice.id, users.bob.id]);
 await admin.end();
 
 const app = await buildApp({
