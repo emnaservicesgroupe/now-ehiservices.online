@@ -26,6 +26,7 @@ import { ResultsNav } from "@/components/results-nav";
 import { DocumentsPanel } from "@/components/documents-panel";
 import { CandidateTracking } from "@/components/candidate-tracking";
 import { CandidatePortal } from "@/components/candidate-portal";
+import { PassportReader } from "@/components/passport-reader";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -61,6 +62,12 @@ function Detail() {
       setC(x); setDraft((d) => (d ? { ...d, passportExpiry: x.passportExpiry ?? "" } : toDraft(x)));
     } catch { /* the next save reports any problem */ }
   }, [id]);
+
+  // Fields filled from the passport's two lines: take the new version and those values, keep any other unsaved edits in the form.
+  const takeApplied = useCallback((x: Candidate) => {
+    setC(x);
+    setDraft((d) => (d ? { ...d, sex: x.sex, dateOfBirth: x.dateOfBirth ?? "", nationality: x.nationality ?? "", passportExpiry: x.passportExpiry ?? "" } : toDraft(x)));
+  }, []);
 
   // A reassignment bumps the file's version: take the new version, keep any unsaved edits in the form.
   const refreshVersion = useCallback(async () => {
@@ -121,6 +128,7 @@ function Detail() {
           {canEdit && <div className="flex justify-end pt-2"><Button type="submit" loading={busy}>{t.common.save}</Button></div>}
         </form>
       </Card>
+      {canEdit && <PassportReader candidateId={c.id} version={c.version} canEdit={canEdit} onApplied={takeApplied} />}
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
       <CandidateAgency candidateId={c.id} canEdit={canEdit} onChanged={() => setAgencyTick((n) => n + 1)} />
       <CandidateAgencyTerms key={agencyTick} candidateId={c.id} canEdit={canEdit} />

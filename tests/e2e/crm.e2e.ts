@@ -2337,6 +2337,41 @@ try {
   await chAliceCtx.close();
   ok("only the members read a conversation (not even the owner); the chat works right-to-left in Arabic");
 
+  // ------------------------------------------------------------------ PASSPORT ZONE: read the two printed lines, compare, fill only what is empty
+  await alice.goto(`${BASE}/candidates/new`);
+  await alice.getByLabel(/Given names/).fill("Elira");
+  await alice.getByLabel(/Family name/).fill("Testi");
+  await alice.getByRole("button", { name: "Create candidate" }).click();
+  await alice.waitForURL(/created=1$/);
+  const zoneL1 = "P<ALBTESTI<<ELIRA<<<<<<<<<<<<<<<<<<<<<<<<<<<", zoneL2 = "BA12345675ALB0102030F3109155<<<<<<<<<<<<<<04";
+  const pr = alice.getByTestId("passport-reader");
+  await pr.scrollIntoViewIfNeeded();
+  assert.equal(await pr.getByTestId("passport-reader-read").isDisabled(), true, "nothing to read yet");
+  await pr.getByTestId("passport-reader-input").fill(zoneL1 + "\n" + zoneL2);
+  await pr.getByTestId("passport-reader-read").click();
+  await pr.getByTestId("passport-reader-table").waitFor();
+  assert.match((await pr.getByTestId("passport-reader-familyName").textContent()) ?? "", /Same/, "the name matches the file");
+  assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /2001-02-03.*Empty in the file/, "the empty birth date is offered");
+  assert.match((await pr.getByTestId("passport-reader-passportNumber").textContent()) ?? "", /••••4567/, "the passport number is shown masked");
+  await alice.screenshot({ path: `${shotDir}/91-passport-reader.png`, fullPage: true });
+  await a11y(alice, "passport reader (EN)");
+  await pr.getByTestId("passport-reader-fill").click();
+  await pr.getByTestId("passport-reader-done").waitFor();
+  assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /Same/, "after filling, the birth date reads as the same");
+  assert.equal(await pr.getByTestId("passport-reader-fill").count(), 0, "nothing is left to fill");
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the form shows the filled value without losing the page");
+  await alice.reload();
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the filled value was saved");
+  // one wrong character in the expiry date breaks its check digit: it is not offered, and the reading says why
+  const badZone = zoneL1 + "\n" + zoneL2.slice(0, 21) + "310916" + zoneL2.slice(27);
+  await alice.getByTestId("passport-reader-input").fill(badZone);
+  await alice.getByTestId("passport-reader-read").click();
+  await alice.getByTestId("passport-reader-warn").waitFor();
+  assert.match((await alice.getByTestId("passport-reader-passportExpiry").textContent()) ?? "", /Cannot be trusted/, "the misread expiry is flagged, not offered");
+  await alice.getByTestId("passport-reader-input").fill("not a passport");
+  assert.equal(await alice.getByTestId("passport-reader-read").isDisabled(), true, "too little text is not even sent");
+  ok("the two printed passport lines are checked digit by digit, compared with the file, and only empty fields are filled (a misread date is flagged, never offered)");
+
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
