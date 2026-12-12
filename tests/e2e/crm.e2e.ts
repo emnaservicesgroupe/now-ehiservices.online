@@ -1705,6 +1705,65 @@ try {
   await a11y(alice, "order documents");
   ok("each request shows received and missing documents; videos are ticked by hand and a WhatsApp reminder opens with the list and is logged");
 
+  // ------------------------------------------------------------------ CANDIDATE PORTAL: file number + access code, status, upload, staff accept
+  const pCard = alice.getByTestId("cportal-card");
+  await pCard.scrollIntoViewIfNeeded();
+  await pCard.getByTestId("cportal-state").getByText("No access yet.").waitFor();
+  await pCard.getByTestId("cportal-create").click();
+  const pFileNo = ((await pCard.getByTestId("cportal-fileno").textContent()) ?? "").trim();
+  const pCode = ((await pCard.getByTestId("cportal-code").textContent()) ?? "").trim();
+  assert.match(pCode, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/, "the access code is readable and shown once");
+  await pCard.getByTestId("cportal-state").getByText(/Access active until/).waitFor();
+  await pCard.screenshot({ path: `${shotDir}/80-portal-staff-card.png` });
+
+  const pCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pg = await pCtx.newPage();
+  await pg.goto(`${BASE}/portal`);
+  await pg.getByTestId("cportal-signin").waitFor();
+  await a11y(pg, "candidate portal sign-in (EN)");
+  await pg.getByRole("button", { name: "العربية" }).click();
+  await pg.getByRole("heading", { name: "بوابتك لدى Globe Bridge" }).waitFor();
+  assert.equal(await pg.locator("html").getAttribute("dir"), "rtl", "the portal switches to right-to-left in Arabic");
+  await a11y(pg, "candidate portal sign-in (AR, RTL)");
+  await pg.getByRole("button", { name: "English" }).click();
+  await pg.getByTestId("cportal-signin").waitFor();
+  await pg.getByLabel("File number", { exact: true }).fill(pFileNo);
+  await pg.getByLabel("Access code", { exact: true }).fill("AAAAA-AAAAA");
+  await pg.getByRole("button", { name: "Sign in" }).click();
+  await pg.getByRole("alert").getByText(/file number or the access code is not right/).waitFor();
+  await pg.getByLabel("Access code", { exact: true }).fill(pCode.toLowerCase().replace("-", " "));
+  await pg.getByRole("button", { name: "Sign in" }).click();
+  await pg.getByTestId("cportal-page").waitFor();
+  await pg.getByTestId("track-procedure").waitFor();
+  assert.ok(await pg.getByText(pFileNo).first().isVisible(), "the candidate sees their own file number");
+  await pg.getByLabel("Which document?").selectOption("cv");
+  await pg.getByLabel("File", { exact: true }).setInputFiles({
+    name: "my-cv.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"),
+  });
+  await pg.getByRole("button", { name: "Send", exact: true }).click();
+  await pg.getByText("Received. The office will check it.").waitFor();
+  await pg.getByTestId("cportal-mine").getByText("Waiting for the office").waitFor();
+  const pOverflow = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(pOverflow <= 1, `no horizontal scroll on the portal (mobile), overflow ${pOverflow}px`);
+  await pg.screenshot({ path: `${shotDir}/81-portal-candidate-mobile.png`, fullPage: true });
+  await a11y(pg, "candidate portal (signed in)");
+  ok("the candidate signs in with the file number and code (wrong code refused), sees the file and sends a document that waits for the office");
+
+  await alice.reload();
+  const pCard2 = alice.getByTestId("cportal-card");
+  const pUp = pCard2.getByTestId("cportal-upload").filter({ hasText: "my-cv.pdf" });
+  await pUp.getByText("Waiting for you").waitFor();
+  assert.equal(await alice.getByTestId("documents-panel").getByText("my-cv.pdf").count(), 0, "a portal file is not in the candidate's documents until staff accept it");
+  await pUp.getByRole("button", { name: /^Add to the file/ }).click();
+  await pCard2.getByText("Added to the file as a new version.").waitFor();
+  await pUp.getByText("Accepted").waitFor();
+  await pCard2.screenshot({ path: `${shotDir}/82-portal-staff-accepted.png` });
+  await pg.reload();
+  await pg.getByTestId("cportal-mine").getByText("Accepted").waitFor();
+  await pCtx.close();
+  ok("staff see what the candidate sent, add it to the file as a new version, and the candidate sees it was accepted");
+
   await alice.goto(`${BASE}/missing-documents`);
   const mrow = alice.getByTestId("missing-row").filter({ has: alice.getByTestId("missing-items").getByText(/Introduction video in English/) }).first();
   await mrow.getByText(/Last reminder/).waitFor();

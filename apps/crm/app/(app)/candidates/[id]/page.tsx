@@ -25,6 +25,7 @@ import { CandidateAssignment } from "@/components/candidate-assignment";
 import { ResultsNav } from "@/components/results-nav";
 import { DocumentsPanel } from "@/components/documents-panel";
 import { CandidateTracking } from "@/components/candidate-tracking";
+import { CandidatePortal } from "@/components/candidate-portal";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -129,6 +130,7 @@ function Detail() {
       {can("document:view") && <DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} />}
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
       <CandidateTracking candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} />
+      <CandidatePortal candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} canDocuments={can("document:view")} />
       <EmployerRequestsPanel candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>
