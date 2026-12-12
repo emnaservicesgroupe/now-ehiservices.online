@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeDigits, parseFlexibleDate } from "@globe-bridge/normalize";
 
 // What a public application must contain, per route. ONE place: the API checks it when the applicant submits, and the website form
 // reads the same list from GET /api/v1/public/application-requirements, so the screen and the server can never disagree.
@@ -59,10 +60,10 @@ const name = z.string().trim().min(1).max(80);
 /** What a draft may hold. Every field is optional while drafting; completeness is checked at submit. Unknown fields are refused. */
 export const draftData = z.strictObject({
   givenNames: blank(name), familyName: blank(name),
-  dateOfBirth: blank(z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate, "must be a real date")),
+  dateOfBirth: blank(z.preprocess((v) => (typeof v === "string" ? parseFlexibleDate(v) ?? v : v), z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDate, "must be a real date"))),
   sex: blank(z.enum(["male", "female"])),
   nationality: blank(iso2), residenceCountry: blank(iso2), destinationCountry: blank(iso2),
-  phone: blank(z.string().trim().regex(/^\+?[0-9 ()-]{6,24}$/, "invalid phone")),
+  phone: blank(z.preprocess((v) => (typeof v === "string" ? normalizeDigits(v) : v), z.string().trim().regex(/^\+?[0-9 ()-]{6,24}$/, "invalid phone"))),
   email: blank(z.string().trim().max(254).pipe(z.email())),
   profession: blank(z.string().trim().min(1).max(120)),
   yearsExperience: z.number().int().min(0).max(60).optional(),

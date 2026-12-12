@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseFlexibleDate } from "@globe-bridge/normalize";
 import { APPLICATION_STATUSES } from "@globe-bridge/workflows";
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
@@ -16,17 +17,18 @@ const Name = z.string().trim().min(1).max(120);
 
 const PersonName = z.string().trim().min(1).max(120);
 /** A real calendar date, not in the future and not absurdly old. Compared as plain strings/dates: no time-zone arithmetic. */
-const DateOfBirth = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+const flexDate = (v: unknown) => (typeof v === "string" ? parseFlexibleDate(v) ?? v : v);
+const DateOfBirth = z.preprocess(flexDate, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
   const d = new Date(`${v}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
   return v >= "1900-01-01" && v <= new Date().toISOString().slice(0, 10);
-}, "must be a real date between 1900-01-01 and today");
+}, "must be a real date between 1900-01-01 and today"));
 const Country2 = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "two-letter country code");
 /** The expiry printed on the passport: a real date, 1950 .. 2100. It may already be in the past (that is what the "expired" filter finds). */
-const PassportExpiry = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+const PassportExpiry = z.preprocess(flexDate, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && v >= "1950-01-01" && v <= "2100-12-31";
-}, "must be a real date between 1950-01-01 and 2100-12-31");
+}, "must be a real date between 1950-01-01 and 2100-12-31"));
 const Profession = z.string().trim().min(1).max(120);
 const details = {
   dateOfBirth: DateOfBirth, fatherGivenNames: PersonName, fatherFamilyName: PersonName,

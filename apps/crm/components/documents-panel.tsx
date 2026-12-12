@@ -15,6 +15,8 @@ type Item = {
   id: string; kind: string; version: number; contentType: string; byteSize: number; originalName: string; expiresOn: string | null; uploadedAt: string; isLatest: boolean;
   review: { status: "verified" | "rejected" | "needs_review"; note: string | null; reviewedAt: string } | null;
   scanResult: "clean" | null;
+  /** What the system could say about a PDF when it arrived. Information for the reviewer, never proof. */
+  quality: { pages: number | null; hasImage: boolean; producer: string | null; flags: string[] } | null;
 };
 const REVIEW_TONE = { verified: "success", rejected: "danger", needs_review: "warning" } as const;
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -110,6 +112,7 @@ export function DocumentsPanel({ candidateId, canUpload, canReview }: { candidat
                   <StatusChip tone="info">{f(t.docs.version, { n: latest.version })}</StatusChip>
                   <ReviewChip item={latest} />
                   <ScanChip item={latest} />
+                  <QualityNote item={latest} />
                   <ExpiryChip item={latest} />
                 </div>
                 <Row it={latest} onDownload={download} date={date} />
@@ -155,6 +158,21 @@ function ReviewChip({ item }: { item: Item }) {
 function ScanChip({ item }: { item: Item }) {
   const { t } = useI18n();
   return item.scanResult === "clean" ? <StatusChip tone="success">{t.docs.scanOk}</StatusChip> : <StatusChip tone="neutral">{t.docs.scanNone}</StatusChip>;
+}
+
+/** For a PDF: the page count and the honest limits of the check. A PDF cannot prove it came from a scanner, so that is always said. */
+function QualityNote({ item }: { item: Item }) {
+  const { t, f } = useI18n();
+  const q = item.quality;
+  if (!q) return null;
+  const labels = q.flags.map((x) => t.docs.qualityFlags[x]).filter(Boolean);
+  return (
+    <span className="flex flex-wrap items-center gap-1.5" data-testid="doc-quality">
+      {q.pages != null && <StatusChip tone="neutral">{f(t.docs.pages, { n: q.pages })}</StatusChip>}
+      {labels.map((l) => <StatusChip key={l} tone="warning">{l}</StatusChip>)}
+      {q.producer && <span className="text-xs text-slate-600" dir="ltr" title={t.docs.producerHint}>{q.producer}</span>}
+    </span>
+  );
 }
 
 function ExpiryChip({ item }: { item: Item }) {

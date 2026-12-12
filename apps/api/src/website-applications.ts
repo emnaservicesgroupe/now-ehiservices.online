@@ -5,7 +5,7 @@ import { withActor } from "@globe-bridge/database";
 import { HttpError, forbidden, notFound, parse } from "./errors";
 import { randomToken, sha256Hex } from "./security";
 import { todayIn } from "./age";
-import { cleanFileName, DocumentRejected, inspectDocument } from "./document-file";
+import { assessPdf, cleanFileName, DocumentRejected, inspectDocument, PASSPORT_MAX_PAGES } from "./document-file";
 import { ScannerUnavailable, sha256, type Scanner } from "./document-services";
 import { CONSENT_VERSION } from "./inquiries";
 import {
@@ -113,6 +113,7 @@ export function registerWebsiteApplicationRoutes(
         unsupported: ["document.unsupported_type", "Only PDF, JPEG and PNG files are accepted.", 415],
         broken: ["document.invalid", "This file is damaged or incomplete. Scan or save it again and retry.", 422],
         active_content: ["document.active_content", "This PDF contains scripts or embedded files and cannot be accepted. Save it as a plain PDF and retry.", 422],
+        encrypted: ["document.pdf_encrypted", "This PDF is password-protected or encrypted, so it cannot be checked. Save an unprotected copy and retry.", 422],
       }[e.code] as [string, string, number];
       throw new HttpError(msg[2], msg[0], msg[1]);
     }
@@ -120,6 +121,10 @@ export function registerWebsiteApplicationRoutes(
       if (kind === "passport_scan") throw new HttpError(422, "document.passport_pdf_only", "A passport must be uploaded as a scanned PDF from a scanner or printer. Photos taken with a phone camera are not accepted.");
       if (kind === "photo") throw new HttpError(422, "document.photo_image_only", "The photo must be a JPG or PNG picture.");
       throw new HttpError(422, "document.unsupported_type", "Only PDF, JPEG and PNG files are accepted.");
+    }
+    if (kind === "passport_scan" && file.contentType === "application/pdf") {
+      const pages = assessPdf(bytes).pages;
+      if (pages != null && pages > PASSPORT_MAX_PAGES) throw new HttpError(422, "document.passport_too_many_pages", `A passport scan has at most ${PASSPORT_MAX_PAGES} pages. This file has ${pages}; scan only the passport.`);
     }
     let engine: string | null = null;
     if (deps.scanner) {

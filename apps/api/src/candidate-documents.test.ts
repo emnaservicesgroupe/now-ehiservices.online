@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { migrate } from "@globe-bridge/database";
 import { buildApp } from "./server";
 import { hashPassword } from "./security";
-import { cleanFileName, DocumentRejected, inspectDocument } from "./document-file";
+import { assessPdf, cleanFileName, DocumentRejected, inspectDocument, PASSPORT_MAX_PAGES } from "./document-file";
 
 const pdf = (extra = "") => Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Type /Catalog ${extra}>>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`, "latin1");
 const jpg = (salt = 0) => sharp({ create: { width: 320, height: 420, channels: 3, background: { r: salt & 255, g: 80, b: 150 } } }).jpeg().toBuffer();
@@ -32,6 +32,21 @@ describe("what counts as an acceptable document (decided from the bytes)", () =>
     for (const extra of ["/JavaScript (app.alert(1)) ", "/JS (x) ", "/Launch /Win << >> ", "/EmbeddedFile ", "/OpenAction 2 0 R ", "/AA << >> ", "/RichMedia ", "/XFA ", "/J#61vaScript (x) "]) {
       expect(await why(pdf(extra)), extra).toBe("active_content");
     }
+  });
+  it("refuses an encrypted PDF, which would hide its contents from every check", async () => {
+    expect(await why(pdf("/Encrypt 5 0 R "))).toBe("encrypted");
+  });
+  it("says only what the bytes show about a PDF: pages, an image, the producer, and that a scanner can never be proven", () => {
+    const pages = (n: number, image: boolean) => Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n${Array.from({ length: n }, (_, i) => `${i + 2} 0 obj\n<< /Type /Page >>\nendobj\n`).join("")}${image ? "9 0 obj\n<< /Subtype /Image >>\nendobj\n" : ""}<< /Type /Pages /Count ${n} >>\n<< /Producer (Test Scanner App 1.0) >>\n%%EOF\n`, "latin1");
+    const scanned = assessPdf(pages(2, true));
+    expect(scanned).toMatchObject({ pages: 2, hasImage: true, producer: "Test Scanner App 1.0" });
+    expect(scanned.flags).toEqual(["scanner_source_unverified"]);                 // never "verified", even for a plausible producer
+    expect(assessPdf(pages(1, false)).flags).toEqual(["scanner_source_unverified", "no_image_detected"]);
+    const packed = assessPdf(pdf());                                              // no page objects visible: pages are unknown, not guessed
+    expect(packed.pages).toBeNull();
+    expect(packed.flags).toContain("pages_unknown");
+    expect(assessPdf(pages(7, true)).pages).toBe(7);                              // /Type /Pages is not counted as a page
+    expect(assessPdf(Buffer.from("%PDF-1.4\n/Producer (a\u0000b\nc)\n%%EOF", "latin1")).producer).toBe("a b c");   // control characters cleaned
   });
   it("cleans file names: no path, quotes or control characters; never empty", () => {
     expect(cleanFileName("..\\..\\etc/passwd", "x.pdf")).toBe("passwd");
@@ -228,5 +243,19 @@ describe.skipIf(!adminUrl)("candidate documents (API + database)", () => {
       await attempt("DELETE FROM candidate_documents WHERE id=$1", [doc.id]);
       await attempt("DELETE FROM candidate_document_reviews");
     } finally { c.release(); }
+  });
+  it("a passport scan with too many pages or encryption is refused; the stored version keeps its honest quality flags", async () => {
+    const book = (n: number) => Buffer.from(`%PDF-1.4\n${Array.from({ length: n }, (_, i) => `${i + 1} 0 obj\n<< /Type /Page >>\nendobj\n`).join("")}9 0 obj\n<< /Subtype /Image >>\nendobj\n<< /Producer (Office Copier 3) >>\n%%EOF\n`, "latin1");
+    const tooLong = await upload(tok["alice"]!, cand, book(PASSPORT_MAX_PAGES + 1), "kind=passport_scan&name=whole-file.pdf");
+    expect(tooLong.statusCode).toBe(422);
+    expect(j(tooLong).error.code).toBe("document.passport_too_many_pages");
+    expect(j(await upload(tok["alice"]!, cand, pdf("/Encrypt 5 0 R "), "kind=cv&name=locked.pdf")).error.code).toBe("document.pdf_encrypted");
+    expect((await upload(tok["alice"]!, cand, book(PASSPORT_MAX_PAGES + 1), "kind=cv&name=long-cv.pdf")).statusCode).toBe(201);   // the limit is for passports only
+    const ok = await upload(tok["alice"]!, cand, book(2), "kind=passport_scan&name=two-pages.pdf");
+    expect(ok.statusCode).toBe(201);
+    const stored = j(await list(tok["alice"]!, cand)).items.find((x: any) => x.id === j(ok).id);
+    expect(stored.quality).toEqual({ pages: 2, hasImage: true, producer: "Office Copier 3", flags: ["scanner_source_unverified"] });
+    const photoLike = j(await list(tok["alice"]!, cand)).items.find((x: any) => x.contentType !== "application/pdf");
+    if (photoLike) expect(photoLike.quality).toBeNull();                                // pictures carry no PDF assessment
   });
 });

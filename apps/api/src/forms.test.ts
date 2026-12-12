@@ -201,9 +201,13 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     expect(j(r)).toMatchObject({ dateOfBirth: "1990-01-01", fatherGivenNames: "Ahmed", motherGivenNames: "Fatma", destinationCountry: "AL" });
     const got = j(await app.inject({ url: `/api/v1/candidates/${j(r).id}`, headers: bearer(tok["alice"]!) }));
     expect(got.dateOfBirth).toBe("1990-01-01"); // a plain date: no time-zone shift
-    for (const bad of [{ dateOfBirth: "2999-01-01" }, { dateOfBirth: "1899-12-31" }, { dateOfBirth: "2023-02-30" }, { dateOfBirth: "01/02/1990" }, { destinationCountry: "ALB" }, { destinationCountry: "1A" }, { fatherGivenNames: "" }, { fatherGivenNames: "x".repeat(121) }]) {
+    for (const bad of [{ dateOfBirth: "2999-01-01" }, { dateOfBirth: "1899-12-31" }, { dateOfBirth: "2023-02-30" }, { dateOfBirth: "01/02/90" }, { destinationCountry: "ALB" }, { destinationCountry: "1A" }, { fatherGivenNames: "" }, { fatherGivenNames: "x".repeat(121) }]) {
       expect((await mk(tok["alice"]!, bad)).statusCode, JSON.stringify(bad)).toBe(422);
     }
+    // Requirement changed (see EXECUTION_DECISIONS_LOG, 2026-12): a day-first date is READ, not refused. Two-digit years and impossible dates still are.
+    const dayFirst = await mk(tok["alice"]!, { dateOfBirth: "01/02/1990" });
+    expect(dayFirst.statusCode).toBe(201);
+    expect(j(dayFirst).dateOfBirth).toBe("1990-02-01");
   });
 
   it("details can be changed and cleared with optimistic locking", async () => {
@@ -219,9 +223,12 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     const r = await mk(tok["alice"]!, { profession: "  Welder ", nationality: "tn", passportExpiry: "2031-05-20" });
     expect(r.statusCode).toBe(201);
     expect(j(r)).toMatchObject({ profession: "Welder", nationality: "TN", passportExpiry: "2031-05-20" });
-    for (const bad of [{ nationality: "TUN" }, { nationality: "1A" }, { profession: "" }, { profession: "x".repeat(121) }, { passportExpiry: "2031-02-30" }, { passportExpiry: "20/05/2031" }, { passportExpiry: "1949-12-31" }, { passportExpiry: "2101-01-01" }]) {
+    for (const bad of [{ nationality: "TUN" }, { nationality: "1A" }, { profession: "" }, { profession: "x".repeat(121) }, { passportExpiry: "2031-02-30" }, { passportExpiry: "20/05/31" }, { passportExpiry: "1949-12-31" }, { passportExpiry: "2101-01-01" }]) {
       expect((await mk(tok["alice"]!, bad)).statusCode, JSON.stringify(bad)).toBe(422);
     }
+    const dayFirstExpiry = await mk(tok["alice"]!, { passportExpiry: "20/05/2031" });
+    expect(dayFirstExpiry.statusCode).toBe(201);
+    expect(j(dayFirstExpiry).passportExpiry).toBe("2031-05-20");
     const c = j(r);
     const up = j(await app.inject({ method: "PATCH", url: `/api/v1/candidates/${c.id}`, headers: bearer(tok["alice"]!), payload: { version: c.version, profession: "CNC Operator", passportExpiry: null } }));
     expect(up).toMatchObject({ profession: "CNC Operator", passportExpiry: null, nationality: "TN" });

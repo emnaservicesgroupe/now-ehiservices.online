@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@globe-bridge/database": "workspace:*",
+    "@globe-bridge/normalize": "workspace:*",
     "@globe-bridge/permissions": "workspace:*",
     "@globe-bridge/workflows": "workspace:*"
   }

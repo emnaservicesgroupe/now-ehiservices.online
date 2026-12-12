@@ -81,6 +81,9 @@ importers:
       '@globe-bridge/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@globe-bridge/normalize':
+        specifier: workspace:*
+        version: link:../../packages/normalize
       '@globe-bridge/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
@@ -170,6 +173,8 @@ importers:
         version: link:../permissions
 
   packages/money: {}
+
+  packages/normalize: {}
 
   packages/permissions: {}
 

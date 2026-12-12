@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseFlexibleDate } from "@globe-bridge/normalize";
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { withActor } from "@globe-bridge/database";
@@ -11,7 +12,7 @@ import type { AuthContext } from "./auth";
 // PostgreSQL decides visibility: these rows follow their candidate. Passport numbers are encrypted here, with a key
 // that never reaches the database, and only a keyed hash is used to spot duplicates.
 
-const day = z.iso.date();
+const day = z.preprocess((v) => (typeof v === "string" ? parseFlexibleDate(v) ?? v : v), z.iso.date());
 const country = z.string().trim().regex(/^[A-Za-z]{2}$/, "ISO 3166-1 alpha-2").transform((s) => s.toUpperCase());
 const optText = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v ? v : v === undefined ? undefined : null));
 const version = z.number().int().positive();

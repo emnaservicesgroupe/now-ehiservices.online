@@ -105,6 +105,19 @@ describe.skipIf(!adminUrl)("API: public application form", () => {
   });
   const fill = async (c: string, data: Record<string, unknown>) => anonPut(`/api/v1/public/application-drafts/${c}`, { data });
 
+  it("dates and phone numbers typed in Arabic, Persian or Hindi digits are stored as ISO dates and Western digits; an uncertain date is refused", async () => {
+    const c = await start();
+    const r = await fill(c, { dateOfBirth: "١٥/٠٣/١٩٩٠", phone: "+٣٥٥ ٦٨ ٤٤٥ ١٥٢٧" });
+    expect(r.statusCode).toBe(200);
+    const saved = (await admin.query("SELECT data FROM application_drafts WHERE token_hash = encode(sha256($1::bytea),'hex')", [c])).rows[0].data;
+    expect(saved.dateOfBirth).toBe("1990-03-15");
+    expect(saved.phone).toBe("+355 68 445 1527");
+    expect((await fill(c, { dateOfBirth: "15/03/90" })).statusCode).toBe(422);          // a two-digit year is never guessed
+    expect((await fill(c, { dateOfBirth: "31/02/1990" })).statusCode).toBe(422);        // not a date
+    expect((await fill(c, { dateOfBirth: "03/04/1990" })).statusCode).toBe(200);        // day first: the 3rd of April
+    expect((await admin.query("SELECT data FROM application_drafts WHERE token_hash = encode(sha256($1::bytea),'hex')", [c])).rows[0].data.dateOfBirth).toBe("1990-04-03");
+  });
+
   it("tells the form what each route needs: the same list the server enforces", async () => {
     const al = j(await anonGet("/api/v1/public/application-requirements?route=albania_abroad"));
     expect(al).toEqual(JSON.parse(JSON.stringify(requirementsFor("albania_abroad"))));
