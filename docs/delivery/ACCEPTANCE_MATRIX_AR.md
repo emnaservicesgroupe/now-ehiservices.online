@@ -1,0 +1,33 @@
+# مصفوفة القبول — سيناريوهات البرومبت العشرون
+
+**القاعدة:** لا يُكتب «نجح» إلا لما له اختبار أو فحص متصفح ناجح مذكور هنا. **PASS** = مثبت باختبار ناجح. **PARTIAL** = جزء مثبت وجزء غير مبني (مذكور). **BLOCKED** = يحتاج قرارك أو مفتاحًا أو أداة غير متاحة هنا. **NOT IMPLEMENTED** = لم يُبنَ.
+**البيئة:** Linux محلي، Chromium عبر Playwright، PostgreSQL 16. لا نشر ولا اتصال بخادم. الأدلة: ملفات `apps/api/src/*.test.ts` (453 اختبارًا على قاعدة حقيقية) وخطوات `tests/e2e/crm.e2e.ts` (252 فحصًا).
+
+| # | السيناريو | الحالة | الدليل | ما ينقص |
+|---|---|---|---|---|
+| 1 | إضافة مرشح يدويًا (جنسية، وجهة، وظيفة، وكالة، موظف) | **PASS** | e2e: «candidate created»، «list filters»، «the owner reassigns a file…»، «an agency candidate shows the agency»، «an application linked to the job is counted on the job»؛ `recruitment.test.ts` (22)، `assignments.test.ts` | الوظيفة تُربَط عند التقديم لصاحب العمل لا من حقل في بطاقة المرشح نفسها |
+| 2 | تقديم من الموقع من خارج ألبانيا: مسودة، فحص اكتمال في الخادم | **PASS** | e2e: «the public form takes the route…»، «cannot be sent without consent»، «works right-to-left on a phone»؛ `website-applications.test.ts` (17) | التحقق برمز البريد (OTP) غير مبني: لا مرسل بريد |
+| 3 | جواز بكاميرا الهاتف يُرفض، PDF يُقبل، صفحات غير واضحة تُعلَّم | **PARTIAL** | e2e: «a phone photo of a passport is refused»؛ `candidate-documents.test.ts` (15) و`document-services.test.ts` (13): النوع من المحتوى، رفض المشفَّر، عدد الصفحات، علامة `scanner_source_unverified` | لا يُكشف وضوح الصفحة أو القصّ؛ بيانات PDF الوصفية لا تثبت أن الملف جاء من ماسح، وهذا مكتوب في الواجهة |
+| 4 | استخراج بيانات جواز وشهادة ميلاد اصطناعيين مع المصدر ومراجعة بشرية | **PARTIAL / BLOCKED** | **الجواز (سطرا MRZ):** `mrz.test.ts` (10، على عيّنة ICAO المنشورة) و`intake.test.ts` (9) وخطوة e2e «the two printed passport lines are checked digit by digit…»؛ يقارن ولا يكتب، ويعبّئ الفارغ فقط بتعديل عادي | **BLOCKED:** قراءة الصورة (OCR) وشهادة الميلاد: لا محرك OCR محلي، وإرسال صور جوازات لمزوّد خارجي يحتاج موافقتك (راجع `OWNER_APPROVAL_REQUIRED.md`) |
+| 5 | مستندات عربية وأرقام هندية وتواريخ يوم/شهر/سنة دون إفساد المكتوب بخط اليد | **PARTIAL** | `packages/normalize` (6 اختبارات: الأرقام العربية والفارسية، التواريخ، محارف الاتجاه) وتحليل التاريخ المرن في إدخال الجوازات والتواريخ | لا قراءة لمستند عربي مصوَّر (يتبع البند 4) |
+| 6 | نموذج I-Form مسودة | **PASS** | e2e: «downloads a Word I-Form containing the name, father, mother, age and the uploaded photo»، «the I-Form is not offered while the destination is not Albania»؛ `forms.test.ts` (30) يثبت علامة «DRAFT – NOT OFFICIAL FORM» والقسم التكميلي (الزوج/الأبناء/ما ينقص) | النموذج الرسمي الفارغ غير متوفر عندنا (D-44)؛ لا يُعلَن أنه رسمي |
+| 7 | وظيفة معتمدة تظهر في الموقع فقط، وتُحدَّث وتُغلق من CRM | **PASS** | e2e: «a job order is written, reviewed by a second person, approved and only then published»، «website lists the open job without the employer's name or salary»، «a paused job disappears… 404»؛ `jobs.test.ts` (13، مختبَر بالكسر) | — |
+| 8 | وكالة تُنشأ وتُسنَد مع العزل | **PASS** | e2e: «staff see only the agencies they are responsible for»، «an agency account signs in to its own portal and sees only its agency's work»؛ `agencies.test.ts`، `team.test.ts` | — |
+| 9 | صفقة شركة توظيف بسعر ودفعة مقدمة ورصيد | **PASS** | e2e: «an agency candidate keeps the 400 EUR deal with a balance…»؛ `recruiters.test.ts`، `agency-deals.test.ts`، `prices.test.ts` | — |
+| 10 | صاحب عمل مباشر بلا تكلفة مورد | **PASS** | e2e: «switches the source to a direct employer with no recruitment cost» | — |
+| 11 | اختيار 10/20 مرشحًا وتقرير شركة وإخفاء الهاتف والبريد في التصدير | **PASS** | e2e: «chosen candidates print as a company report with photos and no contact details»، «downloads a CSV… and an Excel file»؛ `export-candidates.test.ts` (9) و`export-file.test.ts` (8): حماية من حقن الصيغ، والحقول المخفية غائبة لا فارغة؛ `candidate-shares*.test.ts` (14) | — |
+| 12 | صاحب عمل يختار مرشحًا ← موافقة المكتب ← عقد/تأشيرة | **PASS** | e2e: «the employer selects a candidate from the shared link…»، «approving reserves the candidate; a second employer is told who holds…»، «an employer contract is uploaded…»؛ `employer-requests.test.ts`، `interviews.test.ts` | — |
+| 13 | بوابة المرشح برقم الملف | **PASS** | `portal.test.ts` (9، مختبَر بالكسر: القفل، الرمز الخاطئ، الوصول الملغى، قرارات تتكرر، سقف الرفع) وخطوة e2e الكاملة بالعربية والإنجليزية | تسليم الرمز يدوي (لا مرسل) |
+| 14 | رواتب ومصروفات وفواتير ومدفوعات وتقارير دون خلط عملات | **PASS** | `ledger.test.ts`، `finance.test.ts`، `spending.test.ts`، `money.test.ts` (21)؛ e2e: «the money block shows one line per currency»، «staff prepare an invoice and record a payment, but cannot approve…» | لوحة الحضور واحتساب الرواتب الشهرية الكامل (المرحلة G) غير مبنيين |
+| 15 | أرقام اللوحة تفتح القوائم نفسها؛ التحية والساعات والتوقيت الصيفي | **PASS** | `dashboard.test.ts`، `tests/unit/clocks.test.ts` (8)؛ e2e: «each dashboard number opens the list it was counted from, and the list's total is the same number»، «matching the browser's own time for each zone» | — |
+| 16 | تنبيهات الوكيل | **PASS** | `agent.test.ts` (13، حتمية، بصلاحية المستخدم)؛ e2e: «alerts read as sentences, filter by type and priority…» | لا مزوّد AI حقيقي: المساعد تجريبي (Mock) |
+| 17 | MCP محلي للقراءة فقط ومقيَّد بالصلاحيات | **PASS** | `mcp-server.test.ts` (9)، `docs/delivery/MCP_AI_INTEGRATION_AR.md` | يعمل محليًا (stdio) ولا يُعرَّض على الإنترنت |
+| 18 | كل الأدوار ومحاولات الوصول المباشر بالـAPI والمعرّف | **PARTIAL** | عزل لكل وحدة: `packages/database/src/rls.test.ts` (22) و`api.test.ts` (49) وخطوات e2e «STAFF ISOLATION» (مرشحون، تفاصيل، تطبيقات، أصحاب عمل، وكالات، مالية، دردشة، مستندات) | لا يوجد اختبار واحد شامل «كل دور × كل مسار»؛ التغطية بحسب الوحدات |
+| 19 | إعادة `ai-intake-verify` و`gb-verify3` + الحزمة الكاملة | **غير منطبق / PASS للحزمة** | الحزمة الكاملة نجحت (453). هذان السكربتان يخصان مشروعًا آخر (`emna-gb-source`) لم يصلني أرشيفه، فلا وجود لهما هنا | أرسل الأرشيف إن أردت خطة منفصلة له |
+| 20 | Chrome على Mac بشاشة كبيرة وهاتف، عربي RTL وإنجليزي، بلا أخطاء | **PARTIAL** | Chromium عبر Playwright بحجم سطح مكتب وهاتف، عربي وإنجليزي، وفحص إمكانية الوصول (axe) على كل صفحة، وبلا تمرير أفقي؛ لقطات في `shots/` أثناء التشغيل | لم يُجرَّب على macOS/Chrome الحقيقي: هذا دورك في التجربة |
+
+## خلاصة
+- **PASS:** 15 سيناريو (1، 2، 6–17 ما عدا ما ذُكر).
+- **PARTIAL:** 3، 4، 5، 18، 20 (والبند 19 للسكربتين غير المنطبقين).
+- **BLOCKED (قرارك):** OCR وشهادة الميلاد (4)، المرسل (OTP البند 2)، موافقة المرشح على المشاركة (D-45).
+- **غير مبني بالكامل:** لوحة الحضور والرواتب الشهرية (المرحلة G)، ومطابقة الوظائف بالذكاء الاصطناعي.

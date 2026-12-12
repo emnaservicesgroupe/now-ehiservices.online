@@ -12,6 +12,8 @@ export type IFormData = {
   motherName: string | null;
   age: number | null;
   photo: (ImageInfo & { bytes: Buffer }) | null;
+  /** Everything else the CRM holds that an I-Form needs, written below the template's own table. `null` means "we do not have it": the form then says so in red. */
+  extra?: { label: string; value: string | null; note?: string }[];
 };
 
 /** Box the passport photo is fitted into (aspect ratio is always preserved). The template says "47 mm x 36 mm"; portrait is the
@@ -75,6 +77,34 @@ const LABELS: Array<[Target, RegExp]> = [
   ["mother", /^mothers?\W*s?\s*name/i],
 ];
 
+/** The words printed where the CRM holds nothing. Never a guess, never a blank that looks like "none". */
+export const MISSING_TEXT = "Missing / Required";
+export const PHOTO_SIZE_NOTE =
+  "Photo size: the template text says 47 mm x 36 mm and this form fits the photo into a 36 mm wide x 47 mm high portrait box; other sources mention 35 x 45 mm. Confirm the size the authority requires before submitting.";
+
+const para = (runs: string, after = 60) => `<w:p><w:pPr><w:spacing w:after="${after}"/></w:pPr>${runs}</w:p>`;
+const colored = (s: string, color: string, bold = false) =>
+  `<w:r><w:rPr>${FONT}${bold ? "<w:b/>" : ""}<w:color w:val="${color}"/></w:rPr><w:t xml:space="preserve">${xmlEscape(s)}</w:t></w:r>`;
+const BORDER = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="808080"/>`;
+const cell = (w: number, inner: string) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+
+function supplementaryXml(extra: NonNullable<IFormData["extra"]>): string {
+  const rows = extra.map((e) => {
+    const value = e.value === null || e.value.trim() === ""
+      ? para(colored(MISSING_TEXT, "B91C1C", true))
+      : e.value.split("\n").map((line) => para(textRun(line))).join("");
+    const note = e.note ? para(colored(e.note, "555555")) : "";
+    return `<w:tr>${cell(3200, para(textRun(e.label, true)))}${cell(5800, value + note)}</w:tr>`;
+  }).join("");
+  return (
+    para(colored("Supplementary information from the CRM", "000000", true), 120) +
+    para(colored("Not part of the template above. Items shown in red are not recorded and must be obtained from the applicant. Nothing here is guessed.", "555555")) +
+    `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(BORDER).join("")}</w:tblBorders></w:tblPr>` +
+    `<w:tblGrid><w:gridCol w:w="3200"/><w:gridCol w:w="5800"/></w:tblGrid>${rows}</w:tbl>` +
+    para(colored(PHOTO_SIZE_NOTE, "555555"), 0)
+  );
+}
+
 export async function buildIForm(template: Buffer, d: IFormData): Promise<Buffer> {
   const zip = await JSZip.loadAsync(template);
   const docFile = zip.file("word/document.xml");
@@ -112,6 +142,11 @@ export async function buildIForm(template: Buffer, d: IFormData): Promise<Buffer
   // The owner asked for every filled form to say it is a draft until the official blank form is supplied (docs/10 D-44).
   if (!out.includes("<w:body>")) throw new Error("I-Form template: document body not found");
   out = out.replace("<w:body>", () => `<w:body>${draftBanner()}`);
+  if (d.extra && d.extra.length > 0) {
+    const at = out.lastIndexOf("<w:sectPr");
+    const block = para("", 120) + supplementaryXml(d.extra) + para("", 0);   // a paragraph after a table is required by Word
+    out = at >= 0 ? out.slice(0, at) + block + out.slice(at) : out.replace("</w:body>", () => `${block}</w:body>`);
+  }
   zip.file("word/document.xml", out);
 
   if (d.photo) {

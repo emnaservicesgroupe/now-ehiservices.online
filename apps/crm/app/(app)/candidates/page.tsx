@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Alert, Button, Card, EmptyState, Input, Select, Skeleton, StatusChip, cn } from "@globe-bridge/ui";
-import { CheckSquare, FileText, Share2, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
+import { CheckSquare, FileDown, FileText, Share2, LayoutGrid, Plus, Rows3, Search } from "lucide-react";
 import { fmt } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -14,6 +14,7 @@ import { passportState, type Candidate, type CandidatePage, type Sex } from "@/l
 import { STATUS_TONE, type ApplicationStatus } from "@/lib/applications";
 import { CandidateAvatar } from "@/components/candidate-avatar";
 import { ShareForm } from "@/components/share-form";
+import { ExportPanel } from "@/components/export-panel";
 import { DESTINATION_CODES, NATIONALITIES } from "@/components/candidate-fields";
 import { readList, rememberList } from "@/lib/list-return";
 
@@ -34,6 +35,7 @@ function CandidatesView() {
   const destination = sp.get("destinationCountry") ?? "";
   const profession = sp.get("profession") ?? "";
   const passport = sp.get("passport") ?? "";
+  const created = /^\d{1,3}$/.test(sp.get("createdWithinDays") ?? "") ? sp.get("createdWithinDays")! : "";
   const [qInput, setQInput] = useState(q);
   const [profInput, setProfInput] = useState(profession);
   const [items, setItems] = useState<CandidatePage["items"]>([]);
@@ -46,6 +48,7 @@ function CandidatesView() {
   // Choosing candidates for a company report (and, later, for sending to an employer). Kept in the order chosen.
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<{ id: string; name: string }[]>([]);
+  const [exporting, setExporting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [reportFor, setReportFor] = useState("");
   const isPicked = (id: string) => picked.some((p) => p.id === id);
@@ -74,7 +77,7 @@ function CandidatesView() {
     const my = ++seq.current;
     setLoading(true); setError(null);
     try {
-      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(nationality ? { nationality } : {}), ...(destination ? { destinationCountry: destination } : {}), ...(profession ? { profession } : {}), ...(passport ? { passport } : {}), ...(after ? { cursor: after } : {}) });
+      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(created ? { createdWithinDays: created } : {}), ...(nationality ? { nationality } : {}), ...(destination ? { destinationCountry: destination } : {}), ...(profession ? { profession } : {}), ...(passport ? { passport } : {}), ...(after ? { cursor: after } : {}) });
       let page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
       if (my !== seq.current) return; // a newer request superseded this one
       let rows = page.items;
@@ -94,7 +97,7 @@ function CandidatesView() {
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [sex, q, appStatus, nationality, destination, profession, passport, t]);
+  }, [sex, q, appStatus, nationality, destination, profession, passport, created, t]);
 
   useEffect(() => { void load(null); }, [load]);
   useEffect(() => { setQInput(q); }, [q]);
@@ -109,7 +112,7 @@ function CandidatesView() {
   // Opening a file remembers this list for "Back to results" and previous/next on the file.
   const remember = () => rememberList({ url: currentUrl, ids: items.map((c) => c.id), loaded: items.length, scrollY: window.scrollY });
   const withCount = (label: string, n: number | undefined) => (sexCounts && n !== undefined ? `${label} (${n})` : label);
-  const filtered = Boolean(sex || q || appStatus || nationality || destination || profession || passport);
+  const filtered = Boolean(sex || q || appStatus || nationality || destination || profession || passport || created);
   const byName = (codes: readonly string[]) => [...codes].sort((a, b) => (t.person.countries[a] ?? a).localeCompare(t.person.countries[b] ?? b));
   const passportChip = (c: Candidate) => {
     const st = passportState(c.passportExpiry);
@@ -163,6 +166,7 @@ function CandidatesView() {
           {showApps && (
             <Select aria-label={t.rec.filterStatus} value={appStatus} onChange={(e) => setParam("applicationStatus", e.target.value)} className="sm:w-60">
               <option value="">{t.rec.filterStatus}: {t.rec.allStatuses}</option>
+              <option value="any">{t.dashx.withApplication}</option>
               <option value="none">{t.rec.noEmployerStatus}</option>
               {STATUSES.map((s) => <option key={s} value={s}>{t.rec.statuses[s]}</option>)}
             </Select>
@@ -184,6 +188,7 @@ function CandidatesView() {
           </Select>
           <Input aria-label={t.cand.filterProfession} placeholder={t.cand.filterProfession} maxLength={120} value={profInput} onChange={(e) => setProfInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setParams({ q: qInput.trim(), profession: profInput.trim() }); } }} />
+          {created && <StatusChip tone="info">{f(t.dashx.createdChip, { n: created })}</StatusChip>}
           {filtered && <Button type="button" variant="secondary" onClick={() => { setQInput(""); setProfInput(""); router.replace(path); }}>{t.cand.clearFilters}</Button>}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -214,7 +219,13 @@ function CandidatesView() {
               <Share2 className="size-4" aria-hidden />{t.sh.share}
             </Button>
           )}
+          {can("candidate:export") && !exporting && (
+            <Button type="button" variant="secondary" disabled={picked.length === 0} onClick={() => setExporting(true)} data-testid="export-open">
+              <FileDown className="size-4" aria-hidden />{t.exp.open}
+            </Button>
+          )}
           {picked.length > 0 && <Button type="button" variant="ghost" onClick={() => setPicked([])}>{t.pt.clear}</Button>}
+          {exporting && picked.length > 0 && <ExportPanel candidateIds={picked.map((p) => p.id)} onClose={() => setExporting(false)} />}
           {sharing && picked.length > 0 && picked.length <= 20 && <ShareForm candidateIds={picked.map((p) => p.id)} onDone={() => setSharing(false)} />}
           {picked.length > 20 && <p className="w-full text-xs text-amber-800">{fmt(t.pt.selectMax, { n: 20 })}</p>}
         </Card>

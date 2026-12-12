@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseFlexibleDate } from "@globe-bridge/normalize";
 import { APPLICATION_STATUSES } from "@globe-bridge/workflows";
 import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
@@ -16,17 +17,18 @@ const Name = z.string().trim().min(1).max(120);
 
 const PersonName = z.string().trim().min(1).max(120);
 /** A real calendar date, not in the future and not absurdly old. Compared as plain strings/dates: no time-zone arithmetic. */
-const DateOfBirth = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+const flexDate = (v: unknown) => (typeof v === "string" ? parseFlexibleDate(v) ?? v : v);
+const DateOfBirth = z.preprocess(flexDate, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
   const d = new Date(`${v}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
   return v >= "1900-01-01" && v <= new Date().toISOString().slice(0, 10);
-}, "must be a real date between 1900-01-01 and today");
+}, "must be a real date between 1900-01-01 and today"));
 const Country2 = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "two-letter country code");
 /** The expiry printed on the passport: a real date, 1950 .. 2100. It may already be in the past (that is what the "expired" filter finds). */
-const PassportExpiry = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
+const PassportExpiry = z.preprocess(flexDate, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
   const d = new Date(`${v}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && v >= "1950-01-01" && v <= "2100-12-31";
-}, "must be a real date between 1950-01-01 and 2100-12-31");
+}, "must be a real date between 1950-01-01 and 2100-12-31"));
 const Profession = z.string().trim().min(1).max(120);
 const details = {
   dateOfBirth: DateOfBirth, fatherGivenNames: PersonName, fatherFamilyName: PersonName,
@@ -58,13 +60,15 @@ const listQuery = z.strictObject({
   sex: Sex.optional(),
   q: z.string().trim().min(1).max(100).optional(),
   /** Filter by the status of ANY of the candidate's employer applications, or "none" = never submitted to an employer. */
-  applicationStatus: z.enum([...APPLICATION_STATUSES, "none"]).optional(),
+  applicationStatus: z.enum([...APPLICATION_STATUSES, "none", "any"]).optional(),
   nationality: Country2.optional(),
   destinationCountry: Country2.optional(),
   /** Words in the profession (contains, case-insensitive). */
   profession: z.string().trim().min(1).max(120).optional(),
   /** expired = the printed date has passed; soon = it passes within 7 months (the first alert threshold); missing = no date recorded. */
   passport: z.enum(["expired", "soon", "missing"]).optional(),
+  /** Added in the last N days (the dashboard's "New candidates"). */
+  createdWithinDays: z.coerce.number().int().min(1).max(365).optional(),
 });
 const idParam = z.strictObject({ id: z.uuid() });
 const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
@@ -138,8 +142,10 @@ export function registerCandidateRoutes(
       const where = ["archived_at IS NULL"];
       const params: unknown[] = [];
       const p = (v: unknown) => { params.push(v); return `$${params.length}`; };
-      if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
+      if (q.applicationStatus === "any") where.push("EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
+      else if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
       else if (q.applicationStatus) where.push(`EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id AND fa.status = ${p(q.applicationStatus)})`);
+      if (q.createdWithinDays) where.push(`created_at >= now() - make_interval(days => ${p(q.createdWithinDays)})`);
       if (q.nationality) where.push(`nationality = ${p(q.nationality)}`);
       if (q.destinationCountry) where.push(`destination_country = ${p(q.destinationCountry)}`);
       if (q.profession) where.push(`profession ILIKE ${p(`%${escapeLike(q.profession)}%`)} ESCAPE '\\'`);

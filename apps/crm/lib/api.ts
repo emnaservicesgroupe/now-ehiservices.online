@@ -97,6 +97,14 @@ export async function apiBlob(path: string): Promise<{ blob: Blob; filename: str
   return { blob: await res.blob(), filename: m?.[1] ?? null };
 }
 
+/** A POST whose answer is a file (an export). Also returns how many picked records the server left out. */
+export async function apiPostBlob(path: string, body: unknown): Promise<{ blob: Blob; filename: string | null; skipped: number }> {
+  const res = await authed(path, () => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+  if (!res.ok) throw await toError(res);
+  const m = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "");
+  return { blob: await res.blob(), filename: m?.[1] ?? null, skipped: Number(res.headers.get("x-gb-skipped") ?? 0) };
+}
+
 /** Upload a file as-is (raw bytes, not multipart/base64). */
 export async function apiUpload<T>(path: string, file: File, contentType: string = file.type): Promise<T> {
   const res = await authed(path, () => ({ method: "POST", headers: { "content-type": contentType }, body: file }));

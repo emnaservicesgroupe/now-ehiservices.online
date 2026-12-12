@@ -36,7 +36,7 @@ const docPatch = z.strictObject({
 const docAction = z.strictObject({ version, action: z.enum(["submit", "return", "approve", "post", "discard", "void"]), reason: z.string().trim().max(500).optional() });
 const docList = z.strictObject({
   legalEntityId: z.uuid(), side: z.enum(["receivable", "payable"]).optional(), kind: docKind.optional(),
-  status: z.enum(["draft", "submitted", "approved", "posted", "voided", "discarded", "open", "unpaid"]).optional(),
+  status: z.enum(["draft", "submitted", "approved", "posted", "voided", "discarded", "open", "unpaid", "overdue"]).optional(),
   partyKind: partyKind.optional(), partyId: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 const fromPriceBody = z.strictObject({ applicationId: z.uuid(), side: z.enum(["sale", "cost"]), accountId: z.uuid().optional(), date: day.optional() });
@@ -48,6 +48,9 @@ const paymentAction = z.strictObject({ version, action: z.enum(["confirm", "disc
 const paymentList = z.strictObject({
   legalEntityId: z.uuid(), side: z.enum(["receivable", "payable"]).optional(), status: z.enum(["recorded", "confirmed", "reversed", "discarded"]).optional(),
   partyKind: partyKind.optional(), partyId: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(200).default(100),
+  // The dashboard's "collected / paid today, this week, this month, this year" numbers open this exact list: confirmed payments of that
+  // direction, dated in that period on the Europe/Tirane calendar (weeks run Monday to Sunday).
+  direction: z.enum(["received", "paid"]).optional(), period: z.enum(["today", "week", "month", "year"]).optional(),
 });
 const allocationBody = z.strictObject({ paymentId: z.uuid(), documentId: z.uuid(), amount });
 const reverseAllocation = z.strictObject({ reason: z.string().trim().min(3).max(500) });
@@ -176,6 +179,7 @@ export function registerFinanceRoutes(app: FastifyInstance, deps: { appPool: Poo
       if (q.partyId) add("d.party_id = ?", q.partyId);
       if (q.status === "open") w += " AND d.status IN ('draft','submitted','approved')";
       else if (q.status === "unpaid") w += " AND d.status = 'posted' AND d.credit_for IS NULL AND gb.finance_doc_open(d.id) > 0";
+      else if (q.status === "overdue") w += " AND d.status = 'posted' AND d.credit_for IS NULL AND d.kind IN ('sales_invoice','supplier_bill') AND d.due_date < (now() AT TIME ZONE 'Europe/Tirane')::date AND gb.finance_doc_open(d.id) > 0";
       else if (q.status) add("d.status = ?", q.status);
       else w += " AND d.status <> 'discarded'";
       params.push(q.limit);
@@ -240,7 +244,11 @@ export function registerFinanceRoutes(app: FastifyInstance, deps: { appPool: Poo
       if (q.side) add("p.side = ?", q.side);
       if (q.partyKind) add("p.party_kind = ?", q.partyKind);
       if (q.partyId) add("p.party_id = ?", q.partyId);
-      if (q.status) add("p.status = ?", q.status);
+      if (q.direction) add("p.direction = ?", q.direction);
+      if (q.period) {
+        const from = { today: "t.today", week: "date_trunc('week', t.today)::date", month: "date_trunc('month', t.today)::date", year: "date_trunc('year', t.today)::date" }[q.period];
+        w += ` AND p.status = 'confirmed' AND p.pay_date >= (SELECT ${from} FROM (SELECT (now() AT TIME ZONE 'Europe/Tirane')::date AS today) t) AND p.pay_date <= (now() AT TIME ZONE 'Europe/Tirane')::date`;
+      } else if (q.status) add("p.status = ?", q.status);
       else w += " AND p.status <> 'discarded'";
       params.push(q.limit);
       const rows = (await db.query(`SELECT ${PCOLS} FROM payments p WHERE ${w}

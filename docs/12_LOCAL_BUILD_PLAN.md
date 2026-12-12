@@ -17,17 +17,17 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 | Prompt phase | State here | Next local step |
 |---|---|---|
 | A — safe sharing with employers (cancel mid-send, withdrawn consent, hidden name/phone/e-mail everywhere) | **Done for links; two gaps found and fixed (0035).** Safety suite added. Not applicable yet: queued e-mail (no mail adapter). **Not built: consent withdrawal (D-45)** | Decide D-45; when a mail adapter exists, add the queued-message cases |
-| B — AI candidate intake (OCR, review screen, no overwriting human text) | Not started (INT-01…05) | Intake service with a mock provider first; real providers only with owner consent per document type |
-| C — public application form (draft, server-side completeness, passport as PDF, dynamic checklist per job and country) | **Slice C1 built** (WEB-03): draft → submit flow on the public site, server re-checks every required field and document, passport = PDF only, files land in the staff inbox. **C2 not built**: turning an application into a candidate (data, documents, photo thumbnail) when staff press *Approve and create candidate*; the checklist is a fixed default per route, not yet the admin-managed one from 0030; no e-mail OTP (no mail adapter, D-27) | Draft → submit flow, with the server rechecking every required field and document |
+| B — AI candidate intake (OCR, review screen, no overwriting human text) | **Partly built, locally.** A deterministic passport-zone (MRZ) reader checks every check digit, compares with the file and offers to fill **only empty fields**; it writes nothing itself and never replaces what a person entered (`packages/workflows/src/mrz.ts`, `apps/api/src/intake.ts`). **Blocked:** reading a photo or a birth certificate needs an OCR engine (none installed) or an external provider (owner consent) | Install a local OCR engine, or approve a provider per document type |
+| C — public application form (draft, server-side completeness, passport as PDF, dynamic checklist per job and country) | **C1 and C2 built:** draft → submit, server re-checks every field and document, passport = scanned PDF; approving creates the candidate with its details, files and photo. The checklist is fixed per route, not managed per job and country; no e-mail OTP (no mail sender) | Owner-managed checklists; OTP once a mail provider exists |
 | D — Albania I-Form | Filled from the owner's own template, tested (FRM-01). **Marked `DRAFT – NOT OFFICIAL FORM`** (D-44, decided) | Replace the label only when the official blank form is supplied and approved |
-| E — jobs and offers on the website | Jobs, public job pages and apply link exist (JOB-00, WEB-02) | Add the Draft → Review → Approved → Published → Closed → Archived lifecycle and the tailor / women-only-when-the-employer-states rule |
+| E — jobs and offers on the website | **Built:** Draft → Review → Approved → Published → Paused/Closed → Archived; a second person with `job:approve` approves; a live job's text is locked until paused; tailor/seamstress is one category with no sex rule; a women-only/men-only rule is stored only with the employer's own statement (0042) | — |
 | F — agencies, recruitment companies, employers | Agencies, recruiters, per-deal prices exist (0018, 0026, 0027) | Check the three entities stay separate; sub-agency tree is not built |
 | G — staff, roles, salaries, expenses | Team access, spending, salaries exist (0029, 0032) | Payroll runs, advances, commissions, attendance (PAY-01, ATT-01) |
-| H — pick 10 or 20 candidates, company report, export centre | Bulk share and a printable company report exist (DOC-05, DOC-07) | Export centre with per-field choices and real removal of hidden data from files |
-| I — portals (employer, agency, candidate) | Employer portal and no-login tracking page exist (0033, 0034) | Candidate sign-in portal with file number |
-| J — AI agent and MCP | Not started | Read-only local MCP with a few tools, per-request permission check, no tunnel |
-| K — dashboard (greeting, world clocks, drill-down) | Real counts that open the same lists exist (DASH-01); clocks not started (DASH-02) | Greeting, owner-chosen clocks with daylight saving |
-| L — chat and contact | Internal chat not started (COM-05). **Public contact details are now on the site** | Internal chat with scoped members and scanned attachments |
+| H — pick 10 or 20 candidates, company report, export centre | **Built:** bulk share (up to 20), printable company report with photos and no contact details, CSV/Excel export with chosen columns, hidden fields absent (not blank) and spreadsheet-formula protection | PDF packages |
+| I — portals (employer, agency, candidate) | **All three built:** employer link portal (0033), agency portal (0032), no-login tracking page (0034) and the candidate portal with file number + access code (0043) | Access codes are handed over by staff (no mail sender) |
+| J — AI agent and MCP | **Built:** deterministic alerts under the signed-in person's own rights, a read-only local MCP server (stdio only, no tunnel) and an Ask-AI screen with a mock provider (0039) | A real provider only with the owner's consent |
+| K — dashboard (greeting, world clocks, drill-down) | **Built:** greeting, owner-chosen clocks by IANA zone (summer time follows the zone), every number opens the list it was counted from (0038) | — |
+| L — chat and contact | **Internal chat built (0044):** direct and group, scanned attachments, read receipts, search, visibility by membership only (not even the owner reads a conversation they are not in). Public contact details are on the site | Group rules beyond `chat:group` |
 
 ## Phase A results (sharing with employers, 2026-12-11)
 
@@ -50,13 +50,13 @@ Not covered, and why: messages waiting in a queue (no mail adapter yet, D-27) an
 - **Domains:** the prompt names `crm.` and `demo.globebridgesolutions.cloud` as **live** systems. This repository does not touch them. D-35 (which domain is the public site, which is the CRM) stays open.
 - **Still not supplied:** company address and registration number (rest of D-36), the e-mail provider (D-37), the official blank I-Form, the agreement texts.
 
-## Proposed order (each slice local, tested, its own pull request)
+## Status on 2026-12-12 (autonomous local build)
 
-1. ~~Sharing regression suite (phase A)~~ — done, see "Phase A results"; consent withdrawal waits on D-45.
-2. ~~Public application form with server-side completeness (phase C)~~ — slice C1 done (see WEB-03); **C2 next**: approving an application creates the candidate with its data and files.
-3. Dashboard greeting and world clocks (phase K).
-4. Internal chat (phase L).
-5. AI intake with a mock provider, then the read-only local MCP (phases B and J).
-6. Payroll, advances, commissions, attendance (phase G).
+Phases A, C, D, E, H, I, J, K and L are built and tested locally; B is built for the typed passport zone only (OCR blocked); G (payroll runs, advances, commissions, attendance) is not built. The evidence is in `docs/delivery/ACCEPTANCE_MATRIX_AR.md`, the test counts in `docs/delivery/TEST_RESULTS.md`, and what needs the owner in `docs/delivery/OWNER_APPROVAL_REQUIRED.md`.
 
-Acceptance is the prompt's list of 20 scenarios; each is ticked in `docs/11_IMPLEMENTATION_STATUS.md` only when its test passes.
+## Order that remains (each slice local and tested)
+
+1. Phase G: payroll runs, advances, commissions, attendance — needs the owner's calculation rules.
+2. OCR for passport photos and birth certificates — needs a local engine or the owner's consent for a provider.
+3. Candidate consent record for sharing (D-45) — needs the owner's decision on where consent is taken.
+4. After the owner has tested locally and says so: hosting (separate, explicit approval).

@@ -141,7 +141,8 @@ export function registerInterviewRoutes(app: FastifyInstance, deps: { appPool: P
         ? "WHERE i.state IN ('proposed','confirmed','reschedule_requested') AND i.starts_at + make_interval(mins => i.duration_min) > now()"
         : "";
       const rows = (await db.query(`SELECT ${ICOLS} ${IFROM} ${w} ORDER BY i.starts_at, i.id LIMIT $1`, [q.limit])).rows;
-      return { items: rows.map(toInterview) };
+      const total = Number((await db.query(`SELECT count(*) AS n ${IFROM} ${w}`)).rows[0].n);   // the same filter and the same row security as the list
+      return { items: rows.map(toInterview), total };
     });
   });
 

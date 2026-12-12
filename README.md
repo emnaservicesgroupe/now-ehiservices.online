@@ -18,16 +18,20 @@
 | 08 | [Testing strategy](docs/08_TESTING_STRATEGY.md) | Pyramid, acceptance scenarios A1–A11, finance regression pack |
 | 09 | [Deployment guide](docs/09_DEPLOYMENT_GUIDE.md) | Verified Hostinger facts, Docker + Traefik LB, release, backup/restore |
 | 10 | [Open decisions](docs/10_OPEN_DECISIONS.md) | What the owner must decide/provide, with proposed defaults |
-| 11 | [Requirements matrix & status](docs/11_IMPLEMENTATION_STATUS.md) | Every requirement → phase → test → status (all *Not Started*) |
+| 11 | [Requirements matrix & status](docs/11_IMPLEMENTATION_STATUS.md) | Every requirement → phase → test → status |
+| 12 | [Local build plan](docs/12_LOCAL_BUILD_PLAN.md) | The owner's local prompt against what is built |
+| — | [Local delivery pack](docs/delivery) | Report, acceptance matrix, security findings, test results, runbook, decisions log, what needs the owner |
 
 ## What is built and verified (see [`docs/11`](docs/11_IMPLEMENTATION_STATUS.md) for the exact status of every requirement)
 
 | Area | Where | Verified by |
 |---|---|---|
-| Money, permissions, RLS database, auth + sessions + MFA, candidates, employers + employer applications (status machine, history, primary), job orders + public job list, candidate photo + Albania I-Form download, website-inquiry API, public application form API (drafts, files, server-side completeness), candidate documents | `packages/*`, `apps/api` | 341 automated tests on a real PostgreSQL (`pnpm test`) |
-| Staff CRM (AR/EN, RTL, responsive): login, forced MFA, dashboard, candidates, employers, employer applications with colour-coded statuses and history, jobs, duplicate review and reversible merge, calendar with reminders, owner-only reassignment with history, back to results with previous/next, website inbox with Inside Albania routing and approval, employer requests with one active reservation per candidate, interviews and employer documents, partner agencies with follow-ups, partner price rules with a saved price per application, double-entry ledger with approval, posting, reversal and trial balance, invoices, credit notes, supplier bills and payments with allocation | `apps/crm` | 220-check real-browser suite incl. accessibility (`pnpm e2e`) |
+| Money, permissions, RLS database, auth + sessions + MFA, candidates, employers + employer applications (status machine, history, primary), job orders + public job list, candidate photo + Albania I-Form download, website-inquiry API, public application form API (drafts, files, server-side completeness), candidate documents | `packages/*`, `apps/api` | 346 automated tests on a real PostgreSQL (`pnpm test`) |
+| Staff CRM (AR/EN, RTL, responsive): login, forced MFA, dashboard, candidates, employers, employer applications with colour-coded statuses and history, jobs, duplicate review and reversible merge, calendar with reminders, owner-only reassignment with history, back to results with previous/next, website inbox with Inside Albania routing and approval, employer requests with one active reservation per candidate, interviews and employer documents, partner agencies with follow-ups, partner price rules with a saved price per application, double-entry ledger with approval, posting, reversal and trial balance, invoices, credit notes, supplier bills and payments with allocation | `apps/crm` | 223-check real-browser suite incl. accessibility (`pnpm e2e`) |
 | Public website (AR/EN, RTL, static, SEO) with a working contact form and a step-by-step application form (saved draft, files, server-side checks) → CRM inbox | `apps/web` | same suite |
 | Docker images, Traefik load balancer, hardened Compose stack | [`infrastructure/docker/`](infrastructure/docker) | bundles run natively in production mode (`pnpm verify:bundle`); Compose security properties asserted (`pnpm verify:compose`). **Images themselves not yet built — no Docker daemon in the authoring sandbox.** |
+
+**Local delivery (2026-12-12):** 453 unit/API/database tests and 252 browser checks pass on a real PostgreSQL; nothing is deployed. Start with [`docs/delivery/LOCAL_IMPLEMENTATION_REPORT_AR.md`](docs/delivery/LOCAL_IMPLEMENTATION_REPORT_AR.md) and [`docs/delivery/LOCAL_RUNBOOK_AR.md`](docs/delivery/LOCAL_RUNBOOK_AR.md).
 
 Run everything locally: `pnpm install && pnpm build:apps && TEST_DATABASE_URL=<superuser url> pnpm e2e` (see [`docs/09`](docs/09_DEPLOYMENT_GUIDE.md) for deployment).
 

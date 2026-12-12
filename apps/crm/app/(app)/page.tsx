@@ -8,12 +8,18 @@ import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import { LogoEditor } from "@/components/logo";
+import { WorldClocks } from "@/components/world-clocks";
+import { OpsCounters } from "@/components/ops-counters";
+import { FinanceBlock } from "@/components/finance-block";
+import { firstName, greetingPeriod } from "@/lib/clocks";
 import type { CandidatePage } from "@/lib/candidates";
 import type { EmployerSummary } from "@/lib/applications";
 
 export default function Dashboard() {
-  const { t, date, f } = useI18n();
+  const { t, date, f, locale } = useI18n();
   const { state, can } = useAuth();
+  const [hour, setHour] = useState<number | null>(null);
+  useEffect(() => { setHour(new Date().getHours()); const id = setInterval(() => setHour(new Date().getHours()), 60_000); return () => clearInterval(id); }, []);
   const isOwner = state.status === "authed" && state.me.isOwner;
   const [entities, setEntities] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => { if (isOwner) api<{ items: { id: string; name: string }[] }>("/api/v1/reference/entities").then((r) => setEntities(r.items)).catch(() => setEntities([])); }, [isOwner]);
@@ -45,6 +51,10 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
+          <p className="text-sm font-medium text-gold-700" data-testid="brand-line">{t.dashx.brand}</p>
+          {hour !== null && state.status === "authed" && (
+            <p className="mt-1 text-lg text-slate-800" data-testid="greeting">{t.dashx.greetings[greetingPeriod(hour)]}{locale === "ar" ? "،" : ","} {firstName(state.me.displayName)}</p>
+          )}
           <h1 className="text-2xl font-semibold text-navy-900">{t.dash.title}</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">{t.dash.subtitle}</p>
         </div>
@@ -52,6 +62,10 @@ export default function Dashboard() {
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
+
+      <WorldClocks />
+      <OpsCounters />
+      <FinanceBlock />
 
       <section aria-label={t.dash.title} className="grid gap-4 sm:grid-cols-3">
         <StatCard label={t.dash.total} value={data?.all.total} loading={!data && !error} hint={t.dash.unitHint} href="/candidates" />

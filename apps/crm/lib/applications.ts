@@ -44,11 +44,15 @@ export const ACCEPTED_OR_LATER: ReadonlySet<string> = WF_ACCEPTED;
 export const newKey = () => crypto.randomUUID();
 
 export type JobStatus = "draft" | "published" | "paused" | "filled" | "expired";
+export type ApprovalState = "draft" | "in_review" | "approved";
+export const APPROVAL_STATES: readonly ApprovalState[] = ["draft", "in_review", "approved"];
 export const JOB_STATUSES: readonly JobStatus[] = ["draft", "published", "paused", "filled", "expired"];
 export type Job = {
   id: string; employerId: string; employerName: string | null; title: string; titleAr: string | null; country: string; city: string | null;
   positions: number; salaryMin: number | null; salaryMax: number | null; currency: string | null; grossNet: "gross" | "net" | null;
   hoursPerWeek: number | null; accommodation: boolean | null; meals: boolean | null; eligibility: "inside" | "outside" | "both";
   deadline: string | null; description: string | null; publicationStatus: JobStatus; publishedAt: string | null; salaryPublic: boolean;
+  category: string | null; genderRequirement: "any" | "female" | "male"; genderStatement: string | null;
+  approvalState: ApprovalState; approvedAt: string | null; reviewNote: string | null;
   applicationCount?: number; version: number;
 };

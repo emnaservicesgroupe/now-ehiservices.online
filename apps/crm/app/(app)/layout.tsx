@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound, BellRing, MessageSquare } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
+import { fmt } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useLogo } from "@/components/logo";
 
@@ -27,10 +28,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const companyLogo = useLogo("entity", entityId);
   // Agency accounts see a banner: they only reach their own agency's candidates.
   const [agency, setAgency] = useState<{ id: string; name: string } | null>(null);
+  const [chatUnread, setChatUnread] = useState(0);
   useEffect(() => {
     if (!authed) return;
     api<{ agency: { id: string; name: string } | null }>("/api/v1/me/agency").then((r) => setAgency(r.agency)).catch(() => setAgency(null));
   }, [authed]);
+  // Unread chat messages for the menu badge: a light poll plus an instant refresh when the chat page marks something read or sends.
+  const canChat = authed && can("chat:use");
+  useEffect(() => {
+    if (!canChat) return;
+    let live = true;
+    const load = () => api<{ unread: number }>("/api/v1/chat/unread").then((r) => { if (live) setChatUnread(r.unread); }).catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 15_000);
+    window.addEventListener("gb-chat-changed", load);
+    return () => { live = false; window.clearInterval(timer); window.removeEventListener("gb-chat-changed", load); };
+  }, [canChat]);
   useEffect(() => {
     if (state.status === "anon") router.replace("/login");
     // Server enforces this too (403 auth.mfa_enrollment_required); redirecting is just the friendly path.
@@ -50,6 +63,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const items = gated ? [] : [
     { href: "/", label: t.nav.dashboard, icon: LayoutDashboard, group: t.nav.groupOverview, show: true },
     { href: "/calendar", label: t.nav.calendar, icon: CalendarDays, group: t.nav.groupOverview, show: true },
+    { href: "/alerts", label: t.nav.alerts, icon: BellRing, group: t.nav.groupOverview, show: true },
+    { href: "/chat", label: t.nav.chat, icon: MessageSquare, group: t.nav.groupOverview, show: can("chat:use") },
     { href: "/candidates", label: t.nav.candidates, icon: Users, group: t.nav.groupRecruitment, show: can("candidate:view") },
     { href: "/employers", label: t.nav.employers, icon: Building2, group: t.nav.groupRecruitment, show: can("employer:view") },
     { href: "/jobs", label: t.nav.jobs, icon: Briefcase, group: t.nav.groupRecruitment, show: can("job:view") },
@@ -84,6 +99,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <Link href={href} aria-current={active ? "page" : undefined}
                     className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors", active ? "bg-white/15 text-white" : "text-navy-100 hover:bg-white/10 hover:text-white")}>
                     <Icon className="size-5 shrink-0" aria-hidden />{label}
+                    {href === "/chat" && chatUnread > 0 && <span className="ms-auto rounded-full bg-gold-500 px-2 py-0.5 text-xs font-semibold text-navy-950" data-testid="chat-unread" aria-label={fmt(t.chat.unreadLabel, { n: String(chatUnread) })}>{chatUnread}</span>}
                   </Link>
                 </li>
               );

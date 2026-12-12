@@ -681,18 +681,37 @@ try {
   await alice.getByLabel(/^Positions/).fill("3");
   await alice.getByLabel(/^Salary from/).fill("2400");
   await alice.getByLabel(/^Salary to/).fill("1800");
-  await alice.getByLabel(/^Publication/).selectOption("published");
+  // a new job is a draft for staff: "Open" is not even offered until a second person has approved it
+  assert.deepEqual(await alice.getByLabel(/^Publication/).locator("option").allTextContents(), ["Draft"], "staff can only create a draft");
+  await alice.getByLabel(/^Category|^Trade \/ category/).selectOption("welder");
   await alice.getByRole("button", { name: "Create job" }).click();
   await alice.getByRole("alert").first().waitFor(); // minimum above maximum
   await alice.getByLabel(/^Salary to/).fill("2800");
   await alice.getByRole("button", { name: "Create job" }).dblclick();
   await alice.getByText("Job created.").waitFor();
   const jobRow = alice.getByTestId("job").filter({ hasText: "Forklift driver" });
-  await jobRow.getByText("Open", { exact: true }).waitFor();
+  await jobRow.getByText("Draft", { exact: true }).first().waitFor();
   assert.equal(await alice.getByTestId("job").count(), 1, "a double click creates the job once");
+  // the review flow: Alice sends it, Bob (job:approve) approves it, only then can Alice open it
+  await jobRow.getByRole("button", { name: /^Send for review/ }).click();
+  await jobRow.getByText("In review", { exact: true }).waitFor();
+  await bob.goto(`${BASE}/jobs`);
+  const bobRow = bob.getByTestId("job").filter({ hasText: "Forklift driver" });
+  await bobRow.waitFor();
+  assert.equal(await bobRow.getByRole("button", { name: /^Approve/ }).count(), 1, "the second person sees the Approve button");
+  await bobRow.getByRole("button", { name: /^Approve/ }).click();
+  await bobRow.getByText("Approved", { exact: true }).waitFor();
+  await alice.reload();
+  const jobRow2 = alice.getByTestId("job").filter({ hasText: "Forklift driver" });
+  await jobRow2.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(await jobRow2.getByRole("button", { name: /^Approve/ }).count(), 0, "the writer has no Approve button");
+  await jobRow2.getByRole("button", { name: /^Edit/ }).click();
+  await jobRow2.getByLabel(/^Publication/).selectOption("published");
+  await jobRow2.getByRole("button", { name: "Save changes" }).click();
+  await jobRow2.getByText("Open", { exact: true }).waitFor();
   await alice.screenshot({ path: `${shotDir}/16-jobs.png`, fullPage: true });
   await a11y(alice, "jobs (EN)");
-  ok("a job order is created for an employer and published (salary range validated, double-click safe)");
+  ok("a job order is written, reviewed by a second person, approved and only then published (salary range validated, double-click safe)");
 
   const pubCard = w.getByTestId("public-job").filter({ hasText: "Forklift driver" });
   await w.goto(`${WEB}/en/jobs`);
@@ -1686,6 +1705,65 @@ try {
   await a11y(alice, "order documents");
   ok("each request shows received and missing documents; videos are ticked by hand and a WhatsApp reminder opens with the list and is logged");
 
+  // ------------------------------------------------------------------ CANDIDATE PORTAL: file number + access code, status, upload, staff accept
+  const pCard = alice.getByTestId("cportal-card");
+  await pCard.scrollIntoViewIfNeeded();
+  await pCard.getByTestId("cportal-state").getByText("No access yet.").waitFor();
+  await pCard.getByTestId("cportal-create").click();
+  const pFileNo = ((await pCard.getByTestId("cportal-fileno").textContent()) ?? "").trim();
+  const pCode = ((await pCard.getByTestId("cportal-code").textContent()) ?? "").trim();
+  assert.match(pCode, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/, "the access code is readable and shown once");
+  await pCard.getByTestId("cportal-state").getByText(/Access active until/).waitFor();
+  await pCard.screenshot({ path: `${shotDir}/80-portal-staff-card.png` });
+
+  const pCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pg = await pCtx.newPage();
+  await pg.goto(`${BASE}/portal`);
+  await pg.getByTestId("cportal-signin").waitFor();
+  await a11y(pg, "candidate portal sign-in (EN)");
+  await pg.getByRole("button", { name: "العربية" }).click();
+  await pg.getByRole("heading", { name: "بوابتك لدى Globe Bridge" }).waitFor();
+  assert.equal(await pg.locator("html").getAttribute("dir"), "rtl", "the portal switches to right-to-left in Arabic");
+  await a11y(pg, "candidate portal sign-in (AR, RTL)");
+  await pg.getByRole("button", { name: "English" }).click();
+  await pg.getByTestId("cportal-signin").waitFor();
+  await pg.getByLabel("File number", { exact: true }).fill(pFileNo);
+  await pg.getByLabel("Access code", { exact: true }).fill("AAAAA-AAAAA");
+  await pg.getByRole("button", { name: "Sign in" }).click();
+  await pg.getByRole("alert").getByText(/file number or the access code is not right/).waitFor();
+  await pg.getByLabel("Access code", { exact: true }).fill(pCode.toLowerCase().replace("-", " "));
+  await pg.getByRole("button", { name: "Sign in" }).click();
+  await pg.getByTestId("cportal-page").waitFor();
+  await pg.getByTestId("track-procedure").waitFor();
+  assert.ok(await pg.getByText(pFileNo).first().isVisible(), "the candidate sees their own file number");
+  await pg.getByLabel("Which document?").selectOption("cv");
+  await pg.getByLabel("File", { exact: true }).setInputFiles({
+    name: "my-cv.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"),
+  });
+  await pg.getByRole("button", { name: "Send", exact: true }).click();
+  await pg.getByText("Received. The office will check it.").waitFor();
+  await pg.getByTestId("cportal-mine").getByText("Waiting for the office").waitFor();
+  const pOverflow = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(pOverflow <= 1, `no horizontal scroll on the portal (mobile), overflow ${pOverflow}px`);
+  await pg.screenshot({ path: `${shotDir}/81-portal-candidate-mobile.png`, fullPage: true });
+  await a11y(pg, "candidate portal (signed in)");
+  ok("the candidate signs in with the file number and code (wrong code refused), sees the file and sends a document that waits for the office");
+
+  await alice.reload();
+  const pCard2 = alice.getByTestId("cportal-card");
+  const pUp = pCard2.getByTestId("cportal-upload").filter({ hasText: "my-cv.pdf" });
+  await pUp.getByText("Waiting for you").waitFor();
+  assert.equal(await alice.getByTestId("documents-panel").getByText("my-cv.pdf").count(), 0, "a portal file is not in the candidate's documents until staff accept it");
+  await pUp.getByRole("button", { name: /^Add to the file/ }).click();
+  await pCard2.getByText("Added to the file as a new version.").waitFor();
+  await pUp.getByText("Accepted").waitFor();
+  await pCard2.screenshot({ path: `${shotDir}/82-portal-staff-accepted.png` });
+  await pg.reload();
+  await pg.getByTestId("cportal-mine").getByText("Accepted").waitFor();
+  await pCtx.close();
+  ok("staff see what the candidate sent, add it to the file as a new version, and the candidate sees it was accepted");
+
   await alice.goto(`${BASE}/missing-documents`);
   const mrow = alice.getByTestId("missing-row").filter({ has: alice.getByTestId("missing-items").getByText(/Introduction video in English/) }).first();
   await mrow.getByText(/Last reminder/).waitFor();
@@ -1985,6 +2063,316 @@ try {
   await a11y(owner, "CRM inquiries with an application panel");
   ok("staff see the application's answers and files in the inbox and can download the passport PDF");
 
+  // approving the application makes the candidate from it (C2): details, files, photo; the I-Form is ready straight away
+  await apCard.getByRole("button", { name: "Approve and create candidate" }).click();
+  await apCard.getByText("Candidate created from the website application.", { exact: false }).waitFor();
+  await apCard.getByText("The photo was added as the candidate's photo.").waitFor();
+  await a11y(owner, "CRM inquiries after approving an application");
+  await apCard.getByRole("link", { name: "Open candidate" }).click();
+  await owner.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
+  await owner.getByLabel("Profession").waitFor();
+  assert.equal(await owner.getByLabel("Profession").inputValue(), "Welder");
+  assert.equal(await owner.getByLabel(/Father's given/).inputValue(), "Ahmed");
+  assert.equal(await owner.getByLabel(/Mother's given/).inputValue(), "Leila");
+  assert.equal(await owner.getByLabel("Date of birth").inputValue(), "1990-05-12");
+  await owner.getByRole("img", { name: /Photo of Samir/ }).first().waitFor();
+  const apDocs = owner.getByTestId("documents-panel");
+  await apDocs.locator("li", { hasText: "Passport (scan)" }).first().waitFor();
+  await apDocs.locator("li", { hasText: "CV" }).first().waitFor();
+  await owner.getByTestId("iform-panel").getByRole("button", { name: "Download I-Form (Word)" }).waitFor();
+  assert.equal(await owner.getByTestId("iform-panel").getByText("Photo", { exact: true }).count(), 0, "nothing is missing for the I-Form");
+  await owner.screenshot({ path: `${shotDir}/74-candidate-from-application.png`, fullPage: true });
+  await a11y(owner, "candidate created from a website application");
+  ok("approving a website application creates the candidate with its details, files and photo; the I-Form is ready");
+
+  // ------------------------------------------------------------------ dashboard: greeting, world clocks, operating counters
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("greeting").waitFor();
+  assert.match(await owner.getByTestId("greeting").innerText(), /^(Good morning|Good afternoon|Good evening), Demo$/);
+  await owner.getByTestId("brand-line").getByText("Globe Bridge Solutions SHPK").waitFor();
+  const wc = owner.getByTestId("world-clocks");
+  for (const z of ["Europe/Tirane", "Africa/Tunis", "America/Toronto", "America/New_York"]) await wc.locator(`[data-zone="${z}"]`).waitFor();
+  const tiraneNow = () => owner.evaluate(() => new Intl.DateTimeFormat("en", { timeZone: "Europe/Tirane", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()));
+  const before = await tiraneNow();
+  const shownTime = await wc.locator('[data-zone="Europe/Tirane"] .tabular-nums').innerText();
+  const after = await tiraneNow();
+  assert.ok(shownTime === before || shownTime === after, `Tirana clock shows ${shownTime}, the browser says ${before}`);
+  await a11y(owner, "dashboard with clocks and counters");
+
+  await wc.getByRole("button", { name: "Edit clocks" }).click();
+  await wc.getByLabel("Time zone").fill("Mars/Olympus");
+  await wc.getByLabel("City name").fill("Mars");
+  await wc.getByRole("button", { name: "Add city" }).click();
+  await wc.getByRole("alert").filter({ hasText: "Choose a time zone from the list." }).waitFor();
+  await wc.getByLabel("Time zone").fill("Europe/Bucharest");
+  await wc.getByLabel("City name").fill("Bucharest");
+  await wc.getByRole("button", { name: "Add city" }).click();
+  await wc.getByRole("button", { name: "Save clocks" }).click();
+  await wc.getByText("Clocks saved.").waitFor();
+  await wc.locator('[data-zone="Europe/Bucharest"]').waitFor();
+  await owner.reload();
+  await owner.getByTestId("world-clocks").locator('[data-zone="Europe/Bucharest"]').waitFor();
+  ok("the owner sees the greeting and the world clocks, matching the browser's own time for each zone, and can add a city (a made-up zone is refused); the choice survives a reload");
+
+  await alice.goto(`${BASE}/`);
+  await alice.getByTestId("world-clocks").locator('[data-zone="Europe/Bucharest"]').waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Edit clocks" }).count(), 0, "staff see the clocks but cannot change them");
+  ok("staff see the owner's clocks and have no edit button");
+
+  await owner.goto(`${BASE}/`);
+  const counterValue = async (key: string) => Number((await owner.locator(`[data-testid="ops-counter"][data-key="${key}"] .tabular-nums`).innerText()).trim());
+  await owner.getByTestId("ops-updated").waitFor();
+  for (const [key, path_, listText] of [["newCandidates", /\/candidates\?createdWithinDays=7$/, "Added in the last 7 days"], ["sentToEmployers", /\/candidates\?applicationStatus=any$/, null]] as const) {
+    await owner.goto(`${BASE}/`);
+    await owner.getByTestId("ops-updated").waitFor();
+    const n = await counterValue(key);
+    assert.ok(n > 0, `${key} is not zero in the seeded data`);
+    await owner.locator(`[data-testid="ops-counter"][data-key="${key}"] a`).click();
+    await owner.waitForURL(path_);
+    await owner.getByText(`Showing ${n > 25 ? 25 : n} of ${n}`).waitFor();
+    if (listText) await owner.getByText(listText).waitFor();
+  }
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("ops-updated").waitFor();
+  const pending = await counterValue("interviewsPending");
+  await owner.locator('[data-testid="ops-counter"][data-key="interviewsPending"] a').click();
+  await owner.waitForURL(/\/interviews$/);
+  if (pending > 0) await owner.getByTestId("interviews-total").getByText(String(pending), { exact: true }).waitFor();
+  else await owner.getByText("No pending interviews.").waitFor();
+  await a11y(owner, "pending interviews list");
+  ok("each dashboard number opens the list it was counted from, and the list's total is the same number");
+
+  const arDCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const arD = await arDCtx.newPage();
+  await signIn(arD, seed.users.alice.email);
+  await arD.waitForURL(`${BASE}/`);
+  await arD.getByRole("button", { name: "العربية" }).click();
+  await arD.waitForFunction(() => document.documentElement.dir === "rtl");
+  await arD.getByTestId("greeting").waitFor();
+  assert.match(await arD.getByTestId("greeting").innerText(), /^(صباح الخير|مساء الخير|ليلة سعيدة)، /);
+  await arD.getByTestId("world-clocks").getByRole("heading", { name: "ساعات العالم" }).waitFor();
+  assert.equal(await arD.locator("html").getAttribute("dir"), "rtl");
+  await arD.screenshot({ path: `${shotDir}/75-dashboard-ar.png`, fullPage: true });
+  await a11y(arD, "dashboard (AR)");
+  ok("the dashboard greets in Arabic, right to left, with the clocks and numbers");
+
+  // ------------------------------------------------------------------ alerts, the assistant and the money block
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("finance-block").waitFor();
+  const owed = owner.getByTestId("fin-owedToUs");
+  await owed.click();
+  await owner.waitForURL(/\/finance\?tab=documents&side=receivable&status=unpaid$/);
+  await owner.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[id$="-side"]')?.value === "receivable");
+  await owner.waitForFunction(() => [...document.querySelectorAll<HTMLSelectElement>("select")].some((x) => x.value === "unpaid"));
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("fin-collectedToday").click();
+  await owner.waitForURL(/\/finance\?tab=payments&side=receivable&direction=received&period=today$/);
+  await owner.getByRole("button", { name: "Payments" }).waitFor();
+  assert.equal(await owner.getByRole("button", { name: "Payments" }).getAttribute("aria-pressed"), "true");
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("finance-block").waitFor();
+  await a11y(owner, "dashboard with the money block");
+  const bobMoneyCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bobMoney = await bobMoneyCtx.newPage();
+  await signIn(bobMoney, seed.users.bob.email);                            // Bob has no accounting access in this set-up
+  await bobMoney.waitForURL(`${BASE}/`);
+  await bobMoney.getByTestId("greeting").waitFor();
+  await bobMoney.getByTestId("ops-counter").first().waitFor();
+  assert.equal(await bobMoney.getByTestId("finance-block").count(), 0);   // no accounting permission: not even an empty block
+  await bobMoneyCtx.close();
+  ok("the money block shows one line per currency and each card opens the list it counts; a person without accounting access sees no block");
+
+  await owner.getByRole("link", { name: "Alerts" }).first().click();
+  await owner.waitForURL(`${BASE}/alerts`);
+  await owner.getByRole("heading", { name: "Alerts and assistant" }).waitFor();
+  await owner.getByTestId("alert-row").first().waitFor();
+  // Which alerts exist depends on the data of the run; whichever the first one is, the screen must show it in a sentence and filter by it.
+  const known = ["passport_expired", "passport_expiring", "application_stalled", "documents_missing", "payment_overdue", "interview_soon"];
+  const kinds = await owner.locator('[data-testid="alert-row"]').evaluateAll((rows) => rows.map((r) => r.getAttribute("data-kind")));
+  assert.ok(kinds.length >= 1 && kinds.every((k) => known.includes(k ?? "")), `alert kinds: ${kinds.join(",")}`);
+  const firstKind = kinds[0]!;
+  const firstPriority = (await owner.getByTestId("alert-row").first().getAttribute("data-priority"))!;
+  assert.match(await owner.getByTestId("alert-row").first().innerText(), /\w+ .*\w/);   // a readable sentence, not raw codes
+  assert.doesNotMatch(await owner.getByTestId("alert-list").innerText(), /\{[a-zA-Z]+\}|passport_expir|application_stalled/);   // no unfilled placeholder, no raw kind code
+  await owner.screenshot({ path: `${shotDir}/76-alerts.png`, fullPage: true });
+  await a11y(owner, "alerts");
+  await owner.getByLabel("Type", { exact: true }).selectOption(firstKind);
+  await owner.waitForFunction((k) => document.querySelectorAll('[data-testid="alert-row"]').length > 0 && [...document.querySelectorAll('[data-testid="alert-row"]')].every((r) => r.getAttribute("data-kind") === k), firstKind);
+  await owner.getByLabel("Priority", { exact: true }).selectOption(firstPriority);
+  await owner.waitForFunction((pr) => [...document.querySelectorAll('[data-testid="alert-row"]')].every((r) => r.getAttribute("data-priority") === pr), firstPriority);
+  await owner.getByLabel("Priority", { exact: true }).selectOption("");
+  await owner.getByLabel("Type", { exact: true }).selectOption("");
+  await owner.waitForFunction((n) => document.querySelectorAll('[data-testid="alert-row"]').length === n, kinds.length);
+  const rowsBefore = await owner.getByTestId("alert-row").count();
+  await owner.getByTestId("alert-row").first().getByRole("button", { name: "Hide for 7 days" }).click();
+  await owner.waitForFunction((n) => document.querySelectorAll('[data-testid="alert-row"]').length === n - 1, rowsBefore);
+  await owner.getByLabel(/Show hidden alerts \(1\)/).check();
+  await owner.waitForFunction((n) => document.querySelectorAll('[data-testid="alert-row"]').length === n, rowsBefore);
+  await owner.getByTestId("alert-list").getByText("Hidden", { exact: true }).waitFor();
+  ok("alerts read as sentences, filter by type and priority, can be hidden for a week, and come back when hidden ones are shown");
+
+  await owner.getByLabel("Ask the assistant").fill("Which passports are expiring?");
+  await owner.getByRole("button", { name: "Ask", exact: true }).click();
+  await owner.getByTestId("ask-answer").waitFor();
+  assert.match(await owner.getByTestId("ask-answer").innerText(), /Answer from: alerts/);
+  await owner.getByLabel("Ask the assistant").fill("what is the weather");
+  await owner.getByRole("button", { name: "Ask", exact: true }).click();
+  await owner.getByText("I could not match that question to a report.").waitFor();
+  assert.equal(await owner.getByTestId("ask-answer").count(), 0);
+  ok("the assistant answers from the same records as the alerts, and says so when it cannot match a question");
+
+  await arD.goto(`${BASE}/alerts`);
+  await arD.getByRole("heading", { name: "التنبيهات والمساعد" }).waitFor();
+  assert.equal(await arD.locator("html").getAttribute("dir"), "rtl");
+  await arD.screenshot({ path: `${shotDir}/77-alerts-ar.png`, fullPage: true });
+  await a11y(arD, "alerts (AR)");
+  ok("the alerts screen reads right to left in Arabic");
+
+  // ------------------------------------------------------------------ export center
+  await owner.goto(`${BASE}/candidates`);
+  await owner.getByTestId("select-mode").click();
+  await owner.getByTestId("pick-candidate").nth(0).check();
+  await owner.getByTestId("pick-candidate").nth(1).check();
+  await owner.getByTestId("export-open").click();
+  const exportBox = owner.getByTestId("export-panel");
+  await exportBox.waitFor();
+  await exportBox.getByText("2 selected").waitFor();
+  assert.equal(await exportBox.getByTestId("export-contacts").count(), 1, "the owner holds every permission, so the contacts option is offered");
+  await exportBox.getByTestId("export-col-familyName").uncheck();
+  await a11y(owner, "export panel");
+  await owner.screenshot({ path: `${shotDir}/78-export-panel.png`, fullPage: true });
+  await exportBox.getByLabel("File type").selectOption("csv");
+  const [exportCsv] = await Promise.all([owner.waitForEvent("download"), exportBox.getByTestId("export-go").click()]);
+  assert.match(exportCsv.suggestedFilename(), /^candidates-\d{8}\.csv$/);
+  const exportCsvText = (await readFile(await exportCsv.path()!, "utf8"));
+  const exportCsvRows = exportCsvText.replace(/^\ufeff/, "").trimEnd().split("\r\n");
+  assert.equal(exportCsvRows.length, 3, "a header and the two picked candidates");
+  assert.equal(exportCsvRows[0], "File no,Given names,Nationality,Profession,Destination");   // the unticked column is not in the file
+  await exportBox.getByText("The file was downloaded.").waitFor();
+  await exportBox.getByTestId("export-contacts").check();
+  await exportBox.getByLabel("File type").selectOption("xlsx");
+  const [exportXlsx] = await Promise.all([owner.waitForEvent("download"), exportBox.getByTestId("export-go").click()]);
+  assert.match(exportXlsx.suggestedFilename(), /\.xlsx$/);
+  const xlsxHead = await readFile(await exportXlsx.path()!);
+  assert.equal(xlsxHead.subarray(0, 2).toString("latin1"), "PK", "an Excel file is a zip package");
+  // A person without the export permission is not offered the button at all.
+  const bobExpCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bobExp = await bobExpCtx.newPage();
+  await signIn(bobExp, seed.users.bob.email);
+  await bobExp.waitForURL(`${BASE}/`);
+  await bobExp.goto(`${BASE}/candidates`);
+  await bobExp.getByTestId("select-mode").click();
+  await bobExp.getByTestId("selection-bar").waitFor();
+  assert.equal(await bobExp.getByTestId("export-open").count(), 0);
+  await bobExpCtx.close();
+  ok("the owner picks candidates and columns, downloads a CSV with exactly those columns and an Excel file with contacts when asked; both files really arrive");
+
+  // ------------------------------------------------------------------ INTERNAL CHAT: direct, group, file, unread badge, read receipt, search, members only
+  const chAliceCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const chAlice = await chAliceCtx.newPage();
+  await signIn(chAlice, seed.users.alice.email);
+  await chAlice.waitForURL(`${BASE}/`);
+  const chBobCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const chBob = await chBobCtx.newPage();
+  await signIn(chBob, seed.users.bob.email);
+  await chBob.waitForURL(`${BASE}/`);
+
+  await chAlice.goto(`${BASE}/chat`);
+  await chAlice.getByText("No conversations yet").waitFor();
+  await a11y(chAlice, "chat (empty, EN)");
+  await chAlice.getByTestId("chat-new").click();
+  await chAlice.getByLabel("Person", { exact: true }).selectOption({ label: "Bob Staff" });
+  await chAlice.getByRole("button", { name: "Start chat" }).click();
+  await chAlice.getByTestId("chat-title").getByText("Bob Staff").waitFor();
+  await chAlice.getByTestId("chat-input").fill("Hello Bob 🙏 the contract is ready");
+  await chAlice.getByTestId("chat-send").click();
+  await chAlice.getByTestId("chat-message").getByText("the contract is ready").waitFor();
+
+  await chBob.goto(`${BASE}/chat`);
+  await chBob.getByTestId("chat-unread").first().waitFor();
+  assert.equal((await chBob.getByTestId("chat-unread").first().textContent())?.trim(), "1", "Bob sees one unread message on the menu");
+  await chBob.getByTestId("chat-conv").filter({ hasText: "Alice Staff" }).click();
+  await chBob.getByTestId("chat-message").getByText("the contract is ready").waitFor();
+  await chBob.getByTestId("chat-unread").first().waitFor({ state: "detached" }); // the menu renders twice (sidebar + mobile drawer)
+  await chAlice.getByTestId("chat-seen").getByText("Seen", { exact: true }).waitFor({ timeout: 20_000 });
+  await chBob.getByTestId("chat-file").setInputFiles({
+    name: "plan.pdf", mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"),
+  });
+  await chBob.getByTestId("chat-message").getByText("plan.pdf").waitFor();
+  await chAlice.getByTestId("chat-message").getByText("plan.pdf").waitFor({ timeout: 20_000 });
+  await chBob.screenshot({ path: `${shotDir}/90-chat-direct.png`, fullPage: true });
+  await a11y(chBob, "chat conversation (EN)");
+  ok("two colleagues chat: unread badge on the menu, the message is read, the sender sees it was seen, a scanned file arrives");
+
+  await chBob.getByTestId("chat-new").click();
+  assert.equal(await chBob.getByRole("button", { name: "New group" }).count(), 0, "a person without chat:group cannot start a group");
+  await chAlice.getByTestId("chat-new").click();
+  await chAlice.getByRole("button", { name: "New group" }).click();
+  await chAlice.getByLabel("Group name").fill("Office team");
+  await chAlice.getByLabel("Bob Staff", { exact: true }).check();
+  await chAlice.getByRole("button", { name: "Create group" }).click();
+  await chAlice.getByTestId("chat-title").getByText("Office team").waitFor();
+  await chAlice.getByTestId("chat-input").fill("Welcome to the office group");
+  await chAlice.getByTestId("chat-send").click();
+  await chAlice.getByTestId("chat-message").getByText("Welcome to the office group").waitFor();
+  await chAlice.getByTestId("chat-search").fill("contract");
+  await chAlice.getByTestId("chat-search").press("Enter");
+  await chAlice.getByTestId("chat-hits").getByText(/the contract is ready/).waitFor();
+  await chAlice.screenshot({ path: `${shotDir}/91-chat-search.png`, fullPage: true });
+  ok("a group is created by someone allowed to, and the search finds messages in the person's own conversations");
+
+  // the owner is not in these conversations, so cannot read them
+  await owner.goto(`${BASE}/chat`);
+  await owner.getByText("No conversations yet").waitFor();
+  await chBobCtx.close();
+  await chAlice.context().addCookies([{ name: "gb_lang", value: "ar", url: BASE }]);
+  await chAlice.goto(`${BASE}/chat`);
+  await chAlice.getByRole("heading", { name: "المحادثات" }).waitFor();
+  assert.equal(await chAlice.locator("html").getAttribute("dir"), "rtl");
+  await chAlice.getByTestId("chat-conv").first().click();
+  await chAlice.getByTestId("chat-message").first().waitFor();
+  await chAlice.screenshot({ path: `${shotDir}/92-chat-ar.png`, fullPage: true });
+  await a11y(chAlice, "chat conversation (AR, RTL)");
+  await chAliceCtx.close();
+  ok("only the members read a conversation (not even the owner); the chat works right-to-left in Arabic");
+
+  // ------------------------------------------------------------------ PASSPORT ZONE: read the two printed lines, compare, fill only what is empty
+  await alice.goto(`${BASE}/candidates/new`);
+  await alice.getByLabel(/Given names/).fill("Elira");
+  await alice.getByLabel(/Family name/).fill("Testi");
+  await alice.getByRole("button", { name: "Create candidate" }).click();
+  await alice.waitForURL(/created=1$/);
+  const zoneL1 = "P<ALBTESTI<<ELIRA<<<<<<<<<<<<<<<<<<<<<<<<<<<", zoneL2 = "BA12345675ALB0102030F3109155<<<<<<<<<<<<<<04";
+  const pr = alice.getByTestId("passport-reader");
+  await pr.scrollIntoViewIfNeeded();
+  assert.equal(await pr.getByTestId("passport-reader-read").isDisabled(), true, "nothing to read yet");
+  await pr.getByTestId("passport-reader-input").fill(zoneL1 + "\n" + zoneL2);
+  await pr.getByTestId("passport-reader-read").click();
+  await pr.getByTestId("passport-reader-table").waitFor();
+  assert.match((await pr.getByTestId("passport-reader-familyName").textContent()) ?? "", /Same/, "the name matches the file");
+  assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /2001-02-03.*Empty in the file/, "the empty birth date is offered");
+  assert.match((await pr.getByTestId("passport-reader-passportNumber").textContent()) ?? "", /••••4567/, "the passport number is shown masked");
+  await alice.screenshot({ path: `${shotDir}/91-passport-reader.png`, fullPage: true });
+  await a11y(alice, "passport reader (EN)");
+  await pr.getByTestId("passport-reader-fill").click();
+  await pr.getByTestId("passport-reader-done").waitFor();
+  assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /Same/, "after filling, the birth date reads as the same");
+  assert.equal(await pr.getByTestId("passport-reader-fill").count(), 0, "nothing is left to fill");
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the form shows the filled value without losing the page");
+  await alice.reload();
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the filled value was saved");
+  // one wrong character in the expiry date breaks its check digit: it is not offered, and the reading says why
+  const badZone = zoneL1 + "\n" + zoneL2.slice(0, 21) + "310916" + zoneL2.slice(27);
+  await alice.getByTestId("passport-reader-input").fill(badZone);
+  await alice.getByTestId("passport-reader-read").click();
+  await alice.getByTestId("passport-reader-warn").waitFor();
+  assert.match((await alice.getByTestId("passport-reader-passportExpiry").textContent()) ?? "", /Cannot be trusted/, "the misread expiry is flagged, not offered");
+  await alice.getByTestId("passport-reader-input").fill("not a passport");
+  assert.equal(await alice.getByTestId("passport-reader-read").isDisabled(), true, "too little text is not even sent");
+  ok("the two printed passport lines are checked digit by digit, compared with the file, and only empty fields are filled (a misread date is flagged, never offered)");
+
+  await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

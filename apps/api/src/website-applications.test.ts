@@ -105,6 +105,19 @@ describe.skipIf(!adminUrl)("API: public application form", () => {
   });
   const fill = async (c: string, data: Record<string, unknown>) => anonPut(`/api/v1/public/application-drafts/${c}`, { data });
 
+  it("dates and phone numbers typed in Arabic, Persian or Hindi digits are stored as ISO dates and Western digits; an uncertain date is refused", async () => {
+    const c = await start();
+    const r = await fill(c, { dateOfBirth: "١٥/٠٣/١٩٩٠", phone: "+٣٥٥ ٦٨ ٤٤٥ ١٥٢٧" });
+    expect(r.statusCode).toBe(200);
+    const saved = (await admin.query("SELECT data FROM application_drafts WHERE token_hash = encode(sha256($1::bytea),'hex')", [c])).rows[0].data;
+    expect(saved.dateOfBirth).toBe("1990-03-15");
+    expect(saved.phone).toBe("+355 68 445 1527");
+    expect((await fill(c, { dateOfBirth: "15/03/90" })).statusCode).toBe(422);          // a two-digit year is never guessed
+    expect((await fill(c, { dateOfBirth: "31/02/1990" })).statusCode).toBe(422);        // not a date
+    expect((await fill(c, { dateOfBirth: "03/04/1990" })).statusCode).toBe(200);        // day first: the 3rd of April
+    expect((await admin.query("SELECT data FROM application_drafts WHERE token_hash = encode(sha256($1::bytea),'hex')", [c])).rows[0].data.dateOfBirth).toBe("1990-04-03");
+  });
+
   it("tells the form what each route needs: the same list the server enforces", async () => {
     const al = j(await anonGet("/api/v1/public/application-requirements?route=albania_abroad"));
     expect(al).toEqual(JSON.parse(JSON.stringify(requirementsFor("albania_abroad"))));
@@ -327,6 +340,108 @@ describe.skipIf(!adminUrl)("API: public application form", () => {
       await expect(asApp.query("SELECT * FROM application_documents")).rejects.toThrow();
       await expect(asApp.query("DELETE FROM application_drafts")).rejects.toThrow();
       await expect(asApp.query("SELECT gb.application_draft_json($1)", [randomUUID()])).rejects.toThrow(); // internal helper is not callable
+    } finally { await asApp.end(); }
+  });
+  // ── approving an application: the candidate is made from it ─────────────────────────────────────────────────────────────────────
+  const post = (who: Who, url: string, payload: object = {}) => app.inject({ method: "POST", url, headers: { authorization: `Bearer ${tokens[who]}`, ...BROWSER }, payload });
+  const submitted = async (route: string, files: [string, Buffer][], over: Record<string, unknown> = {}) => {
+    const c = await start(route);
+    const data = complete(over);
+    await fill(c, data);
+    for (const [kind, body] of files) expect((await upload(c, kind, body, `${kind}.x`)).statusCode).toBe(201);
+    const r = await anonPost(`/api/v1/public/application-drafts/${c}/submit`, { consent: true });
+    expect(r.statusCode, r.body).toBe(201);
+    const inquiry = (await admin.query("SELECT id FROM inquiries WHERE email = $1", [data.email])).rows[0].id as string;
+    return { inquiry, data };
+  };
+
+  it("approving a website application makes the candidate from it: details, the applicant's files and photo; the I-Form is ready", async () => {
+    const { inquiry, data } = await submitted("albania_abroad", [["passport_scan", pdf("/P 1 ")], ["cv", pdf("/C 1 ")], ["photo", await jpg()], ["diploma", await png(44)]]);
+    const r = await post("owner", `/api/v1/inquiries/${inquiry}/convert`);
+    expect(r.statusCode, r.body).toBe(200);
+    const out = j(r);
+    expect([out.fromApplication, out.photo]).toEqual([true, "imported"]);
+
+    const cand = (await admin.query("SELECT *, date_of_birth::text AS dob FROM candidates WHERE id = $1", [out.candidateId])).rows[0];
+    expect(cand).toMatchObject({
+      given_names: "Samir", family_name: data.familyName, sex: "male", dob: "1990-04-12", nationality: "TN", destination_country: "AL",
+      profession: "Welder", father_given_names: "Ahmed", mother_given_names: "Fatma",
+    });
+    expect((await admin.query("SELECT kind FROM candidate_contacts WHERE candidate_id = $1 ORDER BY kind", [out.candidateId])).rows.map((x) => x.kind)).toEqual(["email", "phone"]);
+
+    // the files are the first version of each document (the photo is the candidate's photo instead), bytes and scan result carried over
+    const docs = (await admin.query("SELECT kind, version_no, sha256, scan_result, scan_engine, uploaded_by FROM candidate_documents WHERE candidate_id = $1 ORDER BY kind", [out.candidateId])).rows;
+    expect(docs.map((d) => [d.kind, d.version_no])).toEqual([["cv", 1], ["diploma", 1], ["passport_scan", 1]]);
+    const app0 = (await admin.query("SELECT kind, sha256, scan_engine FROM application_documents a JOIN inquiries i ON i.application_id = a.draft_id WHERE i.id = $1 AND a.kind <> 'photo' ORDER BY kind", [inquiry])).rows;
+    expect(docs.map((d) => d.sha256)).toEqual(app0.map((d) => d.sha256));
+    expect(docs.every((d) => d.scan_result === "clean" && d.scan_engine && d.uploaded_by === ids.owner)).toBe(true);
+    expect((await admin.query("SELECT count(*)::int AS n FROM candidate_document_reviews r JOIN candidate_documents d ON d.id = r.document_id WHERE d.candidate_id = $1", [out.candidateId])).rows[0].n).toBe(0); // unreviewed
+    const photo = (await admin.query("SELECT thumb IS NOT NULL AS thumb, uploaded_by FROM candidate_photos WHERE candidate_id = $1", [out.candidateId])).rows;
+    expect(photo).toEqual([{ thumb: true, uploaded_by: ids.owner }]);
+
+    // it is what the office asked for: an Albanian candidate with everything the I-Form needs
+    const st = j(await get("owner", `/api/v1/candidates/${out.candidateId}/i-form/status`));
+    expect(st).toMatchObject({ applicable: true, destinationCountry: "AL", missing: [] });
+
+    const audit = (await admin.query("SELECT detail FROM audit_events WHERE action = 'inquiry.converted' AND subject_id = $1", [inquiry])).rows;
+    expect(audit).toHaveLength(1);
+    expect(audit[0].detail).toMatchObject({ candidateId: out.candidateId, fromApplication: true, documentsCopied: 3 });
+    expect((await admin.query("SELECT detail FROM audit_events WHERE action = 'candidate.photo_added' AND subject_id = $1", [out.candidateId])).rows[0].detail).toMatchObject({ source: "website application" });
+
+    // approving again (double click, second person) changes nothing and imports nothing twice
+    const again = await post("owner", `/api/v1/inquiries/${inquiry}/convert`);
+    expect([again.statusCode, j(again).candidateId, j(again).fromApplication, j(again).photo]).toEqual([200, out.candidateId, false, null]);
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_documents WHERE candidate_id = $1", [out.candidateId])).rows[0].count)).toBe(3);
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_photos WHERE candidate_id = $1", [out.candidateId])).rows[0].count)).toBe(1);
+  });
+
+  it("each path sets its own destination; the destination follows the path, not where the person lives", async () => {
+    const dest = async (route: string, over: Record<string, unknown>, files: [string, Buffer][]) => {
+      const { inquiry } = await submitted(route, files, over);
+      const out = j(await post("owner", `/api/v1/inquiries/${inquiry}/convert`));
+      return (await admin.query("SELECT destination_country, profession FROM candidates WHERE id = $1", [out.candidateId])).rows[0];
+    };
+    expect(await dest("romania", { profession: "Driver" }, [["passport_scan", pdf("/R 1 ")], ["cv", pdf("/R 2 ")]])).toEqual({ destination_country: "RO", profession: "Driver" });
+    expect(await dest("canada_job_search", { profession: "Nurse", cvLanguage: "en" }, [["cv", pdf("/K 1 ")]])).toEqual({ destination_country: "CA", profession: "Nurse" });
+    expect(await dest("tourist_visa", { destinationCountry: "IT", profession: undefined }, [["passport_scan", pdf("/T 1 ")]])).toMatchObject({ destination_country: "IT" });
+    expect(await dest("albania_inside", { residenceCountry: "AL" }, [["passport_scan", pdf("/A 1 ")], ["cv", pdf("/A 2 ")], ["photo", await jpg()]])).toMatchObject({ destination_country: "AL" });
+  });
+
+  it("a photo that would not be accepted from staff is left on the application; the approval and the other files still stand", async () => {
+    const tiny = await sharp({ create: { width: 50, height: 50, channels: 3, background: { r: 9, g: 9, b: 9 } } }).png().toBuffer();
+    const { inquiry } = await submitted("albania_abroad", [["passport_scan", pdf("/S 1 ")], ["cv", pdf("/S 2 ")], ["photo", tiny]]);
+    const out = j(await post("owner", `/api/v1/inquiries/${inquiry}/convert`));
+    expect([out.fromApplication, out.photo]).toEqual([true, "too_small"]);
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_photos WHERE candidate_id = $1", [out.candidateId])).rows[0].count)).toBe(0);
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_documents WHERE candidate_id = $1", [out.candidateId])).rows[0].count)).toBe(2);
+    expect(j(await get("owner", `/api/v1/candidates/${out.candidateId}/i-form/status`)).missing).toEqual(["photo"]);   // the office is told what is still missing
+    // the file is still on the application, for the office to look at
+    const staff = j(await get("owner", `/api/v1/inquiries/${inquiry}/application`));
+    expect(staff.documents.map((d: any) => d.kind)).toContain("photo");
+  });
+
+  it("linking an existing candidate copies nothing onto that candidate", async () => {
+    const { inquiry } = await submitted("albania_abroad", [["passport_scan", pdf("/L 1 ")], ["cv", pdf("/L 2 ")], ["photo", await jpg()]]);
+    const cid = randomUUID();
+    await admin.query("INSERT INTO candidates (id, legal_entity_id, file_no, given_names, family_name, creator_user_id, owner_user_id) VALUES ($1,$2,gb.next_file_no($2),'Existing','Person',$3,$3)", [cid, E1, ids.owner]);
+    const out = j(await post("owner", `/api/v1/inquiries/${inquiry}/convert`, { candidateId: cid }));
+    expect([out.candidateId, out.fromApplication, out.photo]).toEqual([cid, false, null]);
+    expect((await admin.query("SELECT profession, date_of_birth, destination_country FROM candidates WHERE id = $1", [cid])).rows[0]).toEqual({ profession: null, date_of_birth: null, destination_country: null });
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_documents WHERE candidate_id = $1", [cid])).rows[0].count)).toBe(0);
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_photos WHERE candidate_id = $1", [cid])).rows[0].count)).toBe(0);
+  });
+
+  it("only the person who approved can have the photo imported, and only the office can approve", async () => {
+    const { inquiry } = await submitted("albania_abroad", [["passport_scan", pdf("/Z 1 ")], ["cv", pdf("/Z 2 ")], ["photo", await jpg()]]);
+    expect((await post("carol", `/api/v1/inquiries/${inquiry}/convert`)).statusCode).toBeGreaterThanOrEqual(403); // no inbox permission
+    expect(Number((await admin.query("SELECT count(*) FROM candidate_documents d JOIN inquiries i ON i.candidate_id = d.candidate_id WHERE i.id = $1", [inquiry])).rows[0].count)).toBe(0);
+    const asApp = new Client({ connectionString: withDb(adminUrl!, DB, "gb_app", "test-only-app-login") });
+    await asApp.connect();
+    try {   // an unrelated session that calls the import helper gets nothing
+      await asApp.query("BEGIN");
+      await asApp.query("SELECT set_config('app.actor_id', $1, true)", [ids.carol]);
+      expect((await asApp.query("SELECT * FROM gb.application_photo_for_import($1)", [inquiry])).rowCount).toBe(0);
+      await asApp.query("ROLLBACK");
     } finally { await asApp.end(); }
   });
 });

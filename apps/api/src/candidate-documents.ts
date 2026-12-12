@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool, PoolClient } from "pg";
 import { withActor } from "@globe-bridge/database";
 import { HttpError, notFound, parse } from "./errors";
-import { cleanFileName, DocumentRejected, inspectDocument } from "./document-file";
+import { assessPdf, cleanFileName, DocumentRejected, inspectDocument, PASSPORT_MAX_PAGES } from "./document-file";
 import { ScannerUnavailable, StoreUnavailable, type FileStore, type Scanner } from "./document-services";
 import type { AuthContext } from "./auth";
 
@@ -35,7 +35,7 @@ const audit = (db: PoolClient, actor: string, action: string, subjectId: string,
 
 const toItem = (r: Row) => ({
   id: r.id, kind: r.kind, version: r.version_no, contentType: r.content_type, byteSize: r.byte_size, originalName: r.original_name,
-  expiresOn: r.expires_on ?? null, uploadedAt: r.uploaded_at, isLatest: r.is_latest === true, scanResult: r.scan_result ?? null,
+  expiresOn: r.expires_on ?? null, uploadedAt: r.uploaded_at, isLatest: r.is_latest === true, scanResult: r.scan_result ?? null, quality: r.quality ?? null,
   review: r.review_status ? { status: r.review_status, note: r.review_note ?? null, reviewedAt: r.reviewed_at } : null,
 });
 
@@ -51,7 +51,7 @@ export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: Docu
     const { id } = parse(idParam, req.params);
     const rows = (await withActor(deps.appPool, ctx.userId, (db) => db.query(
       `SELECT d.id, d.kind, d.version_no, d.content_type, d.byte_size, d.original_name, d.expires_on::text AS expires_on, d.uploaded_at,
-              d.version_no = max(d.version_no) OVER (PARTITION BY d.kind) AS is_latest, d.scan_result,
+              d.version_no = max(d.version_no) OVER (PARTITION BY d.kind) AS is_latest, d.scan_result, d.quality,
               r.status AS review_status, r.note AS review_note, r.reviewed_at
          FROM candidate_documents d
          LEFT JOIN LATERAL (SELECT status, note, reviewed_at FROM candidate_document_reviews x WHERE x.document_id = d.id ORDER BY x.reviewed_at DESC, x.id DESC LIMIT 1) r ON true
@@ -73,6 +73,7 @@ export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: Docu
         unsupported: ["document.unsupported_type", "Only PDF, JPEG and PNG files are accepted.", 415],
         broken: ["document.invalid", "This file is damaged or incomplete. Scan or save it again and retry.", 422],
         active_content: ["document.active_content", "This PDF contains scripts or embedded files and cannot be stored. Save it as a plain PDF and retry.", 422],
+        encrypted: ["document.pdf_encrypted", "This PDF is password-protected or encrypted, so it cannot be checked. Save an unprotected copy and retry.", 422],
       }[e.code] as [string, string, number];
       throw new HttpError(msg[2], msg[0], msg[1]);
     }
@@ -80,6 +81,9 @@ export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: Docu
     // The type comes from the file's own bytes, never from its name or the upload header.
     if (q.kind === "passport_scan" && file.contentType !== "application/pdf")
       throw new HttpError(422, "document.passport_pdf_only", "A passport must be uploaded as a scanned PDF from a scanner or printer. Photos taken with a phone camera are not accepted.");
+    const quality = file.contentType === "application/pdf" ? assessPdf(bytes) : null;
+    if (q.kind === "passport_scan" && quality?.pages != null && quality.pages > PASSPORT_MAX_PAGES)
+      throw new HttpError(422, "document.passport_too_many_pages", `A passport scan has at most ${PASSPORT_MAX_PAGES} pages. This file has ${quality.pages}; scan only the passport.`);
     const sha = createHash("sha256").update(bytes).digest("hex");
     const name = cleanFileName(q.name, `${q.kind}.${file.contentType === "application/pdf" ? "pdf" : file.contentType === "image/png" ? "png" : "jpg"}`);
     const rls = (e: unknown) => {
@@ -137,10 +141,10 @@ export function registerCandidateDocumentRoutes(app: FastifyInstance, deps: Docu
         const latest = (await db.query("SELECT id, version_no, sha256 FROM candidate_documents WHERE candidate_id=$1 AND kind=$2 ORDER BY version_no DESC LIMIT 1", [id, q.kind])).rows[0] as Row | undefined;
         if (latest && latest.sha256 === sha) return { status: 200, id: latest.id as string, version: latest.version_no as number, replayed: true };
         const ins = await db.query(
-          `INSERT INTO candidate_documents (id, candidate_id, kind, version_no, content_type, byte_size, sha256, original_name, expires_on, data, storage_key, scan_result, scan_engine, scanned_at, uploaded_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id, version_no`,
+          `INSERT INTO candidate_documents (id, candidate_id, kind, version_no, content_type, byte_size, sha256, original_name, expires_on, data, storage_key, scan_result, scan_engine, scanned_at, uploaded_by, quality)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, version_no`,
           [docId, id, q.kind, (latest?.version_no ?? 0) + 1, file.contentType, bytes.length, sha, name, q.expiresOn ?? null, key ? null : bytes, key,
-            scan ? "clean" : null, scan?.engine ?? null, scan ? new Date() : null, ctx.userId]);
+            scan ? "clean" : null, scan?.engine ?? null, scan ? new Date() : null, ctx.userId, quality ? JSON.stringify(quality) : null]);
         await audit(db, ctx.userId, "candidate.document_added", id, { documentId: ins.rows[0].id, kind: q.kind, version: ins.rows[0].version_no, bytes: bytes.length, scanned: Boolean(scan), stored: key ? "file-store" : "database" }, req.id);
         return { status: 201, id: ins.rows[0].id as string, version: ins.rows[0].version_no as number, replayed: false };
       });
