@@ -242,8 +242,10 @@ async function demo() {
       ["viewer@globebridge.local", "Read-only (demo)", ["candidate:view"], ["assigned"]],
     ] as const;
     const lines: string[] = [];
+    const staffIds: string[] = [];
     for (const [email, name, perms, scopes] of staff) {
       const id = randomUUID();
+      staffIds.push(id);
       await admin.query("INSERT INTO users (id, email, display_name, is_owner, mfa_required) VALUES ($1,$2,$3,false,false)", [id, email, name]);
       await admin.query("INSERT INTO user_credentials (user_id, password_hash) VALUES ($1,$2)", [id, hash]);
       for (const p of perms) for (const s of scopes) await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind) VALUES ($1,$2,$3)", [id, p, s]);
@@ -251,11 +253,13 @@ async function demo() {
     }
     const owner = (await admin.query("SELECT id FROM users WHERE is_owner LIMIT 1")).rows[0].id as string;
     const demoCandidates: [string, string, string, string][] = [["Demo", "Candidate One", "welder", "TN"], ["Demo", "Candidate Two", "tailor", "MA"], ["Demo", "Candidate Three", "driver", "EG"]];
-    for (const [g, f, prof, nat] of demoCandidates) {
-      await admin.query(`INSERT INTO candidates (legal_entity_id, file_no, given_names, family_name, creator_user_id, owner_user_id, profession, nationality, destination_country)
-                         VALUES ($1, gb.next_file_no($1), $2, $3, $4, $4, $5, $6, 'AL')`, [entity, g, `${f} (synthetic)`, owner, prof, nat]);
+    // The owner made them; the first two are handed to the recruiter and the third to the read-only account, so each demo login sees its own
+    // files and not the other's (staff isolation is part of what the owner is invited to try).
+    for (const [i, [g, f, prof, nat]] of demoCandidates.entries()) {
+      await admin.query(`INSERT INTO candidates (legal_entity_id, file_no, given_names, family_name, creator_user_id, owner_user_id, assignee_user_id, profession, nationality, destination_country)
+                         VALUES ($1, gb.next_file_no($1), $2, $3, $4, $4, $5, $6, $7, 'AL')`, [entity, g, `${f} (synthetic)`, owner, staffIds[i < 2 ? 0 : 1], prof, nat]);
     }
-    writeSecret(path.join(HOME, "DEMO_STAFF_LOGIN.txt"), `Synthetic demo staff (local only). Password for all of them: ${pw}\n${lines.join("\n")}\nThe made-up candidates are named "Demo … (synthetic)".\n`);
+    writeSecret(path.join(HOME, "DEMO_STAFF_LOGIN.txt"), `Synthetic demo staff (local only). Password for all of them: ${pw}\n${lines.join("\n")}\nThe made-up candidates are named "Demo … (synthetic)": the recruiter sees two of them, the read-only account one, the owner all three.\n`);
     console.log(`Demo data added (3 synthetic candidates, 2 demo staff accounts). Login details: ${path.join(HOME, "DEMO_STAFF_LOGIN.txt")}`);
   } finally { await admin.end().catch(() => undefined); }
 }

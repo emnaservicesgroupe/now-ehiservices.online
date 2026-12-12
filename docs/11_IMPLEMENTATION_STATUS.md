@@ -139,3 +139,18 @@ Labels allowed per feature (S1 §12): **verified** · **implemented but unverifi
 | A11Y-01 | WCAG 2.2 AA, RTL parity | S1§3 | all | axe + manual | Not Started |
 | DOC-02 | Owner handover: Arabic summary + English technical record + onboarding flow | S1§12 | P9 | review | **In Progress** (`docs/SUMMARY_AR.md`) |
 | PLAN-01 | Phase 0 analysis & plans (this folder) | user | P0 | owner review | **Implemented — awaiting owner review** |
+
+## Added in the autonomous local build (2026-12-12)
+
+Status words follow the scheme: Not Started · In Progress · Implemented · Tested · Blocked · Ready for Production. Nothing here is *Ready for Production*: nothing has been deployed or load-tested.
+
+| ID | Requirement | Phase | Evidence | Status |
+|---|---|---|---|---|
+| JOB-01 | Job lifecycle draft → review → approved → published → closed → archived; second approver; live text locked; tailor category; sex rule only with the employer's statement | E | `jobs.test.ts` (13, mutation-checked), e2e job steps, migration 0042 | **Tested** |
+| PRT-03 | Candidate portal: file number + access code, lockout, status page, uploads that wait for staff acceptance | I | `portal.test.ts` (9, mutation-checked), e2e (EN + AR) | **Tested** (code handed over by staff: no mail sender) |
+| COM-05 | Internal chat: direct and group, attachments scanned like documents, read receipts, search, membership-only visibility | L | `chat.test.ts` (8, mutation-checked incl. DB-level RLS), e2e (EN + AR), migration 0044 | **Tested** |
+| INT-01 | Passport zone (MRZ) reader: check digits, compare with the file, fill only empty fields, no overwrite, no values in the audit | B | `mrz.test.ts` (10, ICAO specimen), `intake.test.ts` (9, mutation-checked), e2e | **Tested** (typed lines only) |
+| INT-02 | OCR of passport photos and birth certificates; AI extraction with sources | B | no OCR engine installed; external provider needs owner consent | **Blocked** |
+| INT-03 | Real AI provider for intake / matching | B/J | mock provider only | **Blocked** (owner consent, key) |
+| PAY-01 | Payroll runs, advances, commissions, attendance | G | salaries and spending exist (0029); the rest is not built | **Not Started** |
+| CON-01 | Candidate consent record for sharing (D-45) | A | owner decision pending | **Blocked** |
