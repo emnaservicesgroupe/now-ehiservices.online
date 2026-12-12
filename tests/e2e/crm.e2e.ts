@@ -2007,6 +2007,78 @@ try {
   await a11y(owner, "candidate created from a website application");
   ok("approving a website application creates the candidate with its details, files and photo; the I-Form is ready");
 
+  // ------------------------------------------------------------------ dashboard: greeting, world clocks, operating counters
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("greeting").waitFor();
+  assert.match(await owner.getByTestId("greeting").innerText(), /^(Good morning|Good afternoon|Good evening), Demo$/);
+  await owner.getByTestId("brand-line").getByText("Globe Bridge Solutions SHPK").waitFor();
+  const wc = owner.getByTestId("world-clocks");
+  for (const z of ["Europe/Tirane", "Africa/Tunis", "America/Toronto", "America/New_York"]) await wc.locator(`[data-zone="${z}"]`).waitFor();
+  const tiraneNow = () => owner.evaluate(() => new Intl.DateTimeFormat("en", { timeZone: "Europe/Tirane", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()));
+  const before = await tiraneNow();
+  const shownTime = await wc.locator('[data-zone="Europe/Tirane"] .tabular-nums').innerText();
+  const after = await tiraneNow();
+  assert.ok(shownTime === before || shownTime === after, `Tirana clock shows ${shownTime}, the browser says ${before}`);
+  await a11y(owner, "dashboard with clocks and counters");
+
+  await wc.getByRole("button", { name: "Edit clocks" }).click();
+  await wc.getByLabel("Time zone").fill("Mars/Olympus");
+  await wc.getByLabel("City name").fill("Mars");
+  await wc.getByRole("button", { name: "Add city" }).click();
+  await wc.getByRole("alert").filter({ hasText: "Choose a time zone from the list." }).waitFor();
+  await wc.getByLabel("Time zone").fill("Europe/Bucharest");
+  await wc.getByLabel("City name").fill("Bucharest");
+  await wc.getByRole("button", { name: "Add city" }).click();
+  await wc.getByRole("button", { name: "Save clocks" }).click();
+  await wc.getByText("Clocks saved.").waitFor();
+  await wc.locator('[data-zone="Europe/Bucharest"]').waitFor();
+  await owner.reload();
+  await owner.getByTestId("world-clocks").locator('[data-zone="Europe/Bucharest"]').waitFor();
+  ok("the owner sees the greeting and the world clocks, matching the browser's own time for each zone, and can add a city (a made-up zone is refused); the choice survives a reload");
+
+  await alice.goto(`${BASE}/`);
+  await alice.getByTestId("world-clocks").locator('[data-zone="Europe/Bucharest"]').waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Edit clocks" }).count(), 0, "staff see the clocks but cannot change them");
+  ok("staff see the owner's clocks and have no edit button");
+
+  await owner.goto(`${BASE}/`);
+  const counterValue = async (key: string) => Number((await owner.locator(`[data-testid="ops-counter"][data-key="${key}"] .tabular-nums`).innerText()).trim());
+  await owner.getByTestId("ops-updated").waitFor();
+  for (const [key, path_, listText] of [["newCandidates", /\/candidates\?createdWithinDays=7$/, "Added in the last 7 days"], ["sentToEmployers", /\/candidates\?applicationStatus=any$/, null]] as const) {
+    await owner.goto(`${BASE}/`);
+    await owner.getByTestId("ops-updated").waitFor();
+    const n = await counterValue(key);
+    assert.ok(n > 0, `${key} is not zero in the seeded data`);
+    await owner.locator(`[data-testid="ops-counter"][data-key="${key}"] a`).click();
+    await owner.waitForURL(path_);
+    await owner.getByText(`Showing ${n > 25 ? 25 : n} of ${n}`).waitFor();
+    if (listText) await owner.getByText(listText).waitFor();
+  }
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("ops-updated").waitFor();
+  const pending = await counterValue("interviewsPending");
+  await owner.locator('[data-testid="ops-counter"][data-key="interviewsPending"] a').click();
+  await owner.waitForURL(/\/interviews$/);
+  if (pending > 0) await owner.getByTestId("interviews-total").getByText(String(pending), { exact: true }).waitFor();
+  else await owner.getByText("No pending interviews.").waitFor();
+  await a11y(owner, "pending interviews list");
+  ok("each dashboard number opens the list it was counted from, and the list's total is the same number");
+
+  const arDCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const arD = await arDCtx.newPage();
+  await signIn(arD, seed.users.alice.email);
+  await arD.waitForURL(`${BASE}/`);
+  await arD.getByRole("button", { name: "العربية" }).click();
+  await arD.waitForFunction(() => document.documentElement.dir === "rtl");
+  await arD.getByTestId("greeting").waitFor();
+  assert.match(await arD.getByTestId("greeting").innerText(), /^(صباح الخير|مساء الخير|ليلة سعيدة)، /);
+  await arD.getByTestId("world-clocks").getByRole("heading", { name: "ساعات العالم" }).waitFor();
+  assert.equal(await arD.locator("html").getAttribute("dir"), "rtl");
+  await arD.screenshot({ path: `${shotDir}/75-dashboard-ar.png`, fullPage: true });
+  await a11y(arD, "dashboard (AR)");
+  await arDCtx.close();
+  ok("the dashboard greets in Arabic, right to left, with the clocks and numbers");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

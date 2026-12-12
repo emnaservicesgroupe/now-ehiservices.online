@@ -58,13 +58,15 @@ const listQuery = z.strictObject({
   sex: Sex.optional(),
   q: z.string().trim().min(1).max(100).optional(),
   /** Filter by the status of ANY of the candidate's employer applications, or "none" = never submitted to an employer. */
-  applicationStatus: z.enum([...APPLICATION_STATUSES, "none"]).optional(),
+  applicationStatus: z.enum([...APPLICATION_STATUSES, "none", "any"]).optional(),
   nationality: Country2.optional(),
   destinationCountry: Country2.optional(),
   /** Words in the profession (contains, case-insensitive). */
   profession: z.string().trim().min(1).max(120).optional(),
   /** expired = the printed date has passed; soon = it passes within 7 months (the first alert threshold); missing = no date recorded. */
   passport: z.enum(["expired", "soon", "missing"]).optional(),
+  /** Added in the last N days (the dashboard's "New candidates"). */
+  createdWithinDays: z.coerce.number().int().min(1).max(365).optional(),
 });
 const idParam = z.strictObject({ id: z.uuid() });
 const cursorShape = z.tuple([z.string().max(64), z.uuid()]);
@@ -138,8 +140,10 @@ export function registerCandidateRoutes(
       const where = ["archived_at IS NULL"];
       const params: unknown[] = [];
       const p = (v: unknown) => { params.push(v); return `$${params.length}`; };
-      if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
+      if (q.applicationStatus === "any") where.push("EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
+      else if (q.applicationStatus === "none") where.push("NOT EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id)");
       else if (q.applicationStatus) where.push(`EXISTS (SELECT 1 FROM employer_applications fa WHERE fa.candidate_id = candidates.id AND fa.status = ${p(q.applicationStatus)})`);
+      if (q.createdWithinDays) where.push(`created_at >= now() - make_interval(days => ${p(q.createdWithinDays)})`);
       if (q.nationality) where.push(`nationality = ${p(q.nationality)}`);
       if (q.destinationCountry) where.push(`destination_country = ${p(q.destinationCountry)}`);
       if (q.profession) where.push(`profession ILIKE ${p(`%${escapeLike(q.profession)}%`)} ESCAPE '\\'`);

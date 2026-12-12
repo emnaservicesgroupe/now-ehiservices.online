@@ -34,6 +34,7 @@ function CandidatesView() {
   const destination = sp.get("destinationCountry") ?? "";
   const profession = sp.get("profession") ?? "";
   const passport = sp.get("passport") ?? "";
+  const created = /^\d{1,3}$/.test(sp.get("createdWithinDays") ?? "") ? sp.get("createdWithinDays")! : "";
   const [qInput, setQInput] = useState(q);
   const [profInput, setProfInput] = useState(profession);
   const [items, setItems] = useState<CandidatePage["items"]>([]);
@@ -74,7 +75,7 @@ function CandidatesView() {
     const my = ++seq.current;
     setLoading(true); setError(null);
     try {
-      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(nationality ? { nationality } : {}), ...(destination ? { destinationCountry: destination } : {}), ...(profession ? { profession } : {}), ...(passport ? { passport } : {}), ...(after ? { cursor: after } : {}) });
+      const qs = new URLSearchParams({ limit: "25", ...(sex ? { sex } : {}), ...(q ? { q } : {}), ...(appStatus ? { applicationStatus: appStatus } : {}), ...(created ? { createdWithinDays: created } : {}), ...(nationality ? { nationality } : {}), ...(destination ? { destinationCountry: destination } : {}), ...(profession ? { profession } : {}), ...(passport ? { passport } : {}), ...(after ? { cursor: after } : {}) });
       let page = await api<CandidatePage>(`/api/v1/candidates?${qs}`);
       if (my !== seq.current) return; // a newer request superseded this one
       let rows = page.items;
@@ -94,7 +95,7 @@ function CandidatesView() {
     } finally {
       if (my === seq.current) setLoading(false);
     }
-  }, [sex, q, appStatus, nationality, destination, profession, passport, t]);
+  }, [sex, q, appStatus, nationality, destination, profession, passport, created, t]);
 
   useEffect(() => { void load(null); }, [load]);
   useEffect(() => { setQInput(q); }, [q]);
@@ -109,7 +110,7 @@ function CandidatesView() {
   // Opening a file remembers this list for "Back to results" and previous/next on the file.
   const remember = () => rememberList({ url: currentUrl, ids: items.map((c) => c.id), loaded: items.length, scrollY: window.scrollY });
   const withCount = (label: string, n: number | undefined) => (sexCounts && n !== undefined ? `${label} (${n})` : label);
-  const filtered = Boolean(sex || q || appStatus || nationality || destination || profession || passport);
+  const filtered = Boolean(sex || q || appStatus || nationality || destination || profession || passport || created);
   const byName = (codes: readonly string[]) => [...codes].sort((a, b) => (t.person.countries[a] ?? a).localeCompare(t.person.countries[b] ?? b));
   const passportChip = (c: Candidate) => {
     const st = passportState(c.passportExpiry);
@@ -163,6 +164,7 @@ function CandidatesView() {
           {showApps && (
             <Select aria-label={t.rec.filterStatus} value={appStatus} onChange={(e) => setParam("applicationStatus", e.target.value)} className="sm:w-60">
               <option value="">{t.rec.filterStatus}: {t.rec.allStatuses}</option>
+              <option value="any">{t.dashx.withApplication}</option>
               <option value="none">{t.rec.noEmployerStatus}</option>
               {STATUSES.map((s) => <option key={s} value={s}>{t.rec.statuses[s]}</option>)}
             </Select>
@@ -184,6 +186,7 @@ function CandidatesView() {
           </Select>
           <Input aria-label={t.cand.filterProfession} placeholder={t.cand.filterProfession} maxLength={120} value={profInput} onChange={(e) => setProfInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setParams({ q: qInput.trim(), profession: profInput.trim() }); } }} />
+          {created && <StatusChip tone="info">{f(t.dashx.createdChip, { n: created })}</StatusChip>}
           {filtered && <Button type="button" variant="secondary" onClick={() => { setQInput(""); setProfInput(""); router.replace(path); }}>{t.cand.clearFilters}</Button>}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

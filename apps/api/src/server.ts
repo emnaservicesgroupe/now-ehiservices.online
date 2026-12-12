@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AuthService, type AuthContext, type AuthDeps } from "./auth";
 import { registerCandidateRoutes } from "./candidates";
 import { registerInquiryRoutes } from "./inquiries";
+import { registerWorldClockRoutes } from "./world-clocks";
 import { registerWebsiteApplicationRoutes } from "./website-applications";
 import { registerEmployerRequestRoutes } from "./employer-requests";
 import { registerInterviewRoutes } from "./interviews";
@@ -235,6 +236,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerRecruiterRoutes(app, { appPool: deps.appPool }, guard);
   registerInquiryRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins }, guard);
   registerWebsiteApplicationRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public, allowedOrigins: deps.allowedOrigins, scanner: deps.scanner }, guard);
+  registerWorldClockRoutes(app, { appPool: deps.appPool }, guard);
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
   registerDuplicateRoutes(app, { appPool: deps.appPool }, guard);

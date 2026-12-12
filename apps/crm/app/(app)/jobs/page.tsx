@@ -34,7 +34,12 @@ export default function JobsPage() {
       setItems(r.items); setTotal(r.total);
     } catch (e) { setError(errorMessage(t, e)); setItems([]); }
   }, [t]);
-  useEffect(() => { void load("", ""); }, [load]);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("status") ?? "";
+    const st = (["draft", "published", "paused", "filled", "expired"] as const).find((x) => x === fromUrl) ?? "";
+    setStatus(st);
+    void load("", st);
+  }, [load]);
   useEffect(() => {
     if (editing !== "new" || employers.length) return;
     api<{ items: Employer[] }>("/api/v1/employers?limit=200").then((r) => setEmployers(r.items)).catch((e) => setError(errorMessage(t, e)));
