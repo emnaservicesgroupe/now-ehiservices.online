@@ -160,9 +160,11 @@ describe.skipIf(!adminUrl)("API: candidate tracking portal", () => {
     expect(al.documents.find((d: any) => d.label === "Passport photo").status).toBe("received");
     const it2 = t.services.find((x: any) => x.name === "Seasonal work");
     expect(it2).toMatchObject({ paidBy: "agency", money: null });
-    expect(v.body).not.toContain("700");
-    expect(v.body).not.toContain("900");
-    expect(v.body).not.toContain("350");
+    // The agency and supplier prices must not appear as any value. Compared as whole values, not as text, because a short digit
+    // run such as "700" can turn up by chance inside a random id or a timestamp.
+    const leafValues = (x: unknown): string[] => (x !== null && typeof x === "object" ? Object.values(x as object).flatMap(leafValues) : [String(x)]);
+    const shown = leafValues(t);
+    for (const hidden of ["700", "900", "350"]) expect(shown.filter((s) => s === hidden || s === `${hidden}.00`), `price ${hidden} must not be shown`).toEqual([]);
     expect(j(await get("carol", `/api/v1/candidates/${c}/tracking-link`)).link).toMatchObject({ views: 1, createdByName: "alice", expired: false });
 
     // A new link replaces the old one; revoking closes it; unknown links answer the same.

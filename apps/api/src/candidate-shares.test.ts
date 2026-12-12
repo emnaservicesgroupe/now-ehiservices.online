@@ -129,7 +129,8 @@ describe.skipIf(!adminUrl)("API: candidate shares", () => {
     expect(s.candidates).toHaveLength(2);
     expect(s.candidates[0]).toMatchObject({ givenNames: "Hari", hasPhoto: true, contacts: null });
     expect(r.body).not.toContain("hari@example.test");
-    expect(r.body).not.toContain("980");
+    // whole values only: a short digit run such as "980" can turn up by chance inside a random id
+    for (const hidden of ["+977", "980 111 2222", "9801112222"]) expect(r.body).not.toContain(hidden);
     expect(r.headers["cache-control"]).toBe("no-store");
     const ph = await anon(`/api/v1/public/shares/${token}/photo/${c1}`);
     expect(ph.statusCode).toBe(200);

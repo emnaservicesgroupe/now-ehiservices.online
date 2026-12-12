@@ -134,7 +134,8 @@ describe.skipIf(!adminUrl)("API: candidate details", () => {
     // the audit trail records the kind, never the number
     const au = await admin.query("SELECT detail FROM audit_events WHERE action='candidate.contact_added' AND subject_id=$1", [c1]);
     expect(au.rows).toHaveLength(3);
-    expect(JSON.stringify(au.rows)).not.toContain("4567");
+    // whole numbers only: "4567" alone can occur by chance inside an id
+    for (const number of ["691234567", "123-4567", "2345678"]) expect(JSON.stringify(au.rows)).not.toContain(number);
   });
 
   it("edits and archives a contact with optimistic locking; viewers cannot change it", async () => {
