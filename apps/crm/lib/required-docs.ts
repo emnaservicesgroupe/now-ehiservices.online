@@ -17,10 +17,10 @@ export type MissingRow = {
 };
 
 /** The reminder text: the list of what is still missing, signed with the office contact. */
-export function reminderText(tpl: { hello: string; helloName: string; body: string; closing: string }, name: string | null, service: string, items: string[]): string {
+export function reminderText(tpl: { hello: string; helloName: string; body: string; closing: string }, name: string | null, service: string, items: string[], contact: string = `${OFFICE.whatsapp} · ${OFFICE.email}`): string {
   const hello = name ? tpl.helloName.replace("{name}", name) : tpl.hello;
   return [hello, "", tpl.body.replace("{service}", service), ...items.map((i) => `- ${i}`), "", tpl.closing,
-    `${OFFICE.whatsapp} · ${OFFICE.email}`].join("\n");
+    contact].join("\n");
 }
 
 /** wa.me link (digits only, international form) that opens WhatsApp with the text ready; null when the number is unusable. */

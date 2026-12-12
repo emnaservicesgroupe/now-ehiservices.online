@@ -6,7 +6,7 @@ import { errorMessage } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n-context";
 import { fmt } from "@/lib/i18n";
 import { day } from "@/lib/prices";
-import { OFFICE } from "@/lib/brand";
+import { useOffice } from "@/lib/office";
 import { TrackingOverview } from "@/components/tracking-overview";
 import { portalFetch, portalToken, type PortalPage, type PortalUploadState } from "@/lib/portal";
 
@@ -19,6 +19,7 @@ const UP_TONE: Record<PortalUploadState, "info" | "success" | "danger"> = { pend
  */
 export default function PortalPage() {
   const { t, locale, setLocale } = useI18n();
+  const office = useOffice();
   const uid = useId();
   const [token, setToken] = useState<string | null>(null);
   const [page, setPage] = useState<PortalPage | null>(null);
@@ -92,7 +93,7 @@ export default function PortalPage() {
               <Button type="submit" loading={busy} disabled={fileNo.trim().length < 3 || code.trim().length < 6}>{busy ? t.cportal.signingIn : t.cportal.signIn}</Button>
             </div>
           </form>
-          <p className="text-sm text-slate-800" dir="ltr">{OFFICE.email} · {OFFICE.whatsapp}</p>
+          <p className="text-sm text-slate-800" dir="ltr">{office.email} · {office.whatsapp}</p>
         </Card>
       ) : (
         <>

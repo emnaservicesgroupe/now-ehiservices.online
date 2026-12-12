@@ -36,6 +36,7 @@ browser.newContext = (async (...args: Parameters<typeof newContext>) => {
   return ctx;
 }) as typeof browser.newContext;
 const results: string[] = [];
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const ok = (name: string) => { results.push(name); console.log("  ✓", name); };
 
 async function signIn(page: import("playwright").Page, email: string, totp?: string) {
@@ -2575,6 +2576,73 @@ try {
     await a11y(alice, "document text reader (EN)");
     ok("a photo of the passport page is read on this computer and accepted only because the check digits agree; a document's text is shown as unverified and never written into the file");
   }
+
+  // ------------------------------------------------------------------ 33. COMPANY DETAILS AND THE I-FORM TEMPLATE
+  await owner.goto(`${BASE}/company`);
+  await owner.getByRole("heading", { name: "Company and forms" }).waitFor();
+  const cpForm = owner.getByRole("form", { name: "Company details" });
+  await cpForm.getByLabel("Address").fill("Rruga Test 9");
+  await cpForm.getByLabel("City and country").fill("Tirana, Albania");
+  await cpForm.getByLabel("Registration number").fill("L12345678A");
+  await cpForm.getByLabel("E-mail").fill("not-an-email");
+  await cpForm.getByRole("button", { name: "Save details" }).click();
+  await owner.getByRole("alert").first().waitFor();
+  await cpForm.getByLabel("E-mail").fill("office@example.com");
+  await cpForm.getByRole("button", { name: "Save details" }).click();
+  await owner.getByText("Company details saved.").waitFor();
+  await owner.reload();
+  await owner.getByRole("form", { name: "Company details" }).getByLabel("Registration number").waitFor();
+  assert.equal(await owner.getByRole("form", { name: "Company details" }).getByLabel("Address").inputValue(), "Rruga Test 9", "the details are kept");
+  await owner.screenshot({ path: `${shotDir}/98-company.png`, fullPage: true });
+  await a11y(owner, "company and forms");
+  // The new address is what a printed receipt now says; the staff-only registration number is not on any public page.
+  await owner.goto(detailUrl);
+  const cpOrder = owner.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await cpOrder.getByTestId("print-receipt").first().click();
+  await owner.waitForURL(/\/print\/service-order\/.+doc=receipt/);
+  await owner.getByTestId("print-sheet").getByText("Rruga Test 9", { exact: true }).waitFor();
+  const pubCompany = await (await owner.request.get(`${BASE}/api/v1/public/company`)).text();
+  assert.ok(pubCompany.includes("Rruga Test 9") && !pubCompany.includes("L12345678A"), "the public lines carry the address but never the registration number");
+  ok("the owner saves the company details; the printed receipt shows the new address and the public page never carries the registration number");
+
+  // Staff cannot open the page; the I-Form template is uploaded, refused when unusable, marked official only with a note, and switched.
+  await alice.goto(`${BASE}/company`);
+  await alice.getByText("Only the owner can open this page.").waitFor();
+  assert.equal(await alice.getByRole("form", { name: "Company details" }).count(), 0, "staff see no company form");
+  await owner.goto(`${BASE}/company`);
+  const tpl = owner.getByRole("form", { name: "I-Form template" });
+  await owner.getByTestId("template-current").getByText("In use: the built-in draft template").waitFor();
+  await tpl.getByLabel(/^Word file/).setInputFiles({ name: "bad.docx", mimeType: DOCX_MIME, buffer: Buffer.from("this is not a Word file") });
+  await tpl.getByRole("button", { name: "Upload and use" }).click();
+  await owner.getByRole("alert").getByText(/cannot use this file/).waitFor();
+  const builtInDocx = await readFile(new URL("../../apps/api/src/assets/i-form-template.docx", import.meta.url));
+  await tpl.getByLabel(/^Word file/).setInputFiles({ name: "my-form.docx", mimeType: DOCX_MIME, buffer: builtInDocx });
+  await tpl.getByRole("button", { name: "Upload and use" }).click();
+  await owner.getByText("Template saved and in use.").waitFor();
+  await owner.getByTestId("template-current").getByText(/Version 1/).waitFor();
+  await owner.getByTestId("template-version").filter({ hasText: "my-form.docx" }).getByText("Draft", { exact: true }).waitFor();
+  await tpl.getByLabel("This is the official blank form supplied by the authority").check();
+  assert.equal(await tpl.getByRole("button", { name: "Upload and use" }).isDisabled(), true, "official needs a note first");
+  await tpl.getByLabel(/^Where it came from/).fill("Blank form supplied by the authority");
+  await tpl.getByLabel(/^Word file/).setInputFiles({ name: "official.docx", mimeType: DOCX_MIME, buffer: builtInDocx });
+  await tpl.getByRole("button", { name: "Upload and use" }).click();
+  await owner.getByTestId("template-current").getByText(/Version 2/).waitFor();
+  await owner.getByTestId("template-version").filter({ hasText: "official.docx" }).getByText("Official", { exact: true }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/99-company-template.png`, fullPage: true });
+  await a11y(owner, "company and forms with template versions");
+  // The form downloaded now carries no DRAFT line; switching back to the built-in template puts it back.
+  const formFromDetail = async () => {
+    await owner.goto(detailUrl);
+    const [d] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Download I-Form (Word)" }).click()]);
+    return (await (await JSZip.loadAsync(await readFile((await d.path())!))).file("word/document.xml")!.async("string"));
+  };
+  assert.ok(!(await formFromDetail()).includes("DRAFT – NOT OFFICIAL FORM"), "an official template version leaves the DRAFT line off");
+  await owner.goto(`${BASE}/company`);
+  await owner.getByRole("button", { name: "Go back to the built-in template" }).click();
+  await owner.getByText("Template changed.").waitFor();
+  await owner.getByTestId("template-current").getByText("In use: the built-in draft template").waitFor();
+  assert.ok((await formFromDetail()).includes("DRAFT – NOT OFFICIAL FORM"), "the built-in template always says DRAFT");
+  ok("the owner uploads I-Form templates, an unusable file is refused, official needs a note, the DRAFT line follows the template in use");
 
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);

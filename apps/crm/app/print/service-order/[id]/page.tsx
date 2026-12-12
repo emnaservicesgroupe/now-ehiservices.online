@@ -10,7 +10,7 @@ import { day, money } from "@/lib/prices";
 import { countryName, type CandidateDetails } from "@/lib/details";
 import type { Candidate } from "@/lib/candidates";
 import type { ServiceOrder } from "@/lib/services";
-import { OFFICE } from "@/lib/brand";
+import { useOffice } from "@/lib/office";
 import { KV, PrintSheet, Signatures, useCompany } from "@/components/print-sheet";
 import { tiranaToday } from "@/lib/spending";
 
@@ -18,6 +18,7 @@ import { tiranaToday } from "@/lib/spending";
 // server's: the locked price, confirmed payments and what remains, the same as on the file and in accounting.
 function OrderPrint() {
   const { t, locale } = useI18n();
+  const office = useOffice();
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
   const doc = sp.get("doc") === "receipt" ? "receipt" : "agreement";
@@ -88,7 +89,7 @@ function OrderPrint() {
       <section>
         <h2 className="mb-1 font-bold uppercase text-navy-900">{t.pt.parties}</h2>
         <div className="grid grid-cols-2 gap-6">
-          <div><p className="text-xs uppercase text-slate-600">{t.pt.company}</p><p className="font-semibold">{company?.name}</p><p>{OFFICE.address}</p><p>{OFFICE.city}</p></div>
+          <div><p className="text-xs uppercase text-slate-600">{t.pt.company}</p><p className="font-semibold">{company?.name}</p><p>{office.address}</p><p>{office.city}</p></div>
           <div data-testid="agreement-candidate">
             <p className="text-xs uppercase text-slate-600">{t.pt.candidate}</p><p className="font-semibold">{name}</p>
             <p>{t.pt.fileNo}: <span dir="ltr">{c.fileNo}</span></p>

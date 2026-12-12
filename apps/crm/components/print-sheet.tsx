@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLogo } from "@/components/logo";
-import { OFFICE } from "@/lib/brand";
+import { useOffice } from "@/lib/office";
 import { useI18n } from "@/lib/i18n-context";
 
 /** The company (first legal entity) every print is made for. */
@@ -16,6 +16,7 @@ export function useCompany() {
  *  the body; a footer. A4 in print, a white sheet on screen. */
 export function PrintSheet({ title, number, date, children }: { title: string; number?: string | null; date?: string; children: React.ReactNode }) {
   const { t } = useI18n();
+  const office = useOffice();
   const company = useCompany();
   const logo = useLogo("entity", company?.id);
   return (
@@ -26,9 +27,9 @@ export function PrintSheet({ title, number, date, children }: { title: string; n
           {logo ? <img src={logo} alt={company?.name ?? ""} className="h-16 max-w-[200px] object-contain" data-testid="print-logo" /> : null}
           <div>
             <p className="text-lg font-bold text-navy-900">{company?.name ?? ""}</p>
-            <p className="text-xs text-slate-700">{OFFICE.address}</p>
-            <p className="text-xs text-slate-700">{OFFICE.city}</p>
-            <p className="text-xs text-slate-700" dir="ltr">{OFFICE.email} · <span className="whitespace-nowrap">WhatsApp {OFFICE.whatsapp}</span></p>
+            <p className="text-xs text-slate-700">{office.address}</p>
+            <p className="text-xs text-slate-700">{office.city}</p>
+            <p className="text-xs text-slate-700" dir="ltr">{office.email} · <span className="whitespace-nowrap">WhatsApp {office.whatsapp}</span></p>
           </div>
         </div>
         <div className="text-end">
@@ -39,7 +40,7 @@ export function PrintSheet({ title, number, date, children }: { title: string; n
       </header>
       <div className="mt-6 space-y-5">{children}</div>
       <footer className="mt-10 border-t border-slate-300 pt-2 text-center text-[11px] text-slate-600">
-        {company?.name} · {OFFICE.address}, {OFFICE.city} · <span dir="ltr">{OFFICE.email}</span> · {t.pt.footer}
+        {company?.name} · {office.address}, {office.city} · <span dir="ltr">{office.email}</span> · {t.pt.footer}
       </footer>
     </article>
   );
@@ -59,13 +60,14 @@ export const KV = ({ rows }: { rows: [string, React.ReactNode][] }) => (
 
 /** Company letterhead shown only on paper, for screens that print themselves (the reports page). */
 export function PrintLetterhead() {
+  const office = useOffice();
   const company = useCompany();
   const logo = useLogo("entity", company?.id);
   return (
     <div className="mb-4 hidden items-center gap-4 border-b-2 border-navy-900 pb-3 print:flex">
       {/* eslint-disable-next-line @next/next/no-img-element -- a private object URL */}
       {logo ? <img src={logo} alt="" className="h-12 max-w-[180px] object-contain" /> : null}
-      <div className="text-xs text-slate-700"><p className="text-base font-bold text-navy-900">{company?.name}</p><p>{OFFICE.address}, {OFFICE.city}</p><p dir="ltr">{OFFICE.email} · <span className="whitespace-nowrap">WhatsApp {OFFICE.whatsapp}</span></p></div>
+      <div className="text-xs text-slate-700"><p className="text-base font-bold text-navy-900">{company?.name}</p><p>{office.address}, {office.city}</p><p dir="ltr">{office.email} · <span className="whitespace-nowrap">WhatsApp {office.whatsapp}</span></p></div>
     </div>
   );
 }

@@ -153,15 +153,19 @@ export function registerCandidateFormRoutes(app: FastifyInstance, deps: { appPoo
       if (!canExport) throw new HttpError(403, "auth.forbidden", "You do not have permission to download this form.");
       if (!applicable) throw new HttpError(422, "iform.not_applicable", "The I-Form applies only to candidates whose destination is Albania.");
       const photoRow = (await db.query("SELECT content_type, width, height, data FROM candidate_photos WHERE candidate_id=$1 ORDER BY uploaded_at DESC, id DESC LIMIT 1", [id])).rows[0] as Row | undefined;
-      const doc = await buildIForm(await loadTemplate(), {
+      // The owner's own template version when one is in use (migration 0047), else the built-in draft template.
+      const active = (await db.query(
+        `SELECT version, official, content FROM form_templates
+          WHERE kind = 'i_form' AND active AND legal_entity_id = (SELECT legal_entity_id FROM candidates WHERE id = $1)`, [id])).rows[0] as Row | undefined;
+      const doc = await buildIForm(active ? (active.content as Buffer) : await loadTemplate(), {
         givenNames: r.given_names, familyName: r.family_name,
         fatherName: r.father_given_names ?? null, motherName: r.mother_given_names ?? null,
         age: r.dob ? ageOn(r.dob, todayIn(BUSINESS_TZ)) : null,
         photo: photoRow ? { contentType: photoRow.content_type, width: photoRow.width, height: photoRow.height, bytes: photoRow.data } : null,
         extra: await supplementaryRows(db, id),
-      });
+      }, { official: active?.official === true });
       // Personal data leaves the system here: who, when, and what was still missing is on the permanent record.
-      await audit(db, ctx.userId, "candidate.iform_downloaded", id, { missing }, req.id);
+      await audit(db, ctx.userId, "candidate.iform_downloaded", id, { missing, template: active ? { version: active.version, official: active.official } : "built-in" }, req.id);
       return { doc, fileNo: r.file_no as string };
     });
     const safe = built.fileNo.replace(/[^A-Za-z0-9._-]/g, "_");

@@ -24,6 +24,7 @@ import { registerRecruiterRoutes } from "./recruiters";
 import { registerLogoRoutes } from "./logos";
 import { registerSpendingRoutes } from "./spending";
 import { registerPayrollRoutes } from "./payroll";
+import { registerCompanyRoutes } from "./company";
 import { registerRecruitmentRoutes } from "./recruitment";
 import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
@@ -156,7 +157,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   };
   // Candidate routes are sync-guarded: an onRequest hook authenticates first, the guard just reads the result.
   app.addHook("preHandler", async (req) => {
-    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/documents") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders") || req.url.startsWith("/api/v1/recruiters") || req.url.startsWith("/api/v1/logos") || req.url.startsWith("/api/v1/spending") || req.url.startsWith("/api/v1/salaries") || req.url.startsWith("/api/v1/reports") || req.url.startsWith("/api/v1/required-documents") || req.url.startsWith("/api/v1/missing-documents") || req.url.startsWith("/api/v1/candidate-shares") || req.url.startsWith("/api/v1/team") || req.url.startsWith("/api/v1/me/agency") || req.url.startsWith("/api/v1/agent/") || req.url.startsWith("/api/v1/exports/") || req.url.startsWith("/api/v1/portal-uploads/") || req.url.startsWith("/api/v1/chat/")) await authenticate(req);
+    if (req.url.startsWith("/api/v1/candidates") || req.url.startsWith("/api/v1/users") || req.url.startsWith("/api/v1/documents") || req.url.startsWith("/api/v1/inquiries") || req.url.startsWith("/api/v1/employers") || req.url.startsWith("/api/v1/applications") || req.url.startsWith("/api/v1/jobs") || req.url.startsWith("/api/v1/duplicate-reviews") || req.url.startsWith("/api/v1/candidate-merges") || req.url.startsWith("/api/v1/calendar") || req.url.startsWith("/api/v1/settings") || req.url.startsWith("/api/v1/employer-requests") || req.url.startsWith("/api/v1/interviews") || req.url.startsWith("/api/v1/employer-documents") || req.url.startsWith("/api/v1/agencies") || req.url.startsWith("/api/v1/agency-follow-ups") || req.url.startsWith("/api/v1/price-rules") || req.url.startsWith("/api/v1/ledger") || req.url.startsWith("/api/v1/finance") || req.url.startsWith("/api/v1/services") || req.url.startsWith("/api/v1/service-orders") || req.url.startsWith("/api/v1/recruiters") || req.url.startsWith("/api/v1/logos") || req.url.startsWith("/api/v1/spending") || req.url.startsWith("/api/v1/salaries") || req.url.startsWith("/api/v1/company-profile") || req.url.startsWith("/api/v1/form-templates") || req.url.startsWith("/api/v1/reports") || req.url.startsWith("/api/v1/required-documents") || req.url.startsWith("/api/v1/missing-documents") || req.url.startsWith("/api/v1/candidate-shares") || req.url.startsWith("/api/v1/team") || req.url.startsWith("/api/v1/me/agency") || req.url.startsWith("/api/v1/agent/") || req.url.startsWith("/api/v1/exports/") || req.url.startsWith("/api/v1/portal-uploads/") || req.url.startsWith("/api/v1/chat/")) await authenticate(req);
   });
   const guard = (req: FastifyRequest): AuthContext => {
     if (!req.auth) throw unauthorized();
@@ -233,6 +234,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerLogoRoutes(app, { appPool: deps.appPool }, guard);
   registerSpendingRoutes(app, { appPool: deps.appPool }, guard);
   registerPayrollRoutes(app, { appPool: deps.appPool }, guard);
+  registerCompanyRoutes(app, { appPool: deps.appPool, authPool: deps.authPool, publicRateLimit: deps.rateLimit.public }, guard);
   registerRequiredDocumentRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateShareRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public }, guard);
   registerTeamRoutes(app, { appPool: deps.appPool, authPool: deps.authPool, publicRateLimit: deps.rateLimit.public }, guard);
