@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark, Button, cn, Skeleton } from "@globe-bridge/ui";
-import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound, BellRing, MessageSquare } from "lucide-react";
+import { Building2, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X, Briefcase, CopyCheck, CalendarDays, Handshake, Network, Tags, BookOpen, Receipt, BadgeEuro, UserPlus, Wallet, HandCoins, BarChart3, FileWarning, Share2, KeyRound, BellRing, MessageSquare, BadgePercent } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n-context";
 import { fmt } from "@/lib/i18n";
@@ -79,6 +79,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/finance", label: t.nav.finance, icon: Receipt, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:view") },
     { href: "/spending", label: t.nav.spending, icon: Wallet, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:create") || can("ledger:view") },
     { href: "/salaries", label: t.nav.salaries, icon: HandCoins, group: t.nav.groupRecruitment, show: me.isOwner || can("salary:view") },
+    // Everyone on staff reads their own commissions and advances here; the owner and salary:view also get payroll, rules and reports.
+    { href: "/payroll", label: t.nav.payroll, icon: BadgePercent, group: t.nav.groupRecruitment, show: agency === null },
     { href: "/reports", label: t.nav.reports, icon: BarChart3, group: t.nav.groupRecruitment, show: me.isOwner || can("report:view") },
     { href: "/inquiries", label: t.nav.inquiries, icon: Inbox, group: t.nav.groupRecruitment, show: can("inquiry:view") },
     { href: "/duplicates", label: t.nav.duplicates, icon: CopyCheck, group: t.nav.groupRecruitment, show: can("duplicate:review") },

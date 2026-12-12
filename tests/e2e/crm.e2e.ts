@@ -1635,6 +1635,118 @@ try {
   assert.equal(await bob.getByTestId("report").count(), 0, "bob has no report:view");
   ok("the monthly report shows confirmed spending per category and the work done; staff without report access are refused");
 
+  // ------------------------------------------------------------------ 26b. COMMISSIONS, ADVANCES AND PAYROLL (Phase G)
+  await owner.goto(`${BASE}/payroll`);
+  await owner.getByRole("heading", { name: "Commissions and payroll" }).waitFor();
+  const stRow = owner.getByTestId("payroll-row").filter({ hasText: "Alice" });
+  await stRow.getByText("Paid in full").waitFor();
+  await a11y(owner, "payroll statement");
+  await owner.getByRole("tab", { name: "Rules" }).click();
+  await owner.getByText("No rules yet").waitFor();
+  const ruleForm = owner.getByRole("form", { name: "Add a commission rule" });
+  await ruleForm.getByLabel("Rule name").fill("Ten percent of sale");
+  await ruleForm.getByLabel("Percentage", { exact: true }).fill("10");
+  await ruleForm.getByRole("button", { name: "Save rule" }).click();
+  await owner.getByText("Rule saved.").waitFor();
+  await owner.getByTestId("rule-row").filter({ hasText: "Ten percent of sale" }).getByText(/10% of The sale price/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/93-payroll-rules.png`, fullPage: true });
+  await a11y(owner, "payroll rules");
+
+  await owner.getByRole("tab", { name: "Commissions" }).click();
+  await owner.getByText("No commissions yet").waitFor();
+  const coForm = owner.getByRole("form", { name: "Add a commission to a request" });
+  const coOption = coForm.getByLabel("Request", { exact: true }).locator("option", { hasText: "Work Inside Albania" }).first();
+  const coPrice = Number(/(\d[\d,]*\.\d\d) EUR/.exec(await coOption.innerText())![1]!.replace(/,/g, ""));
+  const coAmount = (coPrice * 0.1).toFixed(2);
+  await coForm.getByLabel("Request", { exact: true }).selectOption((await coOption.getAttribute("value"))!);
+  await coForm.getByLabel("Rule", { exact: true }).selectOption({ label: "Ten percent of sale" });
+  await coForm.getByLabel("Earned by").selectOption({ label: "Alice Staff" });
+  await coForm.getByRole("button", { name: "Add commission" }).click();
+  await owner.getByText("Commission added. It is waiting for your approval.").waitFor();
+  const coRow = owner.getByTestId("commission-row").filter({ hasText: "Alice" });
+  await coRow.getByText("Waiting for approval").waitFor();
+  assert.equal((await coRow.getByTestId("commission-amount").innerText()).trim(), `${coAmount} EUR`, "ten percent of the sale price, to the cent");
+  // The same request cannot be counted twice for the same person.
+  await coForm.getByLabel("Request", { exact: true }).selectOption((await coOption.getAttribute("value"))!);
+  await coForm.getByLabel("Rule", { exact: true }).selectOption({ label: "Ten percent of sale" });
+  await coForm.getByLabel("Earned by").selectOption({ label: "Alice Staff" });
+  await coForm.getByRole("button", { name: "Add commission" }).click();
+  await owner.getByRole("alert").getByText(/already has a commission/).waitFor();
+  assert.equal(await owner.getByTestId("commission-row").count(), 1, "still one commission");
+  await coRow.getByRole("button", { name: "Approve" }).click();
+  await coRow.getByRole("button", { name: "Confirm" }).click();
+  await coRow.getByText("Approved", { exact: true }).waitFor();
+  await coRow.getByRole("button", { name: "Mark as paid" }).click();
+  await coRow.getByText("Paid", { exact: true }).waitFor();
+  assert.equal(await coRow.getByRole("button", { name: "Cancel commission" }).count(), 0, "a paid commission cannot be cancelled");
+  await owner.screenshot({ path: `${shotDir}/94-payroll-commissions.png`, fullPage: true });
+  await a11y(owner, "payroll commissions");
+
+  await owner.getByRole("tab", { name: "Advances" }).click();
+  await owner.getByText("No advances").waitFor();
+  const adForm = owner.getByRole("form", { name: "Give an advance" });
+  await adForm.getByLabel("Person").selectOption({ label: "Alice Staff" });
+  await adForm.getByLabel("Amount").fill("100");
+  await adForm.getByLabel("What is it for?").fill("Rent help");
+  await adForm.getByRole("button", { name: "Record advance" }).click();
+  await owner.getByText("Advance recorded.").waitFor();
+  const adRow = owner.getByTestId("advance-row").filter({ hasText: "Alice" });
+  await adRow.getByTestId("advance-balance").filter({ hasText: "100.00 EUR" }).waitFor();
+  await adRow.getByRole("button", { name: "Record a repayment" }).click();
+  await adRow.getByLabel("Amount").fill("140");
+  await adRow.getByRole("button", { name: "Save repayment" }).click();
+  await owner.getByRole("alert").getByText(/more than what is still owed/).waitFor();
+  await adRow.getByLabel("Amount").fill("40");
+  await adRow.getByRole("button", { name: "Save repayment" }).click();
+  await owner.getByText("Repayment saved.").waitFor();
+  await adRow.getByTestId("advance-balance").filter({ hasText: "60.00 EUR" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/95-payroll-advances.png`, fullPage: true });
+  await a11y(owner, "payroll advances");
+
+  await owner.getByRole("tab", { name: "Monthly payroll" }).click();
+  const st2 = owner.getByTestId("payroll-row").filter({ hasText: "Alice" });
+  const net = (600 + Number(coAmount) - 40).toFixed(2);
+  await st2.getByTestId("payroll-net").filter({ hasText: `${net} EUR` }).waitFor();
+  assert.match(await st2.innerText(), new RegExp(`${coAmount} EUR`), "the approved commission is in the month");
+  assert.match(await st2.innerText(), /40\.00 EUR/, "the advance deduction is in the month");
+  assert.equal(await st2.getByText("Paid in full").count(), 0, "paying the salary alone no longer settles the month");
+  await owner.screenshot({ path: `${shotDir}/96-payroll-statement.png`, fullPage: true });
+  await a11y(owner, "payroll statement with commission and deduction");
+
+  await owner.getByRole("tab", { name: "By person and department" }).click();
+  await owner.getByTestId("people-row").filter({ hasText: "Alice" }).first().waitFor();
+  await owner.getByTestId("department-row").first().waitFor();
+  assert.match(await owner.getByTestId("report-note").innerText(), /not a profit/);
+  await a11y(owner, "payroll people report");
+
+  // Staff see only their own commissions and advances; nothing to add or approve.
+  await alice.goto(`${BASE}/payroll`);
+  await alice.getByRole("heading", { name: "My commissions and advances" }).waitFor();
+  assert.deepEqual(await alice.getByRole("tab").allInnerTexts(), ["Commissions", "Advances"], "no payroll, rules or report tabs for staff");
+  await alice.getByTestId("commission-row").getByTestId("commission-amount").filter({ hasText: `${coAmount} EUR` }).waitFor();
+  assert.equal(await alice.getByRole("form", { name: "Add a commission to a request" }).count(), 0, "staff cannot add commissions");
+  assert.equal(await alice.getByRole("button", { name: "Approve" }).count(), 0, "staff cannot approve");
+  await alice.getByRole("tab", { name: "Advances" }).click();
+  await alice.getByTestId("advance-balance").filter({ hasText: "60.00 EUR" }).waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Record a repayment" }).count(), 0, "staff cannot record repayments");
+  await a11y(alice, "my commissions and advances");
+  await bob.goto(`${BASE}/payroll`);
+  await bob.getByText("No commissions yet").waitFor();
+  assert.equal(await bob.getByTestId("commission-row").count(), 0, "bob sees nobody's commissions");
+  ok("the owner sets a commission rule, adds a commission once per request, approves and pays it, lends and recovers an advance, and the monthly statement adds up; staff see only their own");
+
+  // Arabic, right to left.
+  await owner.goto(`${BASE}/payroll`);
+  await owner.getByRole("button", { name: "العربية" }).first().click();
+  await owner.getByRole("heading", { name: "العمولات والرواتب" }).waitFor();
+  assert.equal(await owner.locator("html").getAttribute("dir"), "rtl");
+  await owner.getByTestId("payroll-row").first().waitFor();
+  await owner.screenshot({ path: `${shotDir}/97-payroll-ar.png`, fullPage: true });
+  await a11y(owner, "payroll statement (AR, RTL)");
+  await owner.getByRole("button", { name: "English" }).first().click();
+  await owner.getByRole("heading", { name: "Commissions and payroll" }).waitFor();
+  ok("the payroll screens read right to left in Arabic and pass the accessibility check");
+
   // ------------------------------------------------------------------ 27. PRINTING: agreement, receipt, invoice, company report
   await owner.goto(detailUrl);
   const pso = owner.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
