@@ -35,6 +35,7 @@ import { registerTrackingRoutes } from "./tracking";
 import { registerPortalRoutes } from "./portal";
 import { registerChatRoutes } from "./chat";
 import { registerIntakeRoutes } from "./intake";
+import { registerConsentRoutes } from "./consents";
 import type { FileStore, Scanner } from "./document-services";
 import { registerCandidateDetailRoutes } from "./candidate-details";
 import { registerDuplicateRoutes } from "./duplicates";
@@ -255,6 +256,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerJobRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateDetailRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
   registerIntakeRoutes(app, { appPool: deps.appPool, piiKey: deps.piiKey ?? deps.mfaKey }, guard);
+  registerConsentRoutes(app, { appPool: deps.appPool }, guard);
   registerDuplicateRoutes(app, { appPool: deps.appPool }, guard);
   registerAssignmentRoutes(app, { appPool: deps.appPool }, guard);
   registerCalendarRoutes(app, { appPool: deps.appPool, now: deps.now }, guard);

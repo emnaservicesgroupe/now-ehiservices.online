@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { withActor } from "@globe-bridge/database";
-import { icaoToIso2, parseMrzTd3, type MrzCheck, type MrzProblem } from "@globe-bridge/workflows";
+import { icaoToIso2, parseMrzFromOcrText, parseMrzTd3, type MrzCheck, type MrzProblem, type MrzResult } from "@globe-bridge/workflows";
 import { HttpError, notFound, parse } from "./errors";
+import { DocumentRejected, inspectDocument } from "./document-file";
+import { OcrUnavailable, pdfPages, readText, readZoneText, TesseractEngine, type OcrEngine } from "./ocr";
 import { derivePiiKeys, identifierHash, normalizePassportNumber } from "./security";
 import { todayIn } from "./age";
 import type { AuthContext } from "./auth";
@@ -19,7 +21,7 @@ import type { AuthContext } from "./auth";
 // person who pasted it.
 
 const idParam = z.strictObject({ id: z.uuid() });
-const body = z.strictObject({ mrz: z.string().min(80).max(400) });
+const bodySchema = z.strictObject({ mrz: z.string().min(80).max(400) });
 
 export type SuggestionStatus = "fills_empty" | "same" | "conflict" | "needs_check";
 export interface Suggestion {
@@ -33,25 +35,40 @@ export interface Suggestion {
   fillable: boolean;
 }
 
+/**
+ * Lines that carry a parent's name, found by their printed label (Arabic, English, Albanian). A hint for the person reading the document:
+ * handwriting, stamps and photocopies make this unreliable, so it is shown as "unverified" and never written into the file.
+ */
+export function parentLabels(lines: string[]): Array<{ who: "father" | "mother"; value: string; line: number }> {
+  const FATHER = /(?:اسم\s*الأب|الأب|والد)(?![ء-ي])|father'?s?(?:\s*name)?|babai|emri\s*i\s*babait/i;
+  const MOTHER = /(?:اسم\s*الأم|الأم|والدة)(?![ء-ي])|mother'?s?(?:\s*name)?|nëna|nena|emri\s*i\s*nënës/i;
+  const out: Array<{ who: "father" | "mother"; value: string; line: number }> = [];
+  lines.forEach((l, i) => {
+    for (const [who, re] of [["father", FATHER], ["mother", MOTHER]] as const) {
+      const m = re.exec(l);
+      if (!m) continue;
+      const value = l.slice(m.index + m[0].length).replace(/^[\s:：\-–—.]+/, "").trim();
+      if (value.length >= 2 && value.length <= 80 && !FATHER.test(value) && !MOTHER.test(value)) out.push({ who, value, line: i + 1 });
+    }
+  });
+  return out;
+}
+
 /** Comparison of names ignores case, accents and punctuation: "Éléra" and "ELERA" are the same name for this purpose only. */
 const foldName = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^A-Za-z]+/g, " ").trim().toUpperCase();
 
 export function registerIntakeRoutes(
   app: FastifyInstance,
-  deps: { appPool: Pool; piiKey: Buffer },
+  deps: { appPool: Pool; piiKey: Buffer; ocr?: OcrEngine },
   guard: (req: any) => AuthContext,
 ) {
   const keys = derivePiiKeys(deps.piiKey);
+  const ocr = deps.ocr ?? new TesseractEngine();
 
-  app.post("/api/v1/candidates/:id/intake/passport-mrz", async (req) => {
-    const ctx = guard(req);
-    const { id } = parse(idParam, req.params);
-    const { mrz } = parse(body, req.body);
-    const parsed = parseMrzTd3(mrz, todayIn("Europe/Tirane"));
-    if (!parsed.fields) return { readable: false, problems: parsed.problems, checks: parsed.checks, suggestions: [] as Suggestion[] };
-    const f = parsed.fields;
-
-    return withActor(deps.appPool, ctx.userId, async (db) => {
+  /** Compare a reading with the file and suggest what may be filled. Writes nothing but one audit line (field names, never values). */
+  const compare = (userId: string, id: string, parsed: MrzResult, source: "passport_mrz" | "passport_image", requestId: string) => {
+    const f = parsed.fields!;
+    return withActor(deps.appPool, userId, async (db) => {
       // Row-level security decides whether this person may see the candidate at all; a hidden or archived file is simply not found.
       const c = (await db.query(
         `SELECT given_names, family_name, sex, date_of_birth::text AS date_of_birth, nationality, passport_expiry::text AS passport_expiry,
@@ -106,9 +123,78 @@ export function registerIntakeRoutes(
       const passed = Object.values(parsed.checks).filter((x) => x === "ok").length;
       await db.query(
         "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail, request_id) VALUES ($1,'candidate.intake_passport_read','candidate',$2,$3,$4)",
-        [ctx.userId, id, JSON.stringify({ source: "passport_mrz", checksPassed: passed, checksTotal: 5, fields: out.filter((s) => s.status !== "needs_check").map((s) => s.field) }), req.id],
+        [userId, id, JSON.stringify({ source, checksPassed: passed, checksTotal: 5, fields: out.filter((s) => s.status !== "needs_check").map((s) => s.field) }), requestId],
       );
-      return { readable: true, ok: parsed.ok, problems: parsed.problems as MrzProblem[], checks: parsed.checks, suggestions: out };
+      return { readable: true, ok: parsed.ok, source, problems: parsed.problems as MrzProblem[], checks: parsed.checks, suggestions: out };
     });
+  };
+
+  app.post("/api/v1/candidates/:id/intake/passport-mrz", async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    const { mrz } = parse(bodySchema, req.body);
+    const parsed = parseMrzTd3(mrz, todayIn("Europe/Tirane"));
+    if (!parsed.fields) return { readable: false, problems: parsed.problems, checks: parsed.checks, suggestions: [] as Suggestion[] };
+    return compare(ctx.userId, id, parsed, "passport_mrz", req.id);
+  });
+
+  // ── reading a photo or scan on this computer (Tesseract; nothing leaves it and nothing is stored) ─────────────────────────────────
+  const MAX = 10 * 1024 * 1024;
+  if (!app.hasContentTypeParser("application/octet-stream")) app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, b, done) => done(null, b));
+
+  /** Same door as the other candidate routes: the person must be able to change this file, or the OCR work is not even started. */
+  const mayRead = (userId: string, id: string) => withActor(deps.appPool, userId, async (db) => {
+    const c = (await db.query("SELECT gb.candidate_scope('candidate:update', id) AS can_update FROM candidates WHERE id=$1 AND archived_at IS NULL", [id])).rows[0];
+    if (!c) throw notFound("Candidate");
+    if (!c.can_update) throw new HttpError(403, "auth.forbidden", "You do not have permission to change this candidate.");
+  });
+
+  /** The pages of an uploaded PDF or picture as images; refuses what the document checks refuse (scripts, encryption, damage). */
+  const pagesOf = async (bytes: unknown): Promise<Buffer[]> => {
+    if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new HttpError(415, "document.unsupported_type", "Upload a PDF, JPEG or PNG file.");
+    let file;
+    try { file = await inspectDocument(bytes); } catch (e) {
+      if (!(e instanceof DocumentRejected)) throw e;
+      const m = {
+        empty: ["document.unsupported_type", 415], unsupported: ["document.unsupported_type", 415], broken: ["document.invalid", 422],
+        active_content: ["document.active_content", 422], encrypted: ["document.pdf_encrypted", 422],
+      }[e.code] as [string, number];
+      throw new HttpError(m[1], m[0], "This file cannot be read.");
+    }
+    try {
+      if (!(await ocr.available())) throw new OcrUnavailable("engine");
+      return file.contentType === "application/pdf" ? await pdfPages(bytes, 2) : [bytes];
+    } catch (e) {
+      if (e instanceof OcrUnavailable) throw new HttpError(503, e.what === "engine" ? "ocr.unavailable" : "ocr.pdf_unavailable", "The local OCR engine is not installed on this computer.");
+      throw e;
+    }
+  };
+
+  app.post("/api/v1/candidates/:id/intake/passport-image", { bodyLimit: MAX }, async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    await mayRead(ctx.userId, id);
+    const pages = await pagesOf(req.body);
+    let found: MrzResult | null = null;
+    for (const text of await readZoneText(ocr, pages)) {
+      const r = parseMrzFromOcrText(text, todayIn("Europe/Tirane"));
+      if (r?.ok) { found = r; break; }
+      found ??= r;
+    }
+    if (!found?.fields) return { readable: false, source: "passport_image", engine: ocr.name, problems: ["mrz.not_found"], checks: found?.checks ?? null, suggestions: [] as Suggestion[] };
+    return { ...(await compare(ctx.userId, id, found, "passport_image", req.id)), engine: ocr.name };
+  });
+
+  /** The text of a document (birth certificate, ID card, contract) as the machine read it, for a person to read. Never verified, never filled in. */
+  app.post("/api/v1/candidates/:id/intake/document-text", { bodyLimit: MAX }, async (req) => {
+    const ctx = guard(req);
+    const { id } = parse(idParam, req.params);
+    await mayRead(ctx.userId, id);
+    const pages = await pagesOf(req.body);
+    const text = await readText(ocr, pages);
+    await withActor(deps.appPool, ctx.userId, (db) => db.query(
+      "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail, request_id) VALUES ($1,'candidate.intake_text_read','candidate',$2,$3,$4)",
+      [ctx.userId, id, JSON.stringify({ source: "document_text", pages: text.length, lines: text.reduce((n, p) => n + p.length, 0) }), req.id]));
+    return { engine: ocr.name, verified: false, pages: text, parents: parentLabels(text.flat()) };
   });
 }

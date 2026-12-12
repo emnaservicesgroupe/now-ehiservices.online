@@ -5,7 +5,10 @@ import type { Dict } from "./i18n";
 export function errorMessage(t: Dict, e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === "network") return t.errors["network"]!;
-    return t.errors[e.code] ?? t.errors["generic"]!;
+    const base = t.errors[e.code] ?? t.errors["generic"]!;
+    // The share rule names the candidates with no consent, so staff know whose to record.
+    const files = e.code === "rule.consent_missing" ? e.extra["fileNos"] : null;
+    return Array.isArray(files) && files.length ? `${base} ${files.join(", ")}` : base;
   }
   return t.errors["generic"]!;
 }

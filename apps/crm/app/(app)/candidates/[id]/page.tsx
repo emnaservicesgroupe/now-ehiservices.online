@@ -27,6 +27,8 @@ import { DocumentsPanel } from "@/components/documents-panel";
 import { CandidateTracking } from "@/components/candidate-tracking";
 import { CandidatePortal } from "@/components/candidate-portal";
 import { PassportReader } from "@/components/passport-reader";
+import { ConsentPanel } from "@/components/consent-panel";
+import { DocumentTextReader } from "@/components/document-text-reader";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -128,6 +130,7 @@ function Detail() {
           {canEdit && <div className="flex justify-end pt-2"><Button type="submit" loading={busy}>{t.common.save}</Button></div>}
         </form>
       </Card>
+      {canEdit && <DocumentTextReader candidateId={c.id} />}
       {canEdit && <PassportReader candidateId={c.id} version={c.version} canEdit={canEdit} onApplied={takeApplied} />}
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
       <CandidateAgency candidateId={c.id} canEdit={canEdit} onChanged={() => setAgencyTick((n) => n + 1)} />
@@ -138,6 +141,7 @@ function Detail() {
       {can("document:view") && <DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} />}
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
       <CandidateTracking candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} />
+      <ConsentPanel candidateId={c.id} canEdit={can("candidate:share") && !c.archivedAt} />
       <CandidatePortal candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} canDocuments={can("document:view")} />
       <EmployerRequestsPanel candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}

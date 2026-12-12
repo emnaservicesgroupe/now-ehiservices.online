@@ -150,7 +150,7 @@ Status words follow the scheme: Not Started · In Progress · Implemented · Tes
 | PRT-03 | Candidate portal: file number + access code, lockout, status page, uploads that wait for staff acceptance | I | `portal.test.ts` (9, mutation-checked), e2e (EN + AR) | **Tested** (code handed over by staff: no mail sender) |
 | COM-05 | Internal chat: direct and group, attachments scanned like documents, read receipts, search, membership-only visibility | L | `chat.test.ts` (8, mutation-checked incl. DB-level RLS), e2e (EN + AR), migration 0044 | **Tested** |
 | INT-01 | Passport zone (MRZ) reader: check digits, compare with the file, fill only empty fields, no overwrite, no values in the audit | B | `mrz.test.ts` (10, ICAO specimen), `intake.test.ts` (9, mutation-checked), e2e | **Tested** (typed lines only) |
-| INT-02 | OCR of passport photos and birth certificates; AI extraction with sources | B | no OCR engine installed; external provider needs owner consent | **Blocked** |
+| INT-02 | OCR of passport photos/scans (check-digit validated) and document text (unverified), local Tesseract + Poppler | B | `intake-ocr.test.ts` (8, real engine), `mrz.test.ts` (14), e2e; Arabic is read partially, handwriting not at all | **Tested** (local engine; accuracy limits stated) |
 | INT-03 | Real AI provider for intake / matching | B/J | mock provider only | **Blocked** (owner consent, key) |
 | PAY-01 | Payroll runs, advances, commissions, attendance | G | salaries and spending exist (0029); the rest is not built | **Not Started** |
-| CON-01 | Candidate consent record for sharing (D-45) | A | owner decision pending | **Blocked** |
+| CON-01 | Candidate consent record for sharing (D-45): per employer, scoped, withdrawable, checked at every use of a link | A | `candidate-consent.test.ts` (8, mutation-checked), e2e, migration 0045 | **Tested** (legal wording of the consent text is the owner's) |

@@ -56,6 +56,24 @@ async function a11y(page: import("playwright").Page, label: string) {
   ok(`accessibility: no serious/critical violations — ${label}`);
 }
 
+/** D-45: a link cannot hold anyone without that person's recorded consent for the employer. This reads the refusal (it names the file
+ *  numbers), then records each consent through the candidate card, exactly as staff would. */
+async function recordMissingConsents(page: import("playwright").Page, employer: string, expected: number) {
+  const msg = page.getByText(/no recorded consent from the candidate for this employer/);
+  await msg.waitFor();
+  const files = (await msg.first().textContent())?.match(/GB-\d{4}-\d{6}/g) ?? [];
+  assert.equal(files.length, expected, "the refusal names exactly the candidates that have no consent");
+  for (const fileNo of files) {
+    await page.goto(`${BASE}/candidates`);
+    await page.getByTestId("candidate-card").filter({ hasText: fileNo }).first().click();
+    const panel = page.getByTestId("consent-panel");
+    await panel.waitFor();
+    await panel.getByTestId("consent-employer").selectOption({ label: employer });
+    await panel.getByTestId("consent-record").click();
+    await panel.getByTestId("consent-ok").waitFor();
+  }
+}
+
 try {
   // ------------------------------------------------------------------ 1. unauthenticated
   const anon = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -1786,6 +1804,16 @@ try {
   assert.equal(await shForm.getByLabel("Hide e-mail and phone").isChecked(), true, "contacts are hidden by default");
   await shForm.getByLabel("Message (optional)").fill("Welders for March");
   await shForm.getByRole("button", { name: "Create link for 2" }).click();
+  await recordMissingConsents(alice, "Harbor Metalworks", 2);   // refused first: nobody is in a link without their consent
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  await alice.getByTestId("pick-candidate").nth(0).check();
+  await alice.getByTestId("pick-candidate").nth(1).check();
+  await alice.getByTestId("share-open").click();
+  const shForm2 = alice.getByTestId("share-form");
+  await shForm2.getByLabel("Employer", { exact: true }).selectOption({ label: "Harbor Metalworks" });
+  await shForm2.getByLabel("Message (optional)").fill("Welders for March");
+  await shForm2.getByRole("button", { name: "Create link for 2" }).click();
   const shLink = await alice.getByTestId("share-link").inputValue();
   assert.match(shLink, /\/s\/[A-Za-z0-9_-]{32}$/, "a secret link is shown once");
   await alice.screenshot({ path: `${shotDir}/56-share-link.png`, fullPage: true });
@@ -1804,9 +1832,32 @@ try {
   await a11y(emp, "employer shared page");
   ok("the employer opens the link without an account and sees profiles with photos, without e-mail or phone");
 
+  // D-45: the candidate withdraws consent; the person leaves the live link at once. Recording it again brings them back.
+  const wFile = (await emp.getByTestId("shared-candidate").first().textContent())?.match(/GB-\d{4}-\d{6}/)?.[0];
+  assert.ok(wFile, "the shared page shows the file number");
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("candidate-card").filter({ hasText: wFile }).first().click();
+  const wPanel = alice.getByTestId("consent-panel");
+  await wPanel.getByTestId("consent-row").filter({ hasText: "Harbor Metalworks" }).getByTestId("consent-withdraw").click();
+  await wPanel.getByTestId("consent-reason").fill("The candidate asked not to be shown");
+  await wPanel.getByTestId("consent-withdraw-confirm").click();
+  await wPanel.getByTestId("consent-ok").waitFor();
+  await wPanel.getByTestId("consent-row").filter({ hasText: "Harbor Metalworks" }).and(alice.locator('[data-state="withdrawn"]')).waitFor();
+  await alice.screenshot({ path: `${shotDir}/57b-consent-withdrawn.png`, fullPage: true });
+  await a11y(alice, "consent panel");
+  await emp.reload();
+  await emp.getByTestId("share-page").getByText(/1 candidate/).waitFor();
+  assert.equal(await emp.getByTestId("shared-candidate").count(), 1, "the withdrawn candidate is gone from the live link");
+  await wPanel.getByTestId("consent-employer").selectOption({ label: "Harbor Metalworks" });
+  await wPanel.getByTestId("consent-record").click();
+  await wPanel.getByTestId("consent-ok").waitFor();
+  await emp.reload();
+  await emp.getByTestId("share-page").getByText("2 candidates proposed to Harbor Metalworks").waitFor();
+  ok("withdrawing a candidate's consent removes them from the employer's live link at once; recording it again brings them back");
+
   await alice.goto(`${BASE}/shares`);
   const shRow = alice.getByTestId("share-row").filter({ hasText: "Harbor Metalworks" }).first();
-  await shRow.getByTestId("share-meta").getByText(/Opened 1 times/).waitFor();
+  await shRow.getByTestId("share-meta").getByText(/Opened 3 times/).waitFor();
   await alice.screenshot({ path: `${shotDir}/58-shares.png`, fullPage: true });
   await shRow.getByTestId("share-revoke").click();
   await alice.locator('[data-testid="share-row"][data-state="revoked"]').first().waitFor();
@@ -1909,6 +1960,14 @@ try {
   const epForm = alice.getByTestId("share-form");
   await epForm.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction" });
   await epForm.getByRole("button", { name: "Create link for 1" }).click();
+  await recordMissingConsents(alice, "Sunrise Construction", 1);
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  await alice.getByTestId("pick-candidate").nth(2).check();
+  await alice.getByTestId("share-open").click();
+  const epForm2 = alice.getByTestId("share-form");
+  await epForm2.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction" });
+  await epForm2.getByRole("button", { name: "Create link for 1" }).click();
   const epLink = await alice.getByTestId("share-link").inputValue();
 
   const epCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -2371,6 +2430,39 @@ try {
   await alice.getByTestId("passport-reader-input").fill("not a passport");
   assert.equal(await alice.getByTestId("passport-reader-read").isDisabled(), true, "too little text is not even sent");
   ok("the two printed passport lines are checked digit by digit, compared with the file, and only empty fields are filled (a misread date is flagged, never offered)");
+
+  // The same reading from a PICTURE, by the OCR engine on this computer; skipped (and said so) where Tesseract is not installed.
+  const { execFileSync } = await import("node:child_process");
+  const hasTesseract = (() => { try { execFileSync("tesseract", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+  if (!hasTesseract) {
+    console.log("  - SKIPPED: reading a passport photo and a document's text (Tesseract is not installed here)");
+  } else {
+    const sharp = require("../../apps/api/node_modules/sharp") as typeof import("sharp");
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const passportPng = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900"><rect width="100%" height="100%" fill="white"/>
+      <text x="60" y="120" font-family="DejaVu Sans" font-size="48" fill="black">Passport - TESTI Elira</text>
+      <text x="60" y="700" font-family="DejaVu Sans Mono" font-size="40" letter-spacing="2" fill="black">${esc(zoneL1)}</text>
+      <text x="60" y="770" font-family="DejaVu Sans Mono" font-size="40" letter-spacing="2" fill="black">${esc(zoneL2)}</text></svg>`)).png().toBuffer();
+    await alice.getByTestId("passport-reader-file").setInputFiles({ name: "passport-page.png", mimeType: "image/png", buffer: passportPng });
+    await alice.getByTestId("passport-reader-read-file").click();
+    await alice.getByTestId("passport-reader-engine").waitFor({ timeout: 60_000 });
+    assert.match((await alice.getByTestId("passport-reader-engine").textContent()) ?? "", /tesseract/i, "the screen names the engine that read it");
+    assert.match((await alice.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /2001-02-03.*Same/, "the picture reads the same birth date as the typed lines");
+    await a11y(alice, "passport reader with OCR (EN)");
+    const certPng = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="500"><rect width="100%" height="100%" fill="white"/>
+      <text x="60" y="100" font-family="DejaVu Sans" font-size="44" fill="black">Birth certificate</text>
+      <text x="60" y="200" font-family="DejaVu Sans" font-size="44" fill="black">Father: Besnik Qemali</text>
+      <text x="60" y="300" font-family="DejaVu Sans" font-size="44" fill="black">Mother: Drita Qemali</text></svg>`)).png().toBuffer();
+    const dt = alice.getByTestId("document-text-reader");
+    await dt.getByTestId("document-text-file").setInputFiles({ name: "certificate.png", mimeType: "image/png", buffer: certPng });
+    await dt.getByTestId("document-text-read").click();
+    await dt.getByTestId("document-text-warning").waitFor({ timeout: 60_000 });
+    assert.match((await dt.getByTestId("document-text-parents").textContent()) ?? "", /Besnik/, "the father's name is offered as a hint");
+    assert.equal(await alice.getByLabel(/Father's given name/).inputValue(), "", "nothing was written into the file");
+    await alice.screenshot({ path: `${shotDir}/92-document-text.png`, fullPage: true });
+    await a11y(alice, "document text reader (EN)");
+    ok("a photo of the passport page is read on this computer and accepted only because the check digits agree; a document's text is shown as unverified and never written into the file");
+  }
 
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);

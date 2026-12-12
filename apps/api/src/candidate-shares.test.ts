@@ -107,6 +107,12 @@ describe.skipIf(!adminUrl)("API: candidate shares", () => {
     expect(code(await post("alice", "/api/v1/candidate-shares", { ...body, days: 90 }))).toBe("validation.failed");
     expect((await post("alice", "/api/v1/candidate-shares", { ...body, candidateIds: [c1, randomUUID()] })).statusCode).toBe(404);
 
+    // D-45: nobody goes into a link without that person's recorded consent for this employer
+    const today = new Date().toISOString().slice(0, 10);
+    const consent = (cand: string, extra: object = {}) => post("alice", `/api/v1/candidates/${cand}/consents`, { employerId: emp, givenOn: today, method: "signed_form", ...extra });
+    expect((await consent(c1, { shareContacts: true })).statusCode).toBe(201);
+    expect((await consent(c2)).statusCode).toBe(201);
+
     const r = await post("alice", "/api/v1/candidate-shares", { ...body, note: "Welders for March" });
     expect(r.statusCode).toBe(201);
     const s = j(r);
@@ -206,6 +212,7 @@ describe.skipIf(!adminUrl)("API: candidate shares", () => {
 
     // Another employer's request can never be reached through this link.
     const other = j(await post("alice", "/api/v1/employers", { legalEntityId: E1, name: `Other ${randomUUID().slice(0, 4)}` })).id;
+    expect((await post("alice", `/api/v1/candidates/${c2}/consents`, { employerId: other, givenOn: new Date().toISOString().slice(0, 10), method: "signed_form" })).statusCode).toBe(201);
     const s2 = j(await post("alice", "/api/v1/candidate-shares", { legalEntityId: E1, employerId: other, candidateIds: [c2] }));
     const otherReq = j(await anonPost(`/api/v1/public/shares/${s2.token}/select`, { candidateId: c2 })).id;
     expect((await upload(otherReq, "contract", pdf)).statusCode).toBe(404);

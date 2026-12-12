@@ -43,6 +43,14 @@ export function registerCandidateShareRoutes(app: FastifyInstance, deps: { appPo
         [b.legalEntityId, b.employerId, b.candidateIds, b.hideContacts, b.note ?? null, b.days, sha256Hex(token)])).rows[0].id as string;
       const row = (await db.query("SELECT * FROM gb.list_candidate_shares($1) WHERE id = $2", [b.legalEntityId, id])).rows[0];
       return { ...shareRow(row), token };
+    }).catch(async (e: any) => {
+      // D-45: the database refuses a link that holds anyone without a live consent. Say whose, so staff know where to record it.
+      if (e?.code === "P0001" && e?.hint === "rule.consent_missing") {
+        const files = await withActor(deps.appPool, ctx.userId, async (db) =>
+          (await db.query("SELECT c.file_no FROM candidates c WHERE c.id = ANY(gb.share_consent_gaps($1,$2)) ORDER BY c.file_no", [b.employerId, b.candidateIds])).rows.map((r) => r.file_no as string));
+        throw new HttpError(409, "rule.consent_missing", `No recorded consent for this employer: ${files.join(", ")}.`, { fileNos: files });
+      }
+      throw e;
     });
     return reply.code(201).send(out);
   });

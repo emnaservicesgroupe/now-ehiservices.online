@@ -5,6 +5,7 @@
 ## ما تحتاجه مرة واحدة
 - Node 22 أو أحدث، و`pnpm` (`corepack enable`).
 - PostgreSQL 16 أو أحدث (على macOS: `brew install postgresql@16`).
+- **لقراءة صور الجوازات والوثائق (OCR):** `brew install tesseract tesseract-lang poppler` (على Linux: `sudo apt install tesseract-ocr tesseract-ocr-ara poppler-utils`). بدونها يعمل كل شيء عدا زر «اقرأ الملف» الذي يُظهر رسالة تطلب التثبيت. القراءة تتم على جهازك ولا يخرج منها شيء.
 
 ## التشغيل (أربعة أوامر)
 ```bash

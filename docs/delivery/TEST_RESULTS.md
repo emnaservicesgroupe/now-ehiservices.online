@@ -9,13 +9,14 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 | Node / pnpm | v22.23.5 / 10.28.0 |
 | Database | PostgreSQL 16.15, local, 127.0.0.1:54329, one database per test file (`gb_test*` only) |
 | Browser | Chromium via Playwright (+ axe accessibility), desktop and phone viewports, English and Arabic (RTL) |
+| Local OCR | Tesseract 5.3.4 with Arabic and English data, Poppler `pdftoppm` (installed in the sandbox; the OCR tests and browser steps used the real engine) |
 | Not run | macOS Chrome, load/performance tests, external penetration test, real ClamAV, real R2/S3, real mail/WhatsApp |
 
 ## Summary
 | Suite | Files | Tests / checks | Passed | Failed | Skipped |
 |---|---|---|---|---|---|
-| Unit + API + database (`pnpm vitest run`) | 44 | 453 | 453 | 0 | 0 |
-| Browser (`pnpm e2e`) | 1 | 252 checks | 252 | 0 | 0 |
+| Unit + API + database (`pnpm vitest run`) | 46 | 473 | 473 | 0 | 0 |
+| Browser (`pnpm e2e`) | 1 | 257 checks | 257 | 0 | 0 |
 | Type check (`pnpm typecheck`, strict) | all packages | — | clean | — | — |
 | Dependency audit (`pnpm audit --prod`) | — | — | no known vulnerabilities | — | — |
 
@@ -29,6 +30,7 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 | apps/api/src/assignments.test.ts | 4 |
 | apps/api/src/calendar.test.ts | 5 |
 | apps/api/src/candidate-details.test.ts | 13 |
+| apps/api/src/candidate-consent.test.ts | 8 |
 | apps/api/src/candidate-documents.test.ts | 15 |
 | apps/api/src/candidate-shares-safety.test.ts | 9 |
 | apps/api/src/candidate-shares.test.ts | 5 |
@@ -42,6 +44,7 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 | apps/api/src/finance.test.ts | 8 |
 | apps/api/src/forms.test.ts | 30 |
 | apps/api/src/inside-albania.test.ts | 7 |
+| apps/api/src/intake-ocr.test.ts | 8 (real Tesseract; skipped where it is not installed) |
 | apps/api/src/intake.test.ts | 9 |
 | apps/api/src/interviews.test.ts | 5 |
 | apps/api/src/jobs.test.ts | 13 |
@@ -63,10 +66,10 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 | packages/normalize/src/normalize.test.ts | 6 |
 | packages/permissions/src/permissions.test.ts | 27 |
 | packages/workflows/src/application.test.ts | 7 |
-| packages/workflows/src/mrz.test.ts | 10 |
+| packages/workflows/src/mrz.test.ts | 14 |
 | tests/unit/clocks.test.ts | 8 |
 | tests/unit/countries.test.ts | 2 |
-| **Total** | **44 files** | **453** | | | |
+| **Total** | **46 files** | **473** | | | |
 
 ## How the tests were made trustworthy
 - Security and business-rule tests were **mutation-checked**: the rule was broken on purpose, the matching test had to fail, then the rule was restored. A test that survived a break was treated as hollow and replaced by a stronger one (see `SECURITY_FINDINGS_AR.md`, S-04, S-08, S-09).
