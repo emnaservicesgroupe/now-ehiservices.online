@@ -398,6 +398,37 @@ try {
   assert.equal(await dobField.inputValue(), "01/01/1990", "nothing was saved by trying the field out");
   ok("date field: honest placeholder, digits get slashes, Arabic digits work, a non-existent or future date is explained, the calendar picks a day and closes with Escape");
 
+  // ---- a bar that jumps around the long candidate page, search from anywhere, and a menu that folds to icons
+  const sectionBar = alice.getByTestId("section-bar");
+  await sectionBar.waitFor();
+  await sectionBar.getByRole("link", { name: "Consent and portal" }).click();
+  await alice.waitForFunction(() => { const top = document.getElementById("cj-consent")?.getBoundingClientRect().top; return top !== undefined && top < 260; });
+  await sectionBar.getByRole("link", { name: "Consent and portal", exact: true }).and(alice.locator('[aria-current="true"]')).waitFor();
+  await a11y(alice, "candidate page with the section bar");
+  await alice.keyboard.press("Control+k");
+  const searchBox = alice.getByRole("dialog", { name: "Search" });
+  await searchBox.waitFor();
+  await searchBox.getByRole("combobox").fill("Employ");
+  await searchBox.getByRole("option", { name: "Employers", exact: true }).waitFor();
+  await searchBox.getByRole("combobox").fill("Second-Editor");
+  await searchBox.getByRole("option", { name: /Second-Editor/ }).waitFor();
+  await alice.screenshot({ path: `${shotDir}/16b-global-search.png` });
+  await a11y(alice, "global search with a candidate result");
+  await alice.keyboard.press("Enter");
+  await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
+  await alice.getByTestId("section-bar").waitFor();
+  await alice.getByRole("button", { name: "Collapse the menu" }).click();
+  await alice.getByRole("button", { name: "Expand the menu" }).waitFor();
+  assert.ok((await alice.locator("aside").first().evaluate((el) => el.getBoundingClientRect().width)) < 100, "the folded menu is narrow");
+  await alice.getByRole("link", { name: "Candidates", exact: true }).first().waitFor(); // folded, but every name is still there for screen readers
+  await alice.screenshot({ path: `${shotDir}/16c-menu-folded.png` });
+  await a11y(alice, "menu folded to icons");
+  await alice.reload();
+  await alice.getByRole("button", { name: "Expand the menu" }).waitFor(); // remembered on this device
+  await alice.getByRole("button", { name: "Expand the menu" }).click();
+  await alice.getByRole("button", { name: "Collapse the menu" }).waitFor();
+  ok("section bar jumps and marks where you are; Ctrl K finds pages and candidates (and opens one); the menu folds to icons, keeps its names, and is remembered");
+
   const b64 = await alice.evaluate(() => {
     const c = document.createElement("canvas"); c.width = 360; c.height = 470;
     const x = c.getContext("2d")!;
@@ -2288,7 +2319,7 @@ try {
   assert.equal(await owner.getByLabel("Profession").inputValue(), "Welder");
   assert.equal(await owner.getByLabel(/Father's given/).inputValue(), "Ahmed");
   assert.equal(await owner.getByLabel(/Mother's given/).inputValue(), "Leila");
-  assert.equal(await owner.getByLabel("Date of birth").inputValue(), "1990-05-12");
+  assert.equal(await owner.getByLabel("Date of birth").inputValue(), "12/05/1990", "the date typed on the website arrives as 12 May 1990, shown day/month/year");
   await owner.getByRole("img", { name: /Photo of Samir/ }).first().waitFor();
   const apDocs = owner.getByTestId("documents-panel");
   await apDocs.locator("li", { hasText: "Passport (scan)" }).first().waitFor();
@@ -2576,9 +2607,9 @@ try {
   assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /Same/, "after filling, the birth date reads as the same");
   await pr.getByTestId("passport-reader-fill").waitFor({ state: "detached" });
   assert.equal(await pr.getByTestId("passport-reader-fill").count(), 0, "nothing is left to fill");
-  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the form shows the filled value without losing the page");
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "03/02/2001", "the form shows the filled value (3 February 2001, day/month/year) without losing the page");
   await alice.reload();
-  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the filled value was saved");
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "03/02/2001", "the filled value was saved");
   // one wrong character in the expiry date breaks its check digit: it is not offered, and the reading says why
   const badZone = zoneL1 + "\n" + zoneL2.slice(0, 21) + "310916" + zoneL2.slice(27);
   await alice.getByTestId("passport-reader-input").fill(badZone);
@@ -2688,6 +2719,122 @@ try {
   await owner.getByTestId("template-current").getByText("In use: the built-in draft template").waitFor();
   assert.ok((await formFromDetail()).includes("DRAFT – NOT OFFICIAL FORM"), "the built-in template always says DRAFT");
   ok("the owner uploads I-Form templates, an unusable file is refused, official needs a note, the DRAFT line follows the template in use");
+
+  // ------------------------------------------------------------------ THE CANDIDATE ASSISTANT: drop files, check the draft, create (needs the local OCR engine, like the reading above)
+  if (!hasTesseract) {
+    console.log("  - SKIPPED: the candidate assistant reading dropped files (Tesseract is not installed here)");
+  } else {
+    const sharpA = require("../../apps/api/node_modules/sharp") as typeof import("sharp");
+    const escA = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const textSvg = (w: number, h: number, rows: Array<[number, string, string]>) =>
+      sharpA(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="white"/>${rows.map(([y, font, s]) => `<text x="60" y="${y}" font-family="${font}" font-size="${font.includes("Mono") ? 40 : 44}" ${font.includes("Mono") ? 'letter-spacing="2"' : ""} fill="black">${escA(s)}</text>`).join("")}</svg>`)).png().toBuffer();
+    const aPassport = await textSvg(1500, 900, [[120, "DejaVu Sans", "Passport - TESTI Elira"], [700, "DejaVu Sans Mono", zoneL1], [770, "DejaVu Sans Mono", zoneL2]]);
+    const aCert = await textSvg(1400, 560, [[100, "DejaVu Sans", "Birth certificate"], [200, "DejaVu Sans", "Date of birth: 03/02/2001"], [300, "DejaVu Sans", "Father: Besnik Testi"], [400, "DejaVu Sans", "Mother: Drita Kola"]]);
+    const aPhoto = await sharpA(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><defs><radialGradient id="g"><stop offset="0" stop-color="#e0ac8c"/><stop offset="1" stop-color="#cfe0f2"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`)).jpeg().toBuffer();
+
+    await alice.goto(`${BASE}/candidates`);
+    await alice.getByTestId("assistant-launcher").click();
+    const ap = alice.getByRole("dialog", { name: "Candidate assistant" });
+    await ap.waitFor();
+    assert.match((await ap.textContent()) ?? "", /Nothing is sent to any outside AI service/, "the panel says where the files are read");
+    assert.match((await ap.textContent()) ?? "", /Outside AI services .* are not connected/, "and that no outside AI service is connected");
+    await ap.getByTestId("assistant-files").setInputFiles([
+      { name: "passport-page.png", mimeType: "image/png", buffer: aPassport },
+      { name: "birth-certificate.png", mimeType: "image/png", buffer: aCert },
+      { name: "me.jpg", mimeType: "image/jpeg", buffer: aPhoto },
+      { name: "work-video.mp4", mimeType: "video/mp4", buffer: Buffer.from("this is not really a video") },
+    ]);
+    const aFile = (name: string) => ap.getByTestId("assistant-file").filter({ hasText: name });
+    await aFile("work-video.mp4").getByText("Not added: videos are not supported yet.").first().waitFor();
+    await aFile("passport-page.png").getByText(/Looks like: Passport/).waitFor({ timeout: 120_000 });
+    await aFile("birth-certificate.png").getByText(/Looks like: Birth certificate/).waitFor({ timeout: 120_000 });
+    await aFile("me.jpg").getByText(/Looks like: Photo/).waitFor({ timeout: 120_000 });
+    await aFile("passport-page.png").getByText(/must be a scanned PDF/).waitFor();
+    assert.match((await aFile("birth-certificate.png").textContent()) ?? "", /Will be stored as: Birth certificate/);
+    assert.match((await aFile("me.jpg").textContent()) ?? "", /Will be stored as: Candidate photo/);
+
+    const aFound = ap.getByTestId("assistant-found");
+    const row = (label: string) => aFound.locator("li").filter({ hasText: label });
+    assert.match((await row("Date of birth").textContent()) ?? "", /03\/02\/2001.*checked by the passport digits/, "a date the passport digits confirm is labelled as checked");
+    assert.match((await row("Given names").textContent()) ?? "", /Elira.*please check/, "a name has no check digit, so it is only offered");
+    assert.match((await row("Father's given name").textContent()) ?? "", /Besnik.*please check/, "the parents from the certificate are only hints");
+    assert.equal(await ap.getByLabel(/Given names/).inputValue(), "Elira", "the draft below is filled from the passport");
+    assert.equal(await ap.getByLabel(/Family name/).inputValue(), "Testi");
+    assert.equal(await ap.getByLabel(/Father's family name/).inputValue(), "Testi", "the family name is split off a parent's name only when it is the candidate's own");
+    assert.equal(await ap.getByLabel(/Mother's given name/).inputValue(), "Drita Kola", "otherwise the whole text stays for the person to split");
+    assert.equal(await ap.getByLabel(/Date of birth/).inputValue(), "03/02/2001");
+
+    const typedBox = ap.getByRole("region", { name: "What you know" });
+    await typedBox.getByLabel("E-mail").fill("not an email");
+    await typedBox.getByText("This is not a valid e-mail address.").waitFor();
+    assert.equal(await ap.getByTestId("assistant-create").isDisabled(), true, "a bad e-mail address blocks creating");
+    await typedBox.getByLabel("E-mail").fill("elira.testi@example.com");
+    await typedBox.getByLabel("Phone number").fill("+355 68 445 1527");
+    await typedBox.getByLabel("The same number is on WhatsApp").check();
+    await typedBox.getByLabel("Profession").fill("Tailor");
+    await typedBox.getByLabel("Destination").selectOption({ label: "Albania" });
+    assert.match((await row("Profession").textContent()) ?? "", /Tailor.*typed by you/, "what is typed is marked as typed");
+    assert.equal(await ap.getByLabel("Profession", { exact: true }).last().inputValue(), "Tailor", "and fills the draft");
+    const aContacts = ap.getByTestId("assistant-contacts");
+    await aContacts.getByText("elira.testi@example.com").waitFor();
+    await aContacts.getByText("+355684451527").first().waitFor();
+    assert.equal(await aContacts.getByText("+355684451527").count(), 2, "the phone number is added as a phone and as WhatsApp");
+    assert.match((await ap.getByTestId("assistant-passport").textContent()) ?? "", /ending 4567/, "the passport record is offered, masked");
+    await alice.screenshot({ path: `${shotDir}/17a-assistant.png` });
+    await a11y(alice, "assistant panel with a draft (EN)");
+
+    // reading created nothing (the API tests prove it); the file is made only by this press
+    await ap.getByTestId("assistant-create").click();
+    await ap.getByText("The candidate file was created.").waitFor({ timeout: 60_000 });
+    const aSteps = ap.getByTestId("assistant-steps");
+    const stepRow = (label: string) => aSteps.locator("li").filter({ hasText: label });
+    for (const label of ["Candidate file", "Photo: me.jpg", "Document: birth-certificate.png", "Contact: elira.testi@example.com", "Passport record"]) {
+      assert.match((await stepRow(label).first().textContent()) ?? "", /Done/, `${label}: done`);
+    }
+    assert.match((await stepRow("passport-page.png").textContent()) ?? "", /Not stored.*must be a scanned PDF/, "the passport picture was read but honestly not stored");
+    await alice.screenshot({ path: `${shotDir}/17b-assistant-created.png` });
+    await ap.getByTestId("assistant-open-candidate").click();
+    await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
+    await alice.getByRole("heading", { name: /Elira Testi/ }).first().waitFor();
+    await alice.getByText("elira.testi@example.com").first().waitFor();
+    await alice.getByTestId("documents-panel").getByText("birth-certificate.png").first().waitFor();
+    assert.equal(await alice.getByText("No photo yet").count(), 0, "the photo was stored");
+    assert.equal(await alice.getByLabel("Profession", { exact: true }).inputValue(), "Tailor");
+    await alice.getByTestId("iform-panel").waitFor(); // destination Albania: the I-Form is offered
+    ok("the assistant reads a passport picture, a certificate and a photo on this computer into a checked draft, marks every value as typed / checked / please-check, refuses to store a passport picture, says videos are not supported, and creates the candidate with photo, document, contacts and passport record only when asked");
+
+    // the same panel in Arabic, right to left, and focus returning to the button
+    const asArCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const asAr = await asArCtx.newPage();
+    await signIn(asAr, seed.users.alice.email);
+    await asAr.waitForURL(`${BASE}/`);
+    await asAr.getByRole("button", { name: "العربية" }).click();
+    await asAr.getByTestId("assistant-launcher").click();
+    const apAr = asAr.getByRole("dialog", { name: "مساعد المترشحين" });
+    await apAr.waitFor();
+    assert.equal(await asAr.locator("html").getAttribute("dir"), "rtl");
+    assert.match((await apAr.textContent()) ?? "", /لا يُرسَل شيء إلى أي خدمة ذكاء اصطناعي خارجية/);
+    await asAr.screenshot({ path: `${shotDir}/17c-assistant-ar.png` });
+    await a11y(asAr, "assistant panel (AR, RTL)");
+    await asAr.keyboard.press("Escape");
+    await apAr.waitFor({ state: "detached" });
+    assert.equal(await asAr.evaluate(() => document.activeElement?.getAttribute("data-testid")), "assistant-launcher", "closing returns the focus to the button");
+    await asArCtx.close();
+    ok("the assistant panel works right to left in Arabic and closes with Escape, returning the focus");
+
+    // on a phone the panel fills the screen and nothing scrolls sideways
+    const asMobCtx = await browser.newContext({ viewport: { width: 375, height: 700 } });
+    const asMob = await asMobCtx.newPage();
+    await signIn(asMob, seed.users.alice.email);
+    await asMob.waitForURL(`${BASE}/`);
+    await asMob.getByTestId("assistant-launcher").click();
+    await asMob.getByRole("dialog", { name: "Candidate assistant" }).waitFor();
+    assert.ok(await asMob.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scroll on a phone");
+    assert.ok((await asMob.getByTestId("assistant-panel").evaluate((el) => el.getBoundingClientRect().width)) >= 370, "the panel fills the phone screen");
+    await asMob.screenshot({ path: `${shotDir}/17d-assistant-mobile.png` });
+    await asMobCtx.close();
+    ok("the assistant panel fits a phone screen");
+  }
 
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);

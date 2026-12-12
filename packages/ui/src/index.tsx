@@ -123,7 +123,15 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
 // plate so the navy lettering stays readable on the navy sidebar. An owner-uploaded entity logo
 // (Settings → Branding) still overrides it where the app supports that (CRM sidebar).
 const BRAND_HEIGHT = { sm: "h-8", md: "h-10", lg: "h-14" } as const;
-export function BrandMark({ className, label = "Globe Bridge", size = "md" }: { className?: string; label?: string; size?: keyof typeof BRAND_HEIGHT }) {
+export function BrandMark({ className, label = "Globe Bridge", size = "md", variant = "full" }: { className?: string; label?: string; size?: keyof typeof BRAND_HEIGHT; variant?: "full" | "mark" }) {
+  if (variant === "mark") {
+    // The monogram alone, for the folded menu.
+    return (
+      <span className={cn("inline-flex shrink-0 overflow-hidden rounded-lg bg-white p-0.5 shadow-sm ring-1 ring-black/5", className)}>
+        <img src="/brand/logo-mark.png" width={192} height={192} alt={label} className={cn("aspect-square w-auto max-w-full", BRAND_HEIGHT[size])} />
+      </span>
+    );
+  }
   return (
     <span className={cn("inline-flex shrink-0 items-center overflow-hidden rounded-xl bg-white p-1 shadow-sm ring-1 ring-black/5", className)}>
       <img src="/brand/logo.png" width={542} height={112} alt={label} className={cn("w-auto max-w-full", BRAND_HEIGHT[size])} />

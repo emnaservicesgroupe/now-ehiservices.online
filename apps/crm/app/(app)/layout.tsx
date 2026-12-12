@@ -9,6 +9,11 @@ import { useI18n } from "@/lib/i18n-context";
 import { fmt } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useLogo } from "@/components/logo";
+import { GlobalSearch } from "@/components/global-search";
+import { AssistantPanel } from "@/components/assistant-panel";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+
+const NAV_KEY = "gb_nav_collapsed";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { state, logout, can } = useAuth();
@@ -16,6 +21,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  // Desktop menu: full width, or icons only. The choice is remembered on this device (read after load, so the server render is stable).
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { try { setCollapsed(localStorage.getItem(NAV_KEY) === "1"); } catch { /* storage blocked: stay expanded */ } }, []);
+  const toggleNav = () => setCollapsed((c) => { const n = !c; try { localStorage.setItem(NAV_KEY, n ? "1" : "0"); } catch { /* ignore */ } return n; });
 
   useEffect(() => { setOpen(false); }, [path]);
   // The company logo (owner sets it on the dashboard) sits above the CRM name once there is one.
@@ -89,20 +98,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   ].filter((i) => i.show);
   const groups = [...new Set(items.map((i) => i.group))];
 
-  const nav = (
-    <nav aria-label="Primary" className="gb-scroll flex-1 space-y-5 overflow-y-auto px-3 py-4">
+  // `compact` = the desktop menu folded to icons: every name stays available to screen readers and as a tooltip.
+  const renderNav = (compact: boolean) => (
+    <nav aria-label="Primary" className={cn("gb-scroll flex-1 space-y-5 overflow-y-auto py-4", compact ? "px-2" : "px-3")}>
       {groups.map((g) => (
         <div key={g}>
-          <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-navy-100/70">{g}</p>
+          {compact && <hr aria-hidden className="mx-2 mb-2 border-white/10" />}
+          <p className={cn("px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-navy-100/70", compact && "sr-only")}>{g}</p>
           <ul className="space-y-1">
             {items.filter((i) => i.group === g).map(({ href, label, icon: Icon }) => {
               const active = href === "/" ? path === "/" : path.startsWith(href);
               return (
                 <li key={href}>
-                  <Link href={href} aria-current={active ? "page" : undefined}
-                    className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors", active ? "bg-white/15 text-white" : "text-navy-100 hover:bg-white/10 hover:text-white")}>
-                    <Icon className="size-5 shrink-0" aria-hidden />{label}
-                    {href === "/chat" && chatUnread > 0 && <span className="ms-auto rounded-full bg-gold-500 px-2 py-0.5 text-xs font-semibold text-navy-950" data-testid="chat-unread" aria-label={fmt(t.chat.unreadLabel, { n: String(chatUnread) })}>{chatUnread}</span>}
+                  <Link href={href} aria-current={active ? "page" : undefined} title={compact ? label : undefined}
+                    className={cn("relative flex min-h-11 items-center gap-3 rounded-md text-sm font-medium transition-colors", compact ? "justify-center px-0" : "px-3", active ? "bg-white/15 text-white" : "text-navy-100 hover:bg-white/10 hover:text-white")}>
+                    <Icon className="size-5 shrink-0" aria-hidden /><span className={cn(compact && "sr-only")}>{label}</span>
+                    {href === "/chat" && chatUnread > 0 && <span className={cn("rounded-full bg-gold-500 px-2 py-0.5 text-xs font-semibold text-navy-950", compact ? "absolute end-0.5 top-0.5 px-1.5" : "ms-auto")} data-testid="chat-unread" aria-label={fmt(t.chat.unreadLabel, { n: String(chatUnread) })}>{chatUnread}</span>}
                   </Link>
                 </li>
               );
@@ -112,8 +123,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       ))}
       {!me.mfa.enrolled && (
         <div>
-          <Link href="/security/mfa" className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-gold-100 hover:bg-white/10">
-            <ShieldCheck className="size-5 shrink-0 text-gold-500" aria-hidden />{t.nav.security}
+          <Link href="/security/mfa" title={compact ? t.nav.security : undefined} className={cn("flex min-h-11 items-center gap-3 rounded-md text-sm font-medium text-gold-100 hover:bg-white/10", compact ? "justify-center px-0" : "px-3")}>
+            <ShieldCheck className="size-5 shrink-0 text-gold-500" aria-hidden /><span className={cn(compact && "sr-only")}>{t.nav.security}</span>
           </Link>
         </div>
       )}
@@ -121,11 +132,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr] print:!block">
+    <div className={cn("min-h-dvh lg:grid print:!block", collapsed ? "lg:grid-cols-[4.5rem_1fr]" : "lg:grid-cols-[16rem_1fr]")}>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col bg-navy-900 lg:flex print:!hidden">
-        <div className="flex h-16 items-center px-5">{companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark label={t.appName} />}</div>
-        {nav}
+        <div className={cn("flex h-16 items-center", collapsed ? "justify-center px-2" : "px-5")}>
+          {collapsed
+            ? <BrandMark variant="mark" size="sm" label={t.appName} />
+            : companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark label={t.appName} />}
+        </div>
+        {renderNav(collapsed)}
+        <div className="border-t border-white/10 p-2">
+          <button type="button" onClick={toggleNav} aria-expanded={!collapsed} aria-label={collapsed ? t.nv.expand : t.nv.collapse} title={collapsed ? t.nv.expand : undefined}
+            className={cn("flex min-h-11 w-full items-center gap-3 rounded-md text-sm font-medium text-navy-100 hover:bg-white/10 hover:text-white", collapsed ? "justify-center px-0" : "px-3")}>
+            {collapsed ? <PanelLeftOpen className="size-5 shrink-0 rtl:-scale-x-100" aria-hidden /> : <><PanelLeftClose className="size-5 shrink-0 rtl:-scale-x-100" aria-hidden />{t.nv.collapse}</>}
+          </button>
+        </div>
       </aside>
 
       {/* Mobile drawer */}
@@ -135,7 +156,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark label={t.appName} />}
           <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded text-white hover:bg-white/10" aria-label={t.common.close}><X className="size-5" aria-hidden /></button>
         </div>
-        {nav}
+        {renderNav(false)}
       </aside>
 
       <div className="flex min-w-0 flex-col">
@@ -143,6 +164,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <button type="button" onClick={() => setOpen(true)} className="grid size-11 place-items-center rounded text-navy-900 hover:bg-brand-50 lg:hidden" aria-label={t.common.menu} aria-expanded={open} aria-controls="drawer">
             <Menu className="size-5" aria-hidden />
           </button>
+          <GlobalSearch pages={items.map(({ href, label }) => ({ href, label }))} canCandidates={can("candidate:view")} />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <button type="button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded px-3 text-sm font-medium text-navy-900 hover:bg-brand-50">{t.common.language}</button>
             <div className="hidden text-end sm:block">
@@ -154,10 +176,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </Button>
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
+        <main id="main" className={cn("mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6", authed && can("candidate:create") && "pb-24 sm:pb-24")}>
           {agency && <p className="mb-4 rounded-md bg-gold-100 px-4 py-2 text-sm font-medium text-navy-900 print:hidden" data-testid="agency-banner">{t.tm.agencyBanner.replace("{name}", agency.name)}</p>}
           {children}
         </main>
+        {/* The assistant reads dropped files into a draft candidate. Only people who may add candidates see it; the database checks the creation again. */}
+        {authed && can("candidate:create") && <AssistantPanel />}
       </div>
     </div>
   );
