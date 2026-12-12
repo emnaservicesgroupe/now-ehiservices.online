@@ -415,6 +415,43 @@ describe.skipIf(!adminUrl)("candidate details, photo and the Albania I-Form (API
     expect((await admin.query("SELECT detail FROM audit_events WHERE action='candidate.iform_downloaded' AND subject_id=$1", [c.id])).rows[0].detail.missing).toEqual(["dateOfBirth", "fatherName", "motherName", "photo"]);
   });
 
+  it("I-Form: a supplementary section lists the dates, the parents' given AND family names, the spouse and the children, and prints \"Missing / Required\" in red for what is not recorded", async () => {
+    const c = j(await mk(tok["alice"]!, { ...full, nationality: "TN", profession: "Welder", passportExpiry: "2031-05-20" }));
+    await admin.query("INSERT INTO family_members (candidate_id, relation, given_names, family_name, dob, creator_user_id) VALUES ($1,'spouse','Amina','Ben Salah','1992-02-03',$2), ($1,'child','Yassine','Ben Salah','2018-07-09',$2), ($1,'child','Lina','Ben Salah','2020-11-30',$2)", [c.id, ids.alice]);
+    await admin.query("INSERT INTO family_members (candidate_id, relation, given_names, creator_user_id, archived_at) VALUES ($1,'child','Archived Child',$2, now())", [c.id, ids.alice]);
+    const xml = await (await JSZip.loadAsync((await form(tok["alice"]!, c.id)).rawPayload)).file("word/document.xml")!.async("string");
+    const text = [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("|");
+    expect(text).toContain("Supplementary information from the CRM");
+    for (const expected of ["1990-01-01", "TN", "Welder", "2031-05-20", "Given names: Ahmed", "Family name: Ben Salah", "Given names: Fatma", "Family name: Trabelsi",
+      "Amina Ben Salah (born 1992-02-03)", "Yassine Ben Salah (born 2018-07-09)", "Lina Ben Salah (born 2020-11-30)"]) expect(text, expected).toContain(expected);
+    expect(text).not.toContain("Archived Child");                                   // an archived family member is not printed
+    expect(text).toContain("Photo size: the template text says 47 mm x 36 mm");      // the size conflict is stated, not silently resolved
+    // The things the CRM does not record are shown as missing, in red, every time.
+    const missingRows = (xml.match(/<w:color w:val="B91C1C"\/><\/w:rPr><w:t xml:space="preserve">Missing \/ Required</g) ?? []).length;
+    expect(missingRows).toBe(2);                                                    // previous visas and previous residences only
+    expect(text).toContain("The CRM does not record these yet.");
+  });
+
+  it("I-Form: with nothing recorded the form says Missing / Required for each item, and 'None recorded' for children, never an empty box that looks like 'none'", async () => {
+    const c = j(await mk(tok["alice"]!, { destinationCountry: "AL" }));
+    const xml = await (await JSZip.loadAsync((await form(tok["alice"]!, c.id)).rawPayload)).file("word/document.xml")!.async("string");
+    const missing = (xml.match(/Missing \/ Required</g) ?? []).length;
+    expect(missing).toBe(9);          // dob, nationality, profession, passport expiry, father, mother, spouse, previous visas, previous residences
+    expect(xml).toContain("None recorded. Confirm with the applicant.");
+    expect(xml).toContain("An empty list is not proof that there are no children.");
+  });
+
+  it("I-Form: a hostile name stays plain text in the Word file (no markup is injected through a family member's name)", async () => {
+    const c = j(await mk(tok["alice"]!, full));
+    await admin.query("INSERT INTO family_members (candidate_id, relation, given_names, family_name, creator_user_id) VALUES ($1,'spouse',$2,'X',$3)", [c.id, `</w:t></w:r></w:p><w:p><w:r><w:t>INJECTED & "quoted"`, ids.alice]);
+    const r = await form(tok["alice"]!, c.id);
+    expect(r.statusCode).toBe(200);
+    const xml = await (await JSZip.loadAsync(r.rawPayload)).file("word/document.xml")!.async("string");
+    expect(xml).not.toContain("<w:t>INJECTED");
+    expect(xml).toContain("&lt;/w:t&gt;&lt;/w:r&gt;");
+    expect(xml).toContain("&amp; &quot;quoted&quot;");
+  });
+
   it("I-Form: needs the export permission; others' candidates stay hidden; sign-in required; the owner can always download", async () => {
     const c = j(await mk(tok["carol"]!, full)); // Carol owns this record but may not export
     expect((await form(tok["carol"]!, c.id)).statusCode).toBe(403);

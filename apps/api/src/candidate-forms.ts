@@ -40,6 +40,36 @@ export function missingForIForm(c: { dateOfBirth: string | null; fatherName: str
   return m;
 }
 
+const cleanText = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+const personLine = (m: Row) => [cleanText(m.given_names), cleanText(m.family_name)].filter(Boolean).join(" ") + (m.dob ? ` (born ${m.dob})` : "");
+
+/** What the CRM holds beyond the template's own rows. A value is null when nothing is recorded, so the form says "Missing / Required" instead of leaving a blank. */
+async function supplementaryRows(db: PoolClient, id: string) {
+  const c = (await db.query(
+    `SELECT date_of_birth::text AS dob, nationality, profession, passport_expiry::text AS passport_expiry,
+            father_given_names, father_family_name, mother_given_names, mother_family_name FROM candidates WHERE id = $1`, [id])).rows[0] as Row;
+  const family = (await db.query(
+    "SELECT relation, given_names, family_name, dob::text AS dob FROM family_members WHERE candidate_id = $1 AND archived_at IS NULL ORDER BY relation, dob NULLS LAST, created_at", [id])).rows as Row[];
+  const parent = (given: unknown, fam: unknown) => {
+    const g = cleanText(given), f = cleanText(fam);
+    return g || f ? `Given names: ${g || "-"}\nFamily name: ${f || "-"}` : null;
+  };
+  const spouses = family.filter((m) => m.relation === "spouse").map(personLine);
+  const children = family.filter((m) => m.relation === "child").map(personLine);
+  return [
+    { label: "Date of birth", value: c.dob ?? null },
+    { label: "Nationality", value: c.nationality ?? null },
+    { label: "Profession", value: cleanText(c.profession) || null },
+    { label: "Passport expiry date", value: c.passport_expiry ?? null },
+    { label: "Father", value: parent(c.father_given_names, c.father_family_name) },
+    { label: "Mother", value: parent(c.mother_given_names, c.mother_family_name) },
+    { label: "Spouse", value: spouses.length ? spouses.join("\n") : null },
+    { label: "Children", value: children.length ? children.join("\n") : "None recorded. Confirm with the applicant.", ...(children.length ? {} : { note: "An empty list is not proof that there are no children." }) },
+    { label: "Previous Albanian visas and residence permits", value: null, note: "The CRM does not record these yet." },
+    { label: "Previous addresses and residences", value: null, note: "The CRM does not record these yet." },
+  ];
+}
+
 async function loadForForm(db: PoolClient, id: string) {
   const r = (await db.query(
     `SELECT c.id, c.file_no, c.given_names, c.family_name, c.date_of_birth::text AS dob, c.father_given_names, c.mother_given_names, c.destination_country,
@@ -128,6 +158,7 @@ export function registerCandidateFormRoutes(app: FastifyInstance, deps: { appPoo
         fatherName: r.father_given_names ?? null, motherName: r.mother_given_names ?? null,
         age: r.dob ? ageOn(r.dob, todayIn(BUSINESS_TZ)) : null,
         photo: photoRow ? { contentType: photoRow.content_type, width: photoRow.width, height: photoRow.height, bytes: photoRow.data } : null,
+        extra: await supplementaryRows(db, id),
       });
       // Personal data leaves the system here: who, when, and what was still missing is on the permanent record.
       await audit(db, ctx.userId, "candidate.iform_downloaded", id, { missing }, req.id);
