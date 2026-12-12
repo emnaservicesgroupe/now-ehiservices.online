@@ -17,7 +17,15 @@
     "build:server": "node scripts/build-server.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs \"$TEST_DATABASE_URL\"",
     "verify:compose": "node scripts/verify-compose.mjs",
-    "e2e": "node scripts/run-e2e.mjs"
+    "e2e": "node scripts/run-e2e.mjs",
+    "local:db": "tsx scripts/local.ts db",
+    "local:db-stop": "tsx scripts/local.ts db-stop",
+    "local:setup": "tsx scripts/local.ts setup",
+    "local:demo": "tsx scripts/local.ts demo",
+    "local:start": "tsx scripts/local.ts start",
+    "local:stop": "tsx scripts/local.ts stop",
+    "local:status": "tsx scripts/local.ts status",
+    "local:reset": "tsx scripts/local.ts reset"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
