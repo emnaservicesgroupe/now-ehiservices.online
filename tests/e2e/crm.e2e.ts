@@ -2150,6 +2150,45 @@ try {
   await a11y(arD, "alerts (AR)");
   ok("the alerts screen reads right to left in Arabic");
 
+  // ------------------------------------------------------------------ export center
+  await owner.goto(`${BASE}/candidates`);
+  await owner.getByTestId("select-mode").click();
+  await owner.getByTestId("pick-candidate").nth(0).check();
+  await owner.getByTestId("pick-candidate").nth(1).check();
+  await owner.getByTestId("export-open").click();
+  const exportBox = owner.getByTestId("export-panel");
+  await exportBox.waitFor();
+  await exportBox.getByText("2 selected").waitFor();
+  assert.equal(await exportBox.getByTestId("export-contacts").count(), 1, "the owner holds every permission, so the contacts option is offered");
+  await exportBox.getByTestId("export-col-familyName").uncheck();
+  await a11y(owner, "export panel");
+  await owner.screenshot({ path: `${shotDir}/78-export-panel.png`, fullPage: true });
+  await exportBox.getByLabel("File type").selectOption("csv");
+  const [exportCsv] = await Promise.all([owner.waitForEvent("download"), exportBox.getByTestId("export-go").click()]);
+  assert.match(exportCsv.suggestedFilename(), /^candidates-\d{8}\.csv$/);
+  const exportCsvText = (await readFile(await exportCsv.path()!, "utf8"));
+  const exportCsvRows = exportCsvText.replace(/^\ufeff/, "").trimEnd().split("\r\n");
+  assert.equal(exportCsvRows.length, 3, "a header and the two picked candidates");
+  assert.equal(exportCsvRows[0], "File no,Given names,Nationality,Profession,Destination");   // the unticked column is not in the file
+  await exportBox.getByText("The file was downloaded.").waitFor();
+  await exportBox.getByTestId("export-contacts").check();
+  await exportBox.getByLabel("File type").selectOption("xlsx");
+  const [exportXlsx] = await Promise.all([owner.waitForEvent("download"), exportBox.getByTestId("export-go").click()]);
+  assert.match(exportXlsx.suggestedFilename(), /\.xlsx$/);
+  const xlsxHead = await readFile(await exportXlsx.path()!);
+  assert.equal(xlsxHead.subarray(0, 2).toString("latin1"), "PK", "an Excel file is a zip package");
+  // A person without the export permission is not offered the button at all.
+  const bobExpCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bobExp = await bobExpCtx.newPage();
+  await signIn(bobExp, seed.users.bob.email);
+  await bobExp.waitForURL(`${BASE}/`);
+  await bobExp.goto(`${BASE}/candidates`);
+  await bobExp.getByTestId("select-mode").click();
+  await bobExp.getByTestId("selection-bar").waitFor();
+  assert.equal(await bobExp.getByTestId("export-open").count(), 0);
+  await bobExpCtx.close();
+  ok("the owner picks candidates and columns, downloads a CSV with exactly those columns and an Excel file with contacts when asked; both files really arrive");
+
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
