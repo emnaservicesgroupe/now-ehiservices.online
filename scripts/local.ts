@@ -7,7 +7,7 @@
  *   pnpm local:start     start the API (:4000), the CRM (:3000) and the website (:3001)
  *   pnpm local:status / local:stop / local:reset
  *   pnpm local:login           print the saved owner and demo logins on this computer's terminal
- *   pnpm local:owner-password  set a NEW random owner password (also clears a lockout; --reset-mfa also lets two-factor be set up again)
+ *   pnpm local:owner-password  set a NEW owner password (random; with --choose you type your own). Also clears a lockout; --reset-mfa also lets two-factor be set up again
  *
  * Hard rules built into this file: it connects only to 127.0.0.1/localhost, it never runs in production mode, it never opens a
  * connection to any other host, and the only database it can ever drop is the local `gb_local` (and only for `local:reset --yes`).
@@ -18,6 +18,7 @@ import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import readline from "node:readline";
 import { Client } from "pg";
 import { migrate } from "../packages/database/src/index";
 import { hashPassword } from "../apps/api/src/security";
@@ -100,9 +101,10 @@ function dbStop() {
   spawnSync(path.join(bin, "pg_ctl"), ["-D", PGDATA, "-m", "fast", "stop"], { stdio: "inherit" });
 }
 
-const writeOwnerLogin = (email: string, passphrase: string) => writeSecret(LOGIN_FILE, [
+/** `passphrase` is null when the owner typed their own: that password is never written to disk in clear. */
+const writeOwnerLogin = (email: string, passphrase: string | null) => writeSecret(LOGIN_FILE, [
   "Globe Bridge — LOCAL test Super Admin. This file stays on this computer (it is excluded from Git).", "",
-  `Address : http://localhost:3000`, `Email   : ${email}`, `Password: ${passphrase}`, "",
+  `Address : http://localhost:3000`, `Email   : ${email}`, `Password: ${passphrase ?? "(the one you chose yourself; it is not saved here)"}`, "",
   "First sign-in: the system forces two-factor setup. Scan the QR code with an authenticator app (Google Authenticator, 1Password, Authy…).",
   "Cannot scan? Choose \"Can't scan? Enter this key manually\" and type the key into an authenticator or the macOS Passwords app.",
   "Lost the password, or locked out after wrong tries: run `pnpm local:owner-password`.", "",
@@ -260,6 +262,25 @@ function login() {
   console.log("Type the email and the password yourself if the browser fills in old ones (the yellow fields): a saved login from another run is the usual reason for \"Email or password is incorrect\".");
 }
 
+/** The owner types the password they want (at least 12 characters, the same rule as the CRM's own password setup), twice. It is only ever seen here. */
+async function chooseOwnerPassword(): Promise<string> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const lines = rl[Symbol.asyncIterator](); // buffers lines, so a piped answer works as well as typing
+  const ask = async (q: string) => { process.stdout.write(q); const n = await lines.next(); return n.done ? null : String(n.value); };
+  try {
+    for (let i = 0; i < 3; i++) {
+      const a = await ask("Type the owner password you want (at least 12 characters; it is shown as you type): ");
+      if (a === null) break;
+      if (a.length < 12 || a.length > 256) { console.log("Use between 12 and 256 characters (a short phrase is fine)."); continue; }
+      const b = await ask("Type it again: ");
+      if (b === null) break;
+      if (a !== b) { console.log("They did not match. Try again."); continue; }
+      return a;
+    }
+  } finally { rl.close(); }
+  return fail("no valid password was entered, so nothing was changed.");
+}
+
 // ── local:owner-password: a NEW owner password, and a cleared lockout ──────────────────────────────────────────────────────
 async function ownerPassword() {
   const admin = new Client({ connectionString: withDb(DB) });
@@ -268,7 +289,8 @@ async function ownerPassword() {
     const owner = (await admin.query("SELECT id, email, status FROM users WHERE is_owner ORDER BY created_at LIMIT 1")).rows[0] as { id: string; email: string; status: string } | undefined;
     if (!owner) return fail("there is no owner account in the local database yet: run `pnpm local:setup`.");
     const resetMfa = process.argv.includes("--reset-mfa");
-    const passphrase = `${rnd(12)}-${rnd(12)}-Aa1!`;
+    const chosen = process.argv.includes("--choose");
+    const passphrase = chosen ? await chooseOwnerPassword() : `${rnd(12)}-${rnd(12)}-Aa1!`;
     const hash = await hashPassword(passphrase);
     await admin.query("BEGIN");
     await admin.query(
@@ -280,8 +302,8 @@ async function ownerPassword() {
     await admin.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail) VALUES (NULL,'owner.password_reset_local','user',$1,$2)", [owner.id, JSON.stringify({ resetMfa })]);
     await admin.query("COMMIT");
     ensureHome();
-    writeOwnerLogin(owner.email, passphrase);
-    console.log(`New owner password set. Address: http://localhost:3000\n  Email   : ${owner.email}\n  Password: ${passphrase}\n(also saved in ${LOGIN_FILE})`);
+    writeOwnerLogin(owner.email, chosen ? null : passphrase);
+    console.log(`New owner password set. Address: http://localhost:3000\n  Email   : ${owner.email}\n  Password: ${chosen ? "the one you just typed" : passphrase}\n(details in ${LOGIN_FILE})`);
     if (owner.status !== "active") console.log(`Warning: this account's status is "${owner.status}", so it may still be refused.`);
     console.log(resetMfa ? "Two-factor was cleared: you will be asked to set it up again at the next sign-in." : "Two-factor was not changed. If you lost the authenticator, run again with --reset-mfa.");
   } catch (e) {
