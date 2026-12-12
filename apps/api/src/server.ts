@@ -23,6 +23,7 @@ import { registerServiceRoutes } from "./services";
 import { registerRecruiterRoutes } from "./recruiters";
 import { registerLogoRoutes } from "./logos";
 import { registerSpendingRoutes } from "./spending";
+import { registerPayrollRoutes } from "./payroll";
 import { registerRecruitmentRoutes } from "./recruitment";
 import { registerJobRoutes } from "./jobs";
 import { registerPublicJobRoutes } from "./public-jobs";
@@ -231,6 +232,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   registerCandidateFormRoutes(app, { appPool: deps.appPool }, guard);
   registerLogoRoutes(app, { appPool: deps.appPool }, guard);
   registerSpendingRoutes(app, { appPool: deps.appPool }, guard);
+  registerPayrollRoutes(app, { appPool: deps.appPool }, guard);
   registerRequiredDocumentRoutes(app, { appPool: deps.appPool }, guard);
   registerCandidateShareRoutes(app, { appPool: deps.appPool, publicRateLimit: deps.rateLimit.public }, guard);
   registerTeamRoutes(app, { appPool: deps.appPool, authPool: deps.authPool, publicRateLimit: deps.rateLimit.public }, guard);
