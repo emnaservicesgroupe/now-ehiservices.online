@@ -2529,7 +2529,10 @@ try {
   await a11y(alice, "passport reader (EN)");
   await pr.getByTestId("passport-reader-fill").click();
   await pr.getByTestId("passport-reader-done").waitFor();
+  // The comparison re-renders once the filled value has come back from the server, so wait for it (a slow machine otherwise reads the old text).
+  await pr.getByTestId("passport-reader-dateOfBirth").getByText("Same").waitFor();
   assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /Same/, "after filling, the birth date reads as the same");
+  await pr.getByTestId("passport-reader-fill").waitFor({ state: "detached" });
   assert.equal(await pr.getByTestId("passport-reader-fill").count(), 0, "nothing is left to fill");
   assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the form shows the filled value without losing the page");
   await alice.reload();
