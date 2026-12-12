@@ -3,13 +3,14 @@ import { use, useEffect, useState } from "react";
 import { Card, Skeleton } from "@globe-bridge/ui";
 import { TrackingOverview } from "@/components/tracking-overview";
 import { useI18n } from "@/lib/i18n-context";
-import { OFFICE } from "@/lib/brand";
+import { useOffice } from "@/lib/office";
 import type { TrackingPage } from "@/lib/tracking";
 
 /** What a candidate sees from their private link: no login, read only, their own procedure, payments and missing papers. */
 export default function TrackingPageView({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
   const { t } = useI18n();
+  const office = useOffice();
   const [page, setPage] = useState<TrackingPage | null>(null);
   const [gone, setGone] = useState(false);
 
@@ -25,7 +26,7 @@ export default function TrackingPageView({ params }: { params: Promise<{ code: s
         <Card className="p-6" data-testid="track-gone">
           <h1 className="text-xl font-semibold text-navy-900">{t.tk.goneTitle}</h1>
           <p className="mt-2 text-sm text-slate-700">{t.tk.goneBody}</p>
-          <p className="mt-3 text-sm text-slate-800" dir="ltr">{OFFICE.email} · {OFFICE.whatsapp}</p>
+          <p className="mt-3 text-sm text-slate-800" dir="ltr">{office.email} · {office.whatsapp}</p>
         </Card>
       ) : !page ? <Skeleton className="h-40" /> : (
         <TrackingOverview page={page} />

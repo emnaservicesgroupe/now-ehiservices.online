@@ -27,6 +27,9 @@ import { DocumentsPanel } from "@/components/documents-panel";
 import { CandidateTracking } from "@/components/candidate-tracking";
 import { CandidatePortal } from "@/components/candidate-portal";
 import { PassportReader } from "@/components/passport-reader";
+import { ConsentPanel } from "@/components/consent-panel";
+import { DocumentTextReader } from "@/components/document-text-reader";
+import { SectionAnchor, SectionBar } from "@/components/section-bar";
 
 function Detail() {
   const { id } = useParams<{ id: string }>();
@@ -113,7 +116,13 @@ function Detail() {
           <Link href={`/candidates/${c.mergedInto}`} className="font-semibold underline">{t.dup.openSurvivor}</Link>
         </Alert>
       )}
+      <SectionBar label={t.cj.label} sections={[
+        { id: "cj-profile", label: t.cj.profile }, { id: "cj-services", label: t.cj.services }, { id: "cj-contacts", label: t.cj.contacts },
+        ...(can("document:view") ? [{ id: "cj-documents", label: t.cj.documents }] : []),
+        { id: "cj-appointments", label: t.cj.appointments }, { id: "cj-consent", label: t.cj.consent }, { id: "cj-employers", label: t.cj.employers },
+      ]} />
       {!c.mergedInto && <DuplicatesNotice candidateId={c.id} refreshKey={`${c.version}:${detailsTick}`} />}
+      <SectionAnchor id="cj-profile" />
       <CandidateAssignment candidateId={c.id} refreshKey={String(c.version)} onChanged={refreshVersion} />
       <CandidatePhoto candidateId={c.id} name={`${c.givenNames} ${c.familyName}`} canUpload={canEdit} onChanged={() => setPhotoTick((n) => n + 1)} />
       <Card className="p-4 sm:p-6">
@@ -128,17 +137,24 @@ function Detail() {
           {canEdit && <div className="flex justify-end pt-2"><Button type="submit" loading={busy}>{t.common.save}</Button></div>}
         </form>
       </Card>
+      {canEdit && <DocumentTextReader candidateId={c.id} />}
       {canEdit && <PassportReader candidateId={c.id} version={c.version} canEdit={canEdit} onApplied={takeApplied} />}
       <IFormPanel candidateId={c.id} refreshKey={`${c.version}:${photoTick}`} />
+      <SectionAnchor id="cj-services" />
       <CandidateAgency candidateId={c.id} canEdit={canEdit} onChanged={() => setAgencyTick((n) => n + 1)} />
       <CandidateAgencyTerms key={agencyTick} candidateId={c.id} canEdit={canEdit} />
       <CandidateSource key={`s${agencyTick}`} candidateId={c.id} legalEntityId={c.legalEntityId} canEdit={canEdit} />
       <ServiceOrdersPanel candidateId={c.id} legalEntityId={c.legalEntityId} destinationCountry={c.destinationCountry} canEdit={canEdit} />
+      <SectionAnchor id="cj-contacts" />
       <CandidateDetails candidateId={c.id} onPassportsChanged={refreshPassportExpiry} onChanged={() => setDetailsTick((n) => n + 1)} />
-      {can("document:view") && <DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} />}
+      {can("document:view") && <><SectionAnchor id="cj-documents" /><DocumentsPanel candidateId={c.id} canUpload={can("document:upload")} canReview={can("document:review")} /></>}
+      <SectionAnchor id="cj-appointments" />
       <CandidateEvents candidateId={c.id} canEdit={canEdit} />
       <CandidateTracking candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} />
+      <SectionAnchor id="cj-consent" />
+      <ConsentPanel candidateId={c.id} canEdit={can("candidate:share") && !c.archivedAt} />
       <CandidatePortal candidateId={c.id} givenNames={c.givenNames} canEdit={canEdit} canDocuments={can("document:view")} />
+      <SectionAnchor id="cj-employers" />
       <EmployerRequestsPanel candidateId={c.id} />
       {can("application:view") && <ApplicationsPanel candidateId={c.id} />}
       <p className="text-xs text-slate-500">{t.cand.refNote}</p>

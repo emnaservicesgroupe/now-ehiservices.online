@@ -4,6 +4,7 @@ import { Alert, Button, Field, Input, Select } from "@globe-bridge/ui";
 import { JOB_CATEGORIES } from "@globe-bridge/workflows";
 import { useI18n } from "@/lib/i18n-context";
 import { JOB_STATUSES, type Employer, type Job, type JobStatus } from "@/lib/applications";
+import { DateInput } from "@/components/date-input";
 
 /** The job order form, used for both creating and editing. Strings in, typed JSON body out. */
 export type JobDraft = {
@@ -101,7 +102,7 @@ export function JobForm({ initial, employers, creating, busy, errors, onSubmit, 
           <option value="both">{t.job.eligBoth}</option><option value="inside">{t.job.eligInside}</option><option value="outside">{t.job.eligOutside}</option>
         </Select>
       </Field>
-      <Field label={t.job.deadline} htmlFor={id("dl")} error={errors["deadline"]}><Input id={id("dl")} type="date" value={d.deadline} onChange={set("deadline")} /></Field>
+      <Field label={t.job.deadline} htmlFor={id("dl")} error={errors["deadline"]}><DateInput id={id("dl")} value={d.deadline} onChange={set("deadline")} /></Field>
       <Field label={t.job.status} htmlFor={id("status")} hint={t.job.publishNote} error={errors["publicationStatus"]}>
         <Select id={id("status")} value={d.publicationStatus} onChange={set("publicationStatus")}>
           {statuses.map((s) => <option key={s} value={s} disabled={s === "published" && !creating && !approved && job?.publicationStatus !== "published"}>

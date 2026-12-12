@@ -6,6 +6,7 @@ import { api, apiBlob, apiUploadBinary } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import { passportState } from "@/lib/candidates";
+import { DateInput } from "@/components/date-input";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const KINDS = ["passport_scan", "visa", "residence_permit", "national_id", "driving_licence", "cv", "birth_certificate", "diploma",
@@ -94,7 +95,7 @@ export function DocumentsPanel({ candidateId, canUpload, canReview }: { candidat
               onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>
           <Field label={t.docs.expires} htmlFor={`${uid}-exp`} hint={t.docs.expiresHint}>
-            <Input id={`${uid}-exp`} type="date" min="1950-01-01" max="2100-12-31" value={expires} onChange={(e) => setExpires(e.target.value)} />
+            <DateInput id={`${uid}-exp`} min="1950-01-01" max="2100-12-31" value={expires} onChange={(e) => setExpires(e.target.value)} />
           </Field>
           <div className="flex items-end"><Button type="submit" loading={busy}><Upload className="size-4" aria-hidden />{busy ? t.docs.uploading : t.docs.upload}</Button></div>
         </form>

@@ -1,4 +1,5 @@
 "use client";
+import { useOffice } from "@/lib/office";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, StatusChip } from "@globe-bridge/ui";
 import { Mail, MessageCircle } from "lucide-react";
@@ -17,8 +18,9 @@ export function ReminderLinks({ orderId, service, name, whatsapp, email, items, 
   orderId: string; service: string; name: string | null; whatsapp: string | null; email: string | null; items: string[]; onLogged?: (d: Docs) => void;
 }) {
   const { t } = useI18n();
+  const office = useOffice();
   const [error, setError] = useState<string | null>(null);
-  const text = reminderText(t.rd.msg, name, service, items);
+  const text = reminderText(t.rd.msg, name, service, items, `${office.whatsapp} · ${office.email}`);
   const wa = whatsappLink(whatsapp, text);
   const mail = mailLink(email, fmt(t.rd.msg.subject, { service }), text);
   async function log(channel: "whatsapp" | "email") {

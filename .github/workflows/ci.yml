@@ -39,6 +39,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Local OCR engine and PDF converter (the OCR tests and the browser suite read pictures with the real engine)
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-ara poppler-utils python3-pil
       - run: pnpm typecheck
       - run: pnpm test
       - name: Dependency audit (production deps, high+)

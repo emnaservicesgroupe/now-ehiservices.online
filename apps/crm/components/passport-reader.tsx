@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState } from "react";
 import { Alert, Button, Card, StatusChip } from "@globe-bridge/ui";
-import { api } from "@/lib/api";
+import { api, apiUploadBinary } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-context";
 import { fmt } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errors";
@@ -11,7 +11,7 @@ import type { Candidate } from "@/lib/candidates";
 type Status = "fills_empty" | "same" | "conflict" | "needs_check";
 type Field = "givenNames" | "familyName" | "sex" | "dateOfBirth" | "nationality" | "passportExpiry" | "passportNumber" | "passportCountry";
 interface Suggestion { field: Field; read: string | null; current: string | null; status: Status; check: string; fillable: boolean }
-interface Reading { readable: boolean; ok?: boolean; problems: string[]; suggestions: Suggestion[] }
+interface Reading { readable: boolean; ok?: boolean; problems: string[]; suggestions: Suggestion[]; engine?: string; source?: string }
 
 const TONE: Record<Status, "info" | "success" | "danger" | "warning"> = { fills_empty: "info", same: "success", conflict: "danger", needs_check: "warning" };
 /** Fields a person may be offered to fill, in the order they are sent to the candidate record. */
@@ -30,6 +30,7 @@ export function PassportReader({ candidateId, version, canEdit, onApplied }: { c
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const x = t.intake;
   const prob = (p: string) => (x.problems as Record<string, string>)[p] ?? p;
 
@@ -37,6 +38,15 @@ export function PassportReader({ candidateId, version, canEdit, onApplied }: { c
     setBusy(true); setError(null); setDone(null);
     try {
       setReading(await api<Reading>(`/api/v1/candidates/${candidateId}/intake/passport-mrz`, { method: "POST", body: { mrz: text } }));
+    } catch (e) { setReading(null); setError(errorMessage(t, e)); } finally { setBusy(false); }
+  }
+
+  /** The same comparison, from a photo or a scan read by the OCR engine on this computer (nothing is sent anywhere or stored). */
+  async function readFile() {
+    if (!file) return;
+    setBusy(true); setError(null); setDone(null);
+    try {
+      setReading(await apiUploadBinary<Reading>(`/api/v1/candidates/${candidateId}/intake/passport-image`, file));
     } catch (e) { setReading(null); setError(errorMessage(t, e)); } finally { setBusy(false); }
   }
 
@@ -84,6 +94,16 @@ export function PassportReader({ candidateId, version, canEdit, onApplied }: { c
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={read} loading={busy} disabled={text.trim().length < 80} data-testid="passport-reader-read">{x.read}</Button>
         <span className="text-xs text-slate-600">{x.noScan}</span>
+      </div>
+      <div className="space-y-2 rounded-md bg-slate-50 p-3">
+        <label htmlFor={`${uid}-file`} className="block text-sm font-medium text-slate-800">{x.fileLabel}</label>
+        <input id={`${uid}-file`} type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          className="block w-full text-sm" data-testid="passport-reader-file" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="secondary" onClick={readFile} loading={busy} disabled={!file} data-testid="passport-reader-read-file">{x.readFile}</Button>
+          <span className="text-xs text-slate-600">{x.fileNote}</span>
+        </div>
+        {reading?.engine && <p className="text-xs text-slate-600" data-testid="passport-reader-engine">{fmt(x.engine, { name: reading.engine })}</p>}
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       {done && <Alert tone="success"><span data-testid="passport-reader-done">{done}</span></Alert>}

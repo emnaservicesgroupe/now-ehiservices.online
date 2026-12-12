@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { icaoToIso2, mrzCheckDigit, normaliseMrzText, parseMrzTd3 } from "./mrz";
+import { icaoToIso2, mrzCheckDigit, normaliseMrzText, parseMrzFromOcrText, parseMrzTd3 } from "./mrz";
 
 const TODAY = { y: 2026, m: 12, d: 12 };
 
@@ -94,5 +94,25 @@ describe("parseMrzTd3", () => {
     expect(icaoToIso2("XYZ")).toBeNull();
     expect(icaoToIso2("alb")).toBe("AL");
     expect(icaoToIso2("RKS")).toBe("XK");
+  });
+});
+
+describe("reading the zone from OCR text", () => {
+  const good = build({ state: "ALB", surname: "TESTI", given: "ELIRA", number: "BA1234567", nat: "ALB", dob: "010203", sex: "F", exp: "310915" });
+  it("accepts an exact reading", () => {
+    expect(parseMrzFromOcrText(good.join("\n"), TODAY)?.ok).toBe(true);
+  });
+  it("repairs what OCR typically gets wrong (0 read as Q, dropped fillers) and only because the check digits then agree", () => {
+    const noisy = [good[0]!.replace(/<+$/, "<<<<<<<<<<<<<<<<<"), good[1]!.replace(/04$/, "Q4").replace("<<<<<<<<<<<<<<", "<<<<<<<<<<<<")];
+    const r = parseMrzFromOcrText("Passport\n" + noisy.join("\n") + "\n", TODAY);
+    expect(r?.ok).toBe(true);
+    expect(r?.fields).toMatchObject({ surname: "TESTI", givenNames: "ELIRA", passportNumber: "BA1234567", dateOfBirth: "2001-02-03", expiryDate: "2031-09-15" });
+  });
+  it("never accepts a reading whose check digits fail, however plausible", () => {
+    const wrong = [good[0]!, good[1]!.replace("310915", "310916")];
+    expect(parseMrzFromOcrText(wrong.join("\n"), TODAY)?.ok).toBe(false);
+  });
+  it("finds nothing in text that has no zone", () => {
+    expect(parseMrzFromOcrText("Republic of Albania\nBirth certificate\nFather: Besnik", TODAY)).toBeNull();
   });
 });

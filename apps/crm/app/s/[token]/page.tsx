@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { fmt } from "@/lib/i18n";
 import { countryName } from "@/lib/details";
 import { day } from "@/lib/prices";
-import { OFFICE } from "@/lib/brand";
+import { useOffice } from "@/lib/office";
 import type { PortalRequest, SharedPage } from "@/lib/shares";
 import { PortalActions } from "@/components/portal-actions";
 
@@ -13,6 +13,7 @@ import { PortalActions } from "@/components/portal-actions";
 export default function SharedCandidatesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const { t, locale } = useI18n();
+  const office = useOffice();
   const [page, setPage] = useState<SharedPage | null>(null);
   const [gone, setGone] = useState(false);
 
@@ -36,7 +37,7 @@ export default function SharedCandidatesPage({ params }: { params: Promise<{ tok
         <Card className="p-6" data-testid="share-gone">
           <h1 className="text-xl font-semibold text-navy-900">{t.sh.goneTitle}</h1>
           <p className="mt-2 text-sm text-slate-700">{t.sh.goneBody}</p>
-          <p className="mt-3 text-sm text-slate-800" dir="ltr">{OFFICE.email} · {OFFICE.whatsapp}</p>
+          <p className="mt-3 text-sm text-slate-800" dir="ltr">{office.email} · {office.whatsapp}</p>
         </Card>
       ) : !page ? <Skeleton className="h-40" /> : (
         <>
@@ -80,7 +81,7 @@ export default function SharedCandidatesPage({ params }: { params: Promise<{ tok
           </ul>
           <footer className="border-t border-slate-200 pt-4 text-sm text-slate-700">
             <Alert tone="info">{t.ep.howItWorks}</Alert>
-            <p className="mt-2" dir="ltr">{page.company} · {OFFICE.address}, {OFFICE.city} · {OFFICE.email} · {OFFICE.whatsapp}</p>
+            <p className="mt-2" dir="ltr">{page.company} · {office.address}, {office.city} · {office.email} · {office.whatsapp}</p>
           </footer>
         </>
       )}

@@ -13,6 +13,7 @@ import { day, money } from "@/lib/prices";
 import { flagEmoji } from "@/lib/flags";
 import { RequiredDocsEditor } from "@/components/required-docs-editor";
 import { SERVICE_KINDS, type Service, type ServiceKind, type ServicePrice } from "@/lib/services";
+import { DateInput } from "@/components/date-input";
 
 type Entity = { id: string; name: string };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -90,7 +91,7 @@ function ServiceRow({ service, isOwner, onChanged }: { service: Service; isOwner
           <Field label={t.sv.agencyPriceOpt} htmlFor={`${uid}-ap`} error={errors["agencyPrice"]}><Input id={`${uid}-ap`} dir="ltr" inputMode="decimal" value={f.agencyPrice} onChange={set("agencyPrice")} /></Field>
           <Field label={t.sv.currency} htmlFor={`${uid}-c`} error={errors["currency"]}><Input id={`${uid}-c`} dir="ltr" maxLength={3} value={f.currency} onChange={set("currency")} /></Field>
           <Field label={t.sv.requiredAdvanceOpt} htmlFor={`${uid}-ra`} error={errors["requiredAdvance"]}><Input id={`${uid}-ra`} dir="ltr" inputMode="decimal" value={f.requiredAdvance} onChange={set("requiredAdvance")} /></Field>
-          <Field label={t.sv.validFrom} htmlFor={`${uid}-vf`} error={errors["validFrom"]}><Input id={`${uid}-vf`} type="date" value={f.validFrom || today()} onChange={set("validFrom")} /></Field>
+          <Field label={t.sv.validFrom} htmlFor={`${uid}-vf`} error={errors["validFrom"]}><DateInput id={`${uid}-vf`} value={f.validFrom || today()} onChange={set("validFrom")} /></Field>
           <Field label={t.sv.notes} htmlFor={`${uid}-n`}><Input id={`${uid}-n`} value={f.notes} onChange={set("notes")} maxLength={500} /></Field>
           <p className="text-xs text-slate-600 sm:col-span-3">{t.sv.priceNote}</p>
           <div className="flex gap-2 sm:col-span-3">

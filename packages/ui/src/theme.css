@@ -36,5 +36,13 @@ body { background: #fff; color: #0f172a; }
 /* Visible keyboard focus everywhere (gold-700 ring, docs/06 §7) */
 :focus-visible { outline: 2px solid var(--color-gold-700); outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+/* One look for every select in every browser: Safari ignores height and padding on native selects (they looked squashed beside the inputs). */
+select.gb-select { -webkit-appearance: none; appearance: none; background-color: #fff; background-repeat: no-repeat; background-size: 1.25rem; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center; padding-right: 2.5rem; }
+[dir="rtl"] select.gb-select { background-position: left 0.75rem center; padding-right: 0.75rem; padding-left: 2.5rem; }
+select.gb-select:disabled { background-color: #f8fafc; color: #64748b; }
+/* Quiet scrollbars for long menus and lists (the default dark track looked heavy next to the navy sidebar) */
+.gb-scroll { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.45) transparent; }
 /* Amounts, phone numbers and ids keep left-to-right isolation inside RTL text */
 .ltr-iso { direction: ltr; unicode-bidi: isolate; display: inline-block; }

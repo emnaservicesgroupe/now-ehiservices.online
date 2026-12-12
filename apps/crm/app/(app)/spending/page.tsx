@@ -13,6 +13,7 @@ import { day, money } from "@/lib/prices";
 import type { LedgerAccount } from "@/lib/ledger";
 import type { CashAccount } from "@/lib/services";
 import { monthEnd, thisMonth, tiranaToday, type Expense, type ExpenseCategory, type ExpenseStatus } from "@/lib/spending";
+import { DateInput } from "@/components/date-input";
 
 const TONE: Record<ExpenseStatus, Tone> = { recorded: "attention", confirmed: "success", reversed: "done", discarded: "done" };
 const emptyForm = () => ({ spendDate: tiranaToday(), categoryId: "", amount: "", currency: "EUR", cashAccountId: "", paidTo: "", description: "", reference: "" });
@@ -182,7 +183,7 @@ export default function SpendingPage() {
       {open && (
         <Card className="p-4 sm:p-6">
           <form className="grid gap-3 sm:grid-cols-3" onSubmit={save} noValidate aria-label={t.sp.add}>
-            <Field label={t.sp.date} htmlFor={`${uid}-d`} error={errors["spendDate"]}><Input id={`${uid}-d`} type="date" value={form.spendDate} onChange={(e) => setForm(patch({ spendDate: e.target.value }))} /></Field>
+            <Field label={t.sp.date} htmlFor={`${uid}-d`} error={errors["spendDate"]}><DateInput id={`${uid}-d`} value={form.spendDate} onChange={(e) => setForm(patch({ spendDate: e.target.value }))} /></Field>
             <Field label={t.sp.category} htmlFor={`${uid}-c`}><Select id={`${uid}-c`} value={form.categoryId} onChange={(e) => setForm(patch({ categoryId: e.target.value }))}>{usable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
             <Field label={t.sp.cashBox} htmlFor={`${uid}-cb`}><Select id={`${uid}-cb`} value={form.cashAccountId} onChange={(e) => setForm(patch({ cashAccountId: e.target.value }))}>{cash.map((c) => <option key={c.id} value={c.id}>{c.code} {c.name}</option>)}</Select></Field>
             <Field label={t.sp.amount} htmlFor={`${uid}-a`} error={errors["amount"]}><Input id={`${uid}-a`} dir="ltr" inputMode="decimal" value={form.amount} onChange={(e) => setForm(patch({ amount: e.target.value }))} /></Field>
@@ -193,7 +194,7 @@ export default function SpendingPage() {
             {chosen?.isSalary && (
               <>
                 <Field label={t.sp.staff} htmlFor={`${uid}-s`}><Select id={`${uid}-s`} value={salary.staffUserId} onChange={(e) => setSalary(patch({ staffUserId: e.target.value }))}><option value="">—</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-                <Field label={t.sp.salaryMonth} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} type="month" value={salary.salaryMonth} onChange={(e) => setSalary(patch({ salaryMonth: e.target.value }))} /></Field>
+                <Field label={t.sp.salaryMonth} htmlFor={`${uid}-m`}><DateInput id={`${uid}-m`} mode="month" value={salary.salaryMonth} onChange={(e) => setSalary(patch({ salaryMonth: e.target.value }))} /></Field>
               </>
             )}
             <p className="text-xs text-slate-600 sm:col-span-3">{t.sp.confirmNote}</p>
@@ -206,7 +207,7 @@ export default function SpendingPage() {
 
       <Card>
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 p-4">
-          <Field label={t.sp.month} htmlFor={`${uid}-mo`}><Input id={`${uid}-mo`} type="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
+          <Field label={t.sp.month} htmlFor={`${uid}-mo`}><DateInput id={`${uid}-mo`} mode="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
           <div className="text-end text-sm" data-testid="spend-totals">
             <p className="text-slate-600">{t.sp.confirmedTotal}</p>
             <p className="font-semibold text-navy-900" dir="ltr">{Object.keys(totals).length ? Object.entries(totals).map(([c, v]) => money(v.toFixed(2), c)).join(" · ") : "0"}</p>

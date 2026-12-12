@@ -115,19 +115,26 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   return <input ref={ref} className={cn(control, className)} {...p} />;
 });
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...p }, ref) {
-  return <select ref={ref} className={cn(control, className)} {...p} />;
+  return <select ref={ref} className={cn(control, "gb-select", className)} {...p} />;
 });
 
-// ------------------------------------------------------------------ Brand mark (logo is configurable later: Settings → Branding)
-export function BrandMark({ className, label = "Globe Bridge" }: { className?: string; label?: string }) {
+// ------------------------------------------------------------------ Brand mark
+// The real Globe Bridge logo (served from each app's /brand/logo.png). It is drawn on a white
+// plate so the navy lettering stays readable on the navy sidebar. An owner-uploaded entity logo
+// (Settings → Branding) still overrides it where the app supports that (CRM sidebar).
+const BRAND_HEIGHT = { sm: "h-8", md: "h-10", lg: "h-14" } as const;
+export function BrandMark({ className, label = "Globe Bridge", size = "md", variant = "full" }: { className?: string; label?: string; size?: keyof typeof BRAND_HEIGHT; variant?: "full" | "mark" }) {
+  if (variant === "mark") {
+    // The monogram alone, for the folded menu.
+    return (
+      <span className={cn("inline-flex shrink-0 overflow-hidden rounded-lg bg-white p-0.5 shadow-sm ring-1 ring-black/5", className)}>
+        <img src="/brand/logo-mark.png" width={192} height={192} alt={label} className={cn("aspect-square w-auto max-w-full", BRAND_HEIGHT[size])} />
+      </span>
+    );
+  }
   return (
-    <span className={cn("inline-flex items-center gap-2 font-semibold", className)}>
-      <svg viewBox="0 0 32 32" className="size-8" role="img" aria-label={label}>
-        <circle cx="16" cy="16" r="15" fill="#0a2342" />
-        <path d="M3.5 19.5C9 12 23 12 28.5 19.5" fill="none" stroke="#bf9646" strokeWidth="2.4" strokeLinecap="round" />
-        <path d="M16 6v20M6 16h20" stroke="#eaf3fc" strokeWidth="1.2" opacity=".55" />
-      </svg>
-      <span>{label}</span>
+    <span className={cn("inline-flex shrink-0 items-center overflow-hidden rounded-xl bg-white p-1 shadow-sm ring-1 ring-black/5", className)}>
+      <img src="/brand/logo.png" width={542} height={112} alt={label} className={cn("w-auto max-w-full", BRAND_HEIGHT[size])} />
     </span>
   );
 }

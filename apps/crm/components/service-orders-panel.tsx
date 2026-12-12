@@ -12,6 +12,7 @@ import { day, money } from "@/lib/prices";
 import { flagEmoji } from "@/lib/flags";
 import { OrderDocuments } from "@/components/order-documents";
 import { PAY_METHODS, type CashAccount, type PayMethod, type Service, type ServiceOrder } from "@/lib/services";
+import { DateInput } from "@/components/date-input";
 
 const today = () => new Date().toISOString().slice(0, 10);
 type MoneyForm = { amount: string; payDate: string; method: PayMethod; cashAccountId: string; reference: string };
@@ -29,7 +30,7 @@ function MoneyFields({ value, onChange, cash, errors, idPrefix }: { value: Money
       <Field label={t.sv.amountReceived} htmlFor={`${idPrefix}-a`} error={errors["amount"] ?? errors["advance.amount"]}>
         <Input id={`${idPrefix}-a`} inputMode="decimal" dir="ltr" value={value.amount} onChange={set("amount")} placeholder="0" />
       </Field>
-      <Field label={t.sv.payDate} htmlFor={`${idPrefix}-d`}><Input id={`${idPrefix}-d`} type="date" value={value.payDate} onChange={set("payDate")} /></Field>
+      <Field label={t.sv.payDate} htmlFor={`${idPrefix}-d`}><DateInput id={`${idPrefix}-d`} value={value.payDate} onChange={set("payDate")} /></Field>
       <Field label={t.sv.method} htmlFor={`${idPrefix}-m`}>
         <Select id={`${idPrefix}-m`} value={value.method} onChange={set("method")}>{PAY_METHODS.map((m) => <option key={m} value={m}>{t.sv.methods[m]}</option>)}</Select>
       </Field>

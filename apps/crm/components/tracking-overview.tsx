@@ -5,7 +5,7 @@ import { fmt } from "@/lib/i18n";
 import { countryName } from "@/lib/details";
 import { day, money } from "@/lib/prices";
 import { flagEmoji } from "@/lib/flags";
-import { OFFICE } from "@/lib/brand";
+import { useOffice } from "@/lib/office";
 import type { TrackingDocument, TrackingPage } from "@/lib/tracking";
 
 const DOC_TONE: Record<TrackingDocument["status"], "success" | "warning" | "danger"> = {
@@ -19,6 +19,7 @@ const appTone = (s: string) =>
 /** What a candidate sees about their own file: procedure, payments they owe, missing papers. Shared by the private link and the portal. */
 export function TrackingOverview({ page }: { page: TrackingPage }) {
   const { t, locale } = useI18n();
+  const office = useOffice();
   return (
     <>
       <header className="space-y-1" data-testid="track-page">
@@ -86,7 +87,7 @@ export function TrackingOverview({ page }: { page: TrackingPage }) {
       })}
 
       <Alert tone="info">{t.tk.footer}</Alert>
-      <p className="text-sm text-slate-800" dir="ltr">{OFFICE.email} · {OFFICE.whatsapp}</p>
+      <p className="text-sm text-slate-800" dir="ltr">{office.email} · {office.whatsapp}</p>
       <p className="text-xs text-slate-600">{fmt(t.tk.validUntil, { date: day(page.expiresAt.slice(0, 10), locale) })}</p>
     </>
   );

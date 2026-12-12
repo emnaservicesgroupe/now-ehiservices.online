@@ -12,6 +12,7 @@ import { newKey, type Employer } from "@/lib/applications";
 import type { Agency } from "@/lib/agencies";
 import { day, money } from "@/lib/prices";
 import { cents, fromCents, type EntryStatus, type JournalEntry, type LedgerAccount, type LedgerPeriod, type TrialRow } from "@/lib/ledger";
+import { DateInput } from "@/components/date-input";
 
 type Entity = { id: string; name: string };
 type Party = { kind: "agency" | "employer"; id: string; name: string };
@@ -181,8 +182,8 @@ function Setup({ entityId, accounts, periods, onChanged }: { entityId: string; a
           ))}
         </ul>
         <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void go(() => api("/api/v1/ledger/periods", { method: "POST", body: { legalEntityId: entityId, ...per }, idempotencyKey: newKey() })).then((ok) => ok && setPer({ startsOn: "", endsOn: "" })); }}>
-          <Field label={t.lg.startsOn} htmlFor={`${uid}-s`}><Input id={`${uid}-s`} type="date" value={per.startsOn} onChange={(e) => setPer({ ...per, startsOn: e.target.value })} required /></Field>
-          <Field label={t.lg.endsOn} htmlFor={`${uid}-e`}><Input id={`${uid}-e`} type="date" value={per.endsOn} onChange={(e) => setPer({ ...per, endsOn: e.target.value })} required /></Field>
+          <Field label={t.lg.startsOn} htmlFor={`${uid}-s`}><DateInput id={`${uid}-s`} value={per.startsOn} onChange={(e) => setPer({ ...per, startsOn: e.target.value })} required /></Field>
+          <Field label={t.lg.endsOn} htmlFor={`${uid}-e`}><DateInput id={`${uid}-e`} value={per.endsOn} onChange={(e) => setPer({ ...per, endsOn: e.target.value })} required /></Field>
           <Button type="submit" loading={busy}>{t.lg.addPeriod}</Button>
         </form>
       </div>
@@ -285,7 +286,7 @@ export default function LedgerPage() {
         <Card className="p-4">
           <form onSubmit={create} className="space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t.lg.date} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={form.entryDate} onChange={(e) => setForm(patch({ entryDate: e.target.value }))} required /></Field>
+              <Field label={t.lg.date} htmlFor={`${uid}-d`}><DateInput id={`${uid}-d`} value={form.entryDate} onChange={(e) => setForm(patch({ entryDate: e.target.value }))} required /></Field>
               <Field label={t.lg.memo} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} value={form.memo} onChange={(e) => setForm(patch({ memo: e.target.value }))} maxLength={500} required /></Field>
             </div>
             <fieldset className="space-y-3">

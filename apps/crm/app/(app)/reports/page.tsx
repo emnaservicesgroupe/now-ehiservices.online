@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/errors";
 import { day, money } from "@/lib/prices";
 import { tiranaToday, type Report, type ReportPeriod } from "@/lib/spending";
 import { PrintLetterhead } from "@/components/print-sheet";
+import { DateInput } from "@/components/date-input";
 
 // Daily / weekly / monthly report (item 6): confirmed money in and out per currency, money still waiting for
 // confirmation shown apart, spending per category, per cash box, and the work done.
@@ -45,7 +46,7 @@ export default function ReportsPage() {
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${period === p ? "bg-white text-navy-900 shadow-sm" : "text-slate-600"}`}>{t.rp.periods[p]}</button>
           ))}
         </div>
-        <Field label={t.rp.date} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={date} onChange={(e) => setDate(e.target.value || tiranaToday())} /></Field>
+        <Field label={t.rp.date} htmlFor={`${uid}-d`}><DateInput id={`${uid}-d`} value={date} onChange={(e) => setDate(e.target.value || tiranaToday())} /></Field>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       {!r && !error && <div className="space-y-3" role="status" aria-label={t.common.loading}>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>}

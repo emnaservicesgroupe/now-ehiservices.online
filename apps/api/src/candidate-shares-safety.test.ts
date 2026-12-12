@@ -99,6 +99,10 @@ describe.skipIf(!adminUrl)("API: sharing candidates with an employer is safe", (
         VALUES ($1,'image/png',10,10,3,repeat('c',64),'\\x010203',$2,'\\xffd8ffe0')`, [c, ids.alice]);
     }
     const employer = j(await post("alice", "/api/v1/employers", { legalEntityId: E1, name: `Harbor ${randomUUID().slice(0, 6)}` }));
+    for (const c of [c1, c2]) {
+      const k = await post("alice", `/api/v1/candidates/${c}/consents`, { employerId: employer.id, givenOn: new Date().toISOString().slice(0, 10), method: "signed_form" });
+      expect(k.statusCode, k.body).toBe(201);
+    }
     const share = j(await post("alice", "/api/v1/candidate-shares", { legalEntityId: E1, employerId: employer.id, candidateIds: [c1, c2], days: 7 }));
     const k = share.token as string;
     const selected = j(await anonPost(`/api/v1/public/shares/${k}/select`, { candidateId: c1 }));

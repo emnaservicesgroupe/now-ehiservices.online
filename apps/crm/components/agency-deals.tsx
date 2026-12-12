@@ -10,6 +10,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { newKey } from "@/lib/applications";
 import { day, money } from "@/lib/prices";
 import type { Agency, AgencyDeal, AgencyTerms } from "@/lib/agencies";
+import { DateInput } from "@/components/date-input";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -141,7 +142,7 @@ export function AgencyDeals({ agency }: { agency: Agency }) {
           <Field label={t.ad.currency} htmlFor={`${uid}-c`} error={errors["currency"]}><Input id={`${uid}-c`} dir="ltr" maxLength={3} value={f.currency} onChange={set("currency")} /></Field>
           <Field label={t.ad.advOpt} htmlFor={`${uid}-a`} error={errors["advance"]}><Input id={`${uid}-a`} dir="ltr" inputMode="decimal" value={f.advance} onChange={set("advance")} /></Field>
           <Field label={t.ad.days} htmlFor={`${uid}-d`} error={errors["fullPaymentDays"]}><Input id={`${uid}-d`} dir="ltr" inputMode="numeric" value={f.fullPaymentDays} onChange={set("fullPaymentDays")} /></Field>
-          <Field label={t.ad.validFrom} htmlFor={`${uid}-v`}><Input id={`${uid}-v`} type="date" value={f.validFrom || today()} onChange={set("validFrom")} /></Field>
+          <Field label={t.ad.validFrom} htmlFor={`${uid}-v`}><DateInput id={`${uid}-v`} value={f.validFrom || today()} onChange={set("validFrom")} /></Field>
           <div className="sm:col-span-3"><Field label={t.ad.notes} htmlFor={`${uid}-n`}><Input id={`${uid}-n`} value={f.notes} maxLength={500} onChange={set("notes")} /></Field></div>
           <p className="text-xs text-slate-600 sm:col-span-3">{t.ad.dealNote}</p>
           <div className="flex gap-2 sm:col-span-3">
@@ -218,7 +219,7 @@ export function CandidateAgencyTerms({ candidateId, canEdit }: { candidateId: st
       </div>
       {mode === "due" && (
         <form className="mt-3 grid gap-3 sm:grid-cols-3" noValidate onSubmit={(e) => { e.preventDefault(); void send(`/api/v1/candidates/${candidateId}/agency-terms/due`, { fullPaymentDue: due.date, reason: due.reason.trim() }, t.ad.dueSaved); }}>
-          <Field label={t.ad.due} htmlFor={`${uid}-dd`}><Input id={`${uid}-dd`} type="date" value={due.date} onChange={(e) => setDue({ ...due, date: e.target.value })} /></Field>
+          <Field label={t.ad.due} htmlFor={`${uid}-dd`}><DateInput id={`${uid}-dd`} value={due.date} onChange={(e) => setDue({ ...due, date: e.target.value })} /></Field>
           <Field label={t.ad.reason} htmlFor={`${uid}-dr`}><Input id={`${uid}-dr`} value={due.reason} maxLength={500} onChange={(e) => setDue({ ...due, reason: e.target.value })} /></Field>
           <div className="flex items-end gap-2">
             <Button type="submit" loading={busy} disabled={!due.date || due.reason.trim().length < 3}>{t.common.save}</Button>

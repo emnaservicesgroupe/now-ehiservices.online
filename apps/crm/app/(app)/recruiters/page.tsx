@@ -13,6 +13,7 @@ import { newKey } from "@/lib/applications";
 import { day, money } from "@/lib/prices";
 import { flagEmoji } from "@/lib/flags";
 import { BALANCE_DUE, type DealHistory, type Recruiter } from "@/lib/recruiters";
+import { DateInput } from "@/components/date-input";
 
 type Entity = { id: string; name: string };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -96,7 +97,7 @@ function RecruiterRow({ r, isOwner, canManage, onChanged }: { r: Recruiter; isOw
           <Field label={t.rc.balanceDue} htmlFor={`${uid}-b`}>
             <Select id={`${uid}-b`} value={f.balanceDue} onChange={set("balanceDue")}>{BALANCE_DUE.map((k) => <option key={k} value={k}>{t.rc.due[k]}</option>)}</Select>
           </Field>
-          <Field label={t.rc.validFrom} htmlFor={`${uid}-vf`} error={errors["validFrom"]}><Input id={`${uid}-vf`} type="date" value={f.validFrom || today()} onChange={set("validFrom")} /></Field>
+          <Field label={t.rc.validFrom} htmlFor={`${uid}-vf`} error={errors["validFrom"]}><DateInput id={`${uid}-vf`} value={f.validFrom || today()} onChange={set("validFrom")} /></Field>
           <Field label={t.rc.notes} htmlFor={`${uid}-n`}><Input id={`${uid}-n`} value={f.notes} onChange={set("notes")} maxLength={500} /></Field>
           <p className="text-xs text-slate-600 sm:col-span-3">{t.rc.dealNote}</p>
           <div className="flex gap-2 sm:col-span-3">

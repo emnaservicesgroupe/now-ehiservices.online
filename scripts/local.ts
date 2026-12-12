@@ -6,6 +6,8 @@
  *   pnpm local:demo      add clearly synthetic demo data (staff of several roles, a few made-up candidates)
  *   pnpm local:start     start the API (:4000), the CRM (:3000) and the website (:3001)
  *   pnpm local:status / local:stop / local:reset
+ *   pnpm local:login           print the saved owner and demo logins on this computer's terminal
+ *   pnpm local:owner-password  set a NEW owner password (random; with --choose you type your own). Also clears a lockout; --reset-mfa also lets two-factor be set up again
  *
  * Hard rules built into this file: it connects only to 127.0.0.1/localhost, it never runs in production mode, it never opens a
  * connection to any other host, and the only database it can ever drop is the local `gb_local` (and only for `local:reset --yes`).
@@ -16,6 +18,7 @@ import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import readline from "node:readline";
 import { Client } from "pg";
 import { migrate } from "../packages/database/src/index";
 import { hashPassword } from "../apps/api/src/security";
@@ -59,13 +62,15 @@ const portOpen = (port: number) => new Promise<boolean>((res) => {
   s.once("connect", () => { s.destroy(); res(true); });
   s.once("error", () => res(false));
 });
-const waitHttp = async (url: string, label: string) => {
+const waitHttp = async (url: string, label: string, onFail?: () => void) => {
   for (let i = 0; i < 120; i++) {
     try { if ((await fetch(url)).status < 500) return; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 500));
   }
+  onFail?.();
   fail(`${label} did not start; see ${LOG_DIR}`);
 };
+const SERVICES = [["API", "api", 4000], ["CRM", "crm", 3000], ["website", "web", 3001]] as const;
 
 // ── local:db ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 function findPgBin(): string | undefined {
@@ -95,6 +100,15 @@ function dbStop() {
   if (!bin || !existsSync(path.join(PGDATA, "PG_VERSION"))) return;
   spawnSync(path.join(bin, "pg_ctl"), ["-D", PGDATA, "-m", "fast", "stop"], { stdio: "inherit" });
 }
+
+/** `passphrase` is null when the owner typed their own: that password is never written to disk in clear. */
+const writeOwnerLogin = (email: string, passphrase: string | null) => writeSecret(LOGIN_FILE, [
+  "Globe Bridge — LOCAL test Super Admin. This file stays on this computer (it is excluded from Git).", "",
+  `Address : http://localhost:3000`, `Email   : ${email}`, `Password: ${passphrase ?? "(the one you chose yourself; it is not saved here)"}`, "",
+  "First sign-in: the system forces two-factor setup. Scan the QR code with an authenticator app (Google Authenticator, 1Password, Authy…).",
+  "Cannot scan? Choose \"Can't scan? Enter this key manually\" and type the key into an authenticator or the macOS Passwords app.",
+  "Lost the password, or locked out after wrong tries: run `pnpm local:owner-password`.", "",
+].join("\n"));
 
 // ── local:setup ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function setup() {
@@ -142,13 +156,8 @@ async function setup() {
       await admin.query("INSERT INTO scope_grants (user_id, permission, scope_kind, reason) VALUES ($1,'*:*','all','initial owner (local)')", [id]);
       await admin.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail) VALUES (NULL,'owner.provisioned','user',$1,'{}')", [id]);
       await admin.query("COMMIT");
-      writeSecret(LOGIN_FILE, [
-        "Globe Bridge — LOCAL test Super Admin. This file stays on this computer (it is excluded from Git).", "",
-        `Address : http://localhost:3000`, `Email   : ${OWNER_EMAIL}`, `Password: ${passphrase}`, "",
-        "First sign-in: the system forces two-factor setup. Scan the QR code with an authenticator app (Google Authenticator, 1Password, Authy…).",
-        "To change the password afterwards, use Account → Security inside the CRM.", "",
-      ].join("\n"));
-      console.log(`Super Admin created. Login details: ${LOGIN_FILE}`);
+      writeOwnerLogin(OWNER_EMAIL, passphrase);
+      console.log(`Super Admin created. Login details: ${LOGIN_FILE}  (print them with: pnpm local:login)`);
     }
     console.log(`Database ${DB} is ready (migrations applied). Configuration: ${ENV_FILE}`);
   } finally { await admin.end().catch(() => undefined); }
@@ -167,6 +176,14 @@ async function start() {
   if (!(await portOpen(PORT_DB))) fail("PostgreSQL is not running. Run `pnpm local:db` first.");
   const pids = readPids();
   if (Object.values(pids).some(alive)) fail("already running (see `pnpm local:status`); run `pnpm local:stop` first");
+  // Another program on these ports would otherwise answer in place of this install, and the page that opens would be the OTHER program's
+  // (an old copy, or a leftover test run). Say so, instead of printing "Running locally".
+  const busy: string[] = [];
+  for (const [label, , port] of SERVICES) if (await portOpen(port)) busy.push(`${label} (port ${port})`);
+  if (busy.length) {
+    fail(`not started: another program is already using ${busy.join(", ")}. What opens in the browser would be that program, not this install.\n` +
+      "  Find it:  lsof -nP -iTCP:3000 -iTCP:3001 -iTCP:4000 -sTCP:LISTEN\n  Stop it:  kill <PID from the list>   (an old copy of Globe Bridge or a leftover `pnpm e2e` run is the usual cause)\n  Then run `pnpm local:start` again.");
+  }
   for (const app of ["crm", "web"]) if (!existsSync(path.join(ROOT, "apps", app, ".next"))) fail(`the ${app} app is not built: run \`pnpm build:apps\` first`);
 
   const childEnv = { ...process.env, ...env, NODE_ENV: "development" } as NodeJS.ProcessEnv;
@@ -177,12 +194,18 @@ async function start() {
     return p;
   };
   const api = launch("api", "npx", ["--no-install", "tsx", "apps/api/src/main.ts"], ROOT, childEnv);
-  await waitHttp("http://127.0.0.1:4000/readyz", "the API");
+  writeFileSync(PID_FILE, JSON.stringify({ api: api.pid })); // written at once, so `pnpm local:stop` can always clean up
+  await waitHttp("http://127.0.0.1:4000/readyz", "the API", stop);
   const crm = launch("crm", "npx", ["--no-install", "next", "start", "-p", "3000"], path.join(ROOT, "apps/crm"), childEnv);
   const web = launch("web", "npx", ["--no-install", "next", "start", "-p", "3001"], path.join(ROOT, "apps/web"), childEnv);
-  await waitHttp("http://127.0.0.1:3000/login", "the CRM");
-  await waitHttp("http://127.0.0.1:3001/en", "the website");
   writeFileSync(PID_FILE, JSON.stringify({ api: api.pid, crm: crm.pid, web: web.pid }));
+  await waitHttp("http://127.0.0.1:3000/login", "the CRM", stop);
+  await waitHttp("http://127.0.0.1:3001/en", "the website", stop);
+  // A port can answer while OUR process has already died: make sure the one that answers is the one just started.
+  for (const [label, key] of [["API", "api"], ["CRM", "crm"], ["website", "web"]] as const) {
+    const p = { api, crm, web }[key];
+    if (!p.pid || !alive(p.pid)) { stop(); fail(`the ${label} stopped right after starting, so the page that answered is not this install. See ${path.join(LOG_DIR, `${key}.log`)}`); }
+  }
   console.log("\nRunning locally:\n  CRM      http://localhost:3000\n  Website  http://localhost:3001  (Arabic: /ar, English: /en)\n  API      http://127.0.0.1:4000\nLogin details: " + LOGIN_FILE + "\nStop with: pnpm local:stop");
 }
 function stop() {
@@ -196,8 +219,11 @@ function stop() {
 }
 async function status() {
   const pids = readPids();
-  for (const [name, port] of [["api", 4000], ["crm", 3000], ["web", 3001]] as const) {
-    console.log(`${name.padEnd(4)} ${(await portOpen(port)) ? "running" : "stopped"}  (port ${port}${pids[name] ? `, pid ${pids[name]}` : ""})`);
+  for (const [, name, port] of SERVICES) {
+    const up = await portOpen(port), mine = Boolean(pids[name] && alive(pids[name]!));
+    // "running" only when the process this install started is the one alive; a busy port with no such process belongs to something else.
+    const state = up && mine ? "running" : up ? "PORT USED BY ANOTHER PROGRAM (not this install; see `pnpm local:start`)" : mine ? "started but not answering (see .local-only/logs)" : "stopped";
+    console.log(`${name.padEnd(4)} ${state}  (port ${port}${mine ? `, pid ${pids[name]}` : ""})`);
   }
   console.log(`db   ${(await portOpen(PORT_DB)) ? "running" : "stopped"}  (port ${PORT_DB})`);
 }
@@ -224,7 +250,66 @@ async function reset() {
   await root.end();
   rmSync(ENV_FILE, { force: true });
   rmSync(LOGIN_FILE, { force: true });
+  rmSync(path.join(HOME, "DEMO_STAFF_LOGIN.txt"), { force: true }); // its passwords belonged to the database just removed
   console.log("Local test database removed. Run `pnpm local:setup` to start again.");
+}
+
+// ── local:login: show the saved logins (they exist only on this computer) ──────────────────────────────────────────────────
+function login() {
+  const files = [LOGIN_FILE, path.join(HOME, "DEMO_STAFF_LOGIN.txt")].filter((f) => existsSync(f));
+  if (!files.length) fail("there is no login file yet. Run `pnpm local:setup` first, or `pnpm local:owner-password` if the database already exists.");
+  for (const f of files) console.log(`── ${f}\n${readFileSync(f, "utf8")}`);
+  console.log("Type the email and the password yourself if the browser fills in old ones (the yellow fields): a saved login from another run is the usual reason for \"Email or password is incorrect\".");
+}
+
+/** The owner types the password they want (at least 12 characters, the same rule as the CRM's own password setup), twice. It is only ever seen here. */
+async function chooseOwnerPassword(): Promise<string> {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const lines = rl[Symbol.asyncIterator](); // buffers lines, so a piped answer works as well as typing
+  const ask = async (q: string) => { process.stdout.write(q); const n = await lines.next(); return n.done ? null : String(n.value); };
+  try {
+    for (let i = 0; i < 3; i++) {
+      const a = await ask("Type the owner password you want (at least 12 characters; it is shown as you type): ");
+      if (a === null) break;
+      if (a.length < 12 || a.length > 256) { console.log("Use between 12 and 256 characters (a short phrase is fine)."); continue; }
+      const b = await ask("Type it again: ");
+      if (b === null) break;
+      if (a !== b) { console.log("They did not match. Try again."); continue; }
+      return a;
+    }
+  } finally { rl.close(); }
+  return fail("no valid password was entered, so nothing was changed.");
+}
+
+// ── local:owner-password: a NEW owner password, and a cleared lockout ──────────────────────────────────────────────────────
+async function ownerPassword() {
+  const admin = new Client({ connectionString: withDb(DB) });
+  await admin.connect().catch(() => fail("cannot reach the local database. Run `pnpm local:db`, then `pnpm local:setup`."));
+  try {
+    const owner = (await admin.query("SELECT id, email, status FROM users WHERE is_owner ORDER BY created_at LIMIT 1")).rows[0] as { id: string; email: string; status: string } | undefined;
+    if (!owner) return fail("there is no owner account in the local database yet: run `pnpm local:setup`.");
+    const resetMfa = process.argv.includes("--reset-mfa");
+    const chosen = process.argv.includes("--choose");
+    const passphrase = chosen ? await chooseOwnerPassword() : `${rnd(12)}-${rnd(12)}-Aa1!`;
+    const hash = await hashPassword(passphrase);
+    await admin.query("BEGIN");
+    await admin.query(
+      `INSERT INTO user_credentials (user_id, password_hash, password_changed_at, failed_attempts, locked_until) VALUES ($1,$2,now(),0,NULL)
+       ON CONFLICT (user_id) DO UPDATE SET password_hash = EXCLUDED.password_hash, password_changed_at = now(), failed_attempts = 0, locked_until = NULL`, [owner.id, hash]);
+    await admin.query("DELETE FROM login_throttle WHERE user_id = $1", [owner.id]); // the per-address lock after wrong tries
+    if (resetMfa) await admin.query("DELETE FROM mfa_factors WHERE user_id = $1", [owner.id]); // two-factor is set up again at the next sign-in
+    await admin.query("UPDATE users SET token_version = token_version + 1 WHERE id = $1", [owner.id]); // signs out any open session
+    await admin.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, detail) VALUES (NULL,'owner.password_reset_local','user',$1,$2)", [owner.id, JSON.stringify({ resetMfa })]);
+    await admin.query("COMMIT");
+    ensureHome();
+    writeOwnerLogin(owner.email, chosen ? null : passphrase);
+    console.log(`New owner password set. Address: http://localhost:3000\n  Email   : ${owner.email}\n  Password: ${chosen ? "the one you just typed" : passphrase}\n(details in ${LOGIN_FILE})`);
+    if (owner.status !== "active") console.log(`Warning: this account's status is "${owner.status}", so it may still be refused.`);
+    console.log(resetMfa ? "Two-factor was cleared: you will be asked to set it up again at the next sign-in." : "Two-factor was not changed. If you lost the authenticator, run again with --reset-mfa.");
+  } catch (e) {
+    await admin.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally { await admin.end().catch(() => undefined); }
 }
 
 // ── local:demo: synthetic data only, clearly labelled ──────────────────────────────────────────────────────────────────────
@@ -265,6 +350,6 @@ async function demo() {
 }
 
 const cmd = process.argv[2];
-const table: Record<string, () => void | Promise<void>> = { db: dbStart, "db-stop": dbStop, setup, demo, start, stop, status, reset, mcp };
+const table: Record<string, () => void | Promise<void>> = { db: dbStart, "db-stop": dbStop, setup, demo, start, stop, status, reset, mcp, login, "owner-password": ownerPassword };
 if (!cmd || !table[cmd]) fail(`usage: tsx scripts/local.ts <${Object.keys(table).join("|")}>`);
 await table[cmd!]!();

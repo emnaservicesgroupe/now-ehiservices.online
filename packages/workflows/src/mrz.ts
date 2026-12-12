@@ -168,3 +168,52 @@ const ICAO_TO_ISO2: Record<string, string> = {
 export function icaoToIso2(code: string): string | null {
   return ICAO_TO_ISO2[code.toUpperCase()] ?? null;
 }
+
+// ── repairing what an OCR engine returns ────────────────────────────────────────────────────────────────────────────
+//
+// OCR of the printed zone is close but not exact: it confuses 0/O/Q and 1/I, and it often drops some of the '<' fillers. Nothing is guessed
+// blindly: each line is only tidied in the ways OCR is known to go wrong, then handed to parseMrzTd3, whose check digits decide. A reading
+// that does not pass every check digit is never accepted, however plausible it looks.
+
+const TO_DIGIT: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1", Z: "2", S: "5", B: "8", G: "6" };
+const TO_LETTER: Record<string, string> = { "0": "O", "1": "I", "5": "S", "8": "B", "2": "Z", "6": "G" };
+
+/** Line 2 positions that can only hold digits (check digits and dates) and only letters (nationality, sex). */
+const DIGIT_POSITIONS = [9, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27, 42, 43];
+const LETTER_POSITIONS = [10, 11, 12];
+
+export function repairLine2(raw: string): string | null {
+  let l = raw.replace(/[^A-Z0-9<]/g, "");
+  if (l.length < 40 || l.length > 44) return null;
+  // Dropped fillers sit in the long run of '<' of the personal-number field, just before the last two characters: put them back there.
+  if (l.length < 44) {
+    const head = l.slice(0, l.length - 2), tail = l.slice(-2);
+    if (!/<$/.test(head)) return null;
+    l = head + "<".repeat(44 - l.length) + tail;
+  }
+  const c = l.split("");
+  for (const i of DIGIT_POSITIONS) if (TO_DIGIT[c[i]!]) c[i] = TO_DIGIT[c[i]!]!;
+  for (const i of LETTER_POSITIONS) if (TO_LETTER[c[i]!]) c[i] = TO_LETTER[c[i]!]!;
+  if (c[20] !== "M" && c[20] !== "F" && c[20] !== "<") c[20] = c[20] === "K" || c[20] === "P" ? "F" : c[20]!;
+  return c.join("");
+}
+
+export function repairLine1(raw: string): string | null {
+  const l = raw.replace(/[^A-Z0-9<]/g, "");
+  if (l.length < 20 || l.length > 44 || l[0] !== "P") return null;
+  return l.padEnd(44, "<"); // line 1 ends in filler: missing trailing '<' carry no information
+}
+
+/** Looks for the two lines of the zone in OCR text and returns the first reading whose check digits all agree (or the closest attempt, not ok). */
+export function parseMrzFromOcrText(text: string, today: { y: number; m: number; d: number }): MrzResult | null {
+  const lines = text.replace(/\r/g, "").split("\n").map((l) => l.replace(/[«‹＜]/g, "<").replace(/\s+/g, "").toUpperCase()).filter((l) => l.includes("<") && l.length >= 28);
+  let best: MrzResult | null = null;
+  for (let i = 0; i + 1 < lines.length; i++) {
+    const l1 = repairLine1(lines[i]!), l2 = repairLine2(lines[i + 1]!);
+    if (!l1 || !l2) continue;
+    const r = parseMrzTd3(`${l1}\n${l2}`, today);
+    if (r.ok) return r;
+    best ??= r;
+  }
+  return best;
+}

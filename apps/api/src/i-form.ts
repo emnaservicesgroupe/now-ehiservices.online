@@ -105,7 +105,8 @@ function supplementaryXml(extra: NonNullable<IFormData["extra"]>): string {
   );
 }
 
-export async function buildIForm(template: Buffer, d: IFormData): Promise<Buffer> {
+/** `official: true` is set only for a template version the owner has marked as the official blank form (migration 0047); only then is the draft line left off. */
+export async function buildIForm(template: Buffer, d: IFormData, opts: { official?: boolean } = {}): Promise<Buffer> {
   const zip = await JSZip.loadAsync(template);
   const docFile = zip.file("word/document.xml");
   if (!docFile) throw new Error("I-Form template: word/document.xml missing");
@@ -141,7 +142,7 @@ export async function buildIForm(template: Buffer, d: IFormData): Promise<Buffer
   for (const [t] of LABELS) if (!seen.has(t)) throw new Error(`I-Form template: row for "${t}" not found`);
   // The owner asked for every filled form to say it is a draft until the official blank form is supplied (docs/10 D-44).
   if (!out.includes("<w:body>")) throw new Error("I-Form template: document body not found");
-  out = out.replace("<w:body>", () => `<w:body>${draftBanner()}`);
+  out = out.replace("<w:body>", () => `<w:body>${opts.official === true ? "" : draftBanner()}`);
   if (d.extra && d.extra.length > 0) {
     const at = out.lastIndexOf("<w:sectPr");
     const block = para("", 120) + supplementaryXml(d.extra) + para("", 0);   // a paragraph after a table is required by Word

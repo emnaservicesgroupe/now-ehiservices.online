@@ -36,6 +36,7 @@ browser.newContext = (async (...args: Parameters<typeof newContext>) => {
   return ctx;
 }) as typeof browser.newContext;
 const results: string[] = [];
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const ok = (name: string) => { results.push(name); console.log("  ✓", name); };
 
 async function signIn(page: import("playwright").Page, email: string, totp?: string) {
@@ -50,10 +51,31 @@ async function signIn(page: import("playwright").Page, email: string, totp?: str
 }
 
 async function a11y(page: import("playwright").Page, label: string) {
+  // The page title can arrive a moment after a client-side navigation (streamed metadata), most visibly on a slow machine. Axe is asked to judge
+  // the settled page; a page that never gets a title still fails the document-title rule below, so nothing is weakened.
+  await page.waitForFunction(() => document.title.trim().length > 0, undefined, { timeout: 10_000 }).catch(() => undefined);
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  assert.equal(bad.length, 0, `axe (${label}): ${bad.map((v) => `${v.id} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`).join("; ")}`);
+  assert.equal(bad.length, 0, `axe (${label}) at ${page.url()} with title "${await page.title().catch(() => "?")}": ${bad.map((v) => `${v.id} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`).join("; ")}`);
   ok(`accessibility: no serious/critical violations — ${label}`);
+}
+
+/** D-45: a link cannot hold anyone without that person's recorded consent for the employer. This reads the refusal (it names the file
+ *  numbers), then records each consent through the candidate card, exactly as staff would. */
+async function recordMissingConsents(page: import("playwright").Page, employer: string, expected: number) {
+  const msg = page.getByText(/no recorded consent from the candidate for this employer/);
+  await msg.waitFor();
+  const files = (await msg.first().textContent())?.match(/GB-\d{4}-\d{6}/g) ?? [];
+  assert.equal(files.length, expected, "the refusal names exactly the candidates that have no consent");
+  for (const fileNo of files) {
+    await page.goto(`${BASE}/candidates`);
+    await page.getByTestId("candidate-card").filter({ hasText: fileNo }).first().click();
+    const panel = page.getByTestId("consent-panel");
+    await panel.waitFor();
+    await panel.getByTestId("consent-employer").selectOption({ label: employer });
+    await panel.getByTestId("consent-record").click();
+    await panel.getByTestId("consent-ok").waitFor();
+  }
 }
 
 try {
@@ -336,6 +358,79 @@ try {
   await panel.getByText("Photo", { exact: true }).waitFor(); // still missing
   assert.equal(await panel.getByText("Father's name", { exact: true }).count(), 0);
   ok("setting the destination to Albania shows the I-Form and lists only what is still missing (the photo)");
+
+  // ---- the date field: typed day/month/year, an honest placeholder and a real calendar (the browser's own control looked pre-filled and typed in US order)
+  await alice.reload();
+  const dobField = alice.getByLabel("Date of birth");
+  await dobField.waitFor();
+  assert.equal(await dobField.inputValue(), "01/01/1990", "the saved birth date comes back as day/month/year");
+  await dobField.fill("");
+  assert.equal(await dobField.getAttribute("placeholder"), "DD/MM/YYYY", "an empty date box is really empty: the grey text is only a placeholder");
+  await dobField.pressSequentially("12051990");
+  assert.equal(await dobField.inputValue(), "12/05/1990", "typing digits adds the slashes");
+  await dobField.blur();
+  assert.equal(await dobField.getAttribute("aria-invalid"), null);
+  await dobField.fill("");
+  await dobField.pressSequentially("31022020");
+  await dobField.blur();
+  await alice.getByText("Enter a real date as DD/MM/YYYY").waitFor();
+  assert.equal(await dobField.getAttribute("aria-invalid"), "true");
+  await dobField.fill("");
+  await dobField.pressSequentially("01012099");
+  await dobField.blur();
+  await alice.getByText(/The date cannot be after/).waitFor();
+  await dobField.fill("١٢/٠٥/١٩٩٠");
+  assert.equal(await dobField.inputValue(), "12/05/1990", "Arabic digits are understood");
+  const dobCalendar = dobField.locator("xpath=..").getByRole("button", { name: "Open calendar" });
+  await dobCalendar.click();
+  const cal = alice.getByRole("dialog", { name: "Choose a date" });
+  await cal.waitFor();
+  await alice.screenshot({ path: `${shotDir}/16a-date-picker.png` });
+  await a11y(alice, "date picker open");
+  await cal.getByLabel("Year", { exact: true }).selectOption("1985");
+  await cal.getByLabel("Month", { exact: true }).selectOption({ label: "March" });
+  await cal.getByRole("button", { name: "14 March 1985" }).click();
+  await cal.waitFor({ state: "detached" });
+  assert.equal(await dobField.inputValue(), "14/03/1985", "picking a day from the calendar fills the box");
+  await dobCalendar.click();
+  await cal.waitFor();
+  await alice.keyboard.press("Escape");
+  await cal.waitFor({ state: "detached" });
+  await alice.reload();
+  await dobField.waitFor();
+  assert.equal(await dobField.inputValue(), "01/01/1990", "nothing was saved by trying the field out");
+  ok("date field: honest placeholder, digits get slashes, Arabic digits work, a non-existent or future date is explained, the calendar picks a day and closes with Escape");
+
+  // ---- a bar that jumps around the long candidate page, search from anywhere, and a menu that folds to icons
+  const sectionBar = alice.getByTestId("section-bar");
+  await sectionBar.waitFor();
+  await sectionBar.getByRole("link", { name: "Consent and portal" }).click();
+  await alice.waitForFunction(() => { const top = document.getElementById("cj-consent")?.getBoundingClientRect().top; return top !== undefined && top < 260; });
+  await sectionBar.getByRole("link", { name: "Consent and portal", exact: true }).and(alice.locator('[aria-current="true"]')).waitFor();
+  await a11y(alice, "candidate page with the section bar");
+  await alice.keyboard.press("Control+k");
+  const searchBox = alice.getByRole("dialog", { name: "Quick find" });
+  await searchBox.waitFor();
+  await searchBox.getByRole("combobox").fill("Employ");
+  await searchBox.getByRole("option", { name: "Employers", exact: true }).waitFor();
+  await searchBox.getByRole("combobox").fill("Second-Editor");
+  await searchBox.getByRole("option", { name: /Second-Editor/ }).waitFor();
+  await alice.screenshot({ path: `${shotDir}/16b-global-search.png` });
+  await a11y(alice, "global search with a candidate result");
+  await alice.keyboard.press("Enter");
+  await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
+  await alice.getByTestId("section-bar").waitFor();
+  await alice.getByRole("button", { name: "Collapse the menu" }).click();
+  await alice.getByRole("button", { name: "Expand the menu" }).waitFor();
+  assert.ok((await alice.locator("aside").first().evaluate((el) => el.getBoundingClientRect().width)) < 100, "the folded menu is narrow");
+  await alice.getByRole("link", { name: "Candidates", exact: true }).first().waitFor(); // folded, but every name is still there for screen readers
+  await alice.screenshot({ path: `${shotDir}/16c-menu-folded.png` });
+  await a11y(alice, "menu folded to icons");
+  await alice.reload();
+  await alice.getByRole("button", { name: "Expand the menu" }).waitFor(); // remembered on this device
+  await alice.getByRole("button", { name: "Expand the menu" }).click();
+  await alice.getByRole("button", { name: "Collapse the menu" }).waitFor();
+  ok("section bar jumps and marks where you are; Ctrl K finds pages and candidates (and opens one); the menu folds to icons, keeps its names, and is remembered");
 
   const b64 = await alice.evaluate(() => {
     const c = document.createElement("canvas"); c.width = 360; c.height = 470;
@@ -814,7 +909,7 @@ try {
   await alice.getByLabel(/^Passport number/).fill("BN7654321");
   // Issue 11/10/2026: the expiry is suggested as 11/10/2031 and flagged as a suggestion to check.
   await alice.getByLabel(/^Date of issue/).fill("2026-10-11");
-  assert.equal(await alice.getByLabel(/^Date of expiry/).inputValue(), "2031-10-11", "issue + 5 calendar years is suggested");
+  assert.equal(await alice.getByLabel(/^Date of expiry/).inputValue(), "11/10/2031", "issue + 5 calendar years is suggested");
   await pass.getByTestId("expiry-suggested").getByText("Please check it against the passport").waitFor();
   await pass.getByRole("button", { name: "Add", exact: true }).click();
   await pass.getByText("Previous passport").waitFor();
@@ -822,8 +917,8 @@ try {
   await pass.getByTestId("expiry-unconfirmed").waitFor();
   await pass.getByRole("button", { name: "Expiry matches passport" }).click();
   await pass.getByTestId("expiry-unconfirmed").waitFor({ state: "detached" });
-  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2031-10-11"; i++) await alice.waitForTimeout(100);
-  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2031-10-11", "the current passport's expiry is shown on the profile");
+  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "11/10/2031"; i++) await alice.waitForTimeout(100);
+  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "11/10/2031", "the current passport's expiry is shown on the profile");
   ok("a renewal becomes the current passport; issue 11/10/2026 suggests expiry 11/10/2031, flagged until confirmed; the profile shows the saved expiry");
 
   const fam = alice.getByTestId("family");
@@ -1617,6 +1712,118 @@ try {
   assert.equal(await bob.getByTestId("report").count(), 0, "bob has no report:view");
   ok("the monthly report shows confirmed spending per category and the work done; staff without report access are refused");
 
+  // ------------------------------------------------------------------ 26b. COMMISSIONS, ADVANCES AND PAYROLL (Phase G)
+  await owner.goto(`${BASE}/payroll`);
+  await owner.getByRole("heading", { name: "Commissions and payroll" }).waitFor();
+  const stRow = owner.getByTestId("payroll-row").filter({ hasText: "Alice" });
+  await stRow.getByText("Paid in full").waitFor();
+  await a11y(owner, "payroll statement");
+  await owner.getByRole("tab", { name: "Rules" }).click();
+  await owner.getByText("No rules yet").waitFor();
+  const ruleForm = owner.getByRole("form", { name: "Add a commission rule" });
+  await ruleForm.getByLabel("Rule name").fill("Ten percent of sale");
+  await ruleForm.getByLabel("Percentage", { exact: true }).fill("10");
+  await ruleForm.getByRole("button", { name: "Save rule" }).click();
+  await owner.getByText("Rule saved.").waitFor();
+  await owner.getByTestId("rule-row").filter({ hasText: "Ten percent of sale" }).getByText(/10% of The sale price/).waitFor();
+  await owner.screenshot({ path: `${shotDir}/93-payroll-rules.png`, fullPage: true });
+  await a11y(owner, "payroll rules");
+
+  await owner.getByRole("tab", { name: "Commissions" }).click();
+  await owner.getByText("No commissions yet").waitFor();
+  const coForm = owner.getByRole("form", { name: "Add a commission to a request" });
+  const coOption = coForm.getByLabel("Request", { exact: true }).locator("option", { hasText: "Work Inside Albania" }).first();
+  const coPrice = Number(/(\d[\d,]*\.\d\d) EUR/.exec(await coOption.innerText())![1]!.replace(/,/g, ""));
+  const coAmount = (coPrice * 0.1).toFixed(2);
+  await coForm.getByLabel("Request", { exact: true }).selectOption((await coOption.getAttribute("value"))!);
+  await coForm.getByLabel("Rule", { exact: true }).selectOption({ label: "Ten percent of sale" });
+  await coForm.getByLabel("Earned by").selectOption({ label: "Alice Staff" });
+  await coForm.getByRole("button", { name: "Add commission" }).click();
+  await owner.getByText("Commission added. It is waiting for your approval.").waitFor();
+  const coRow = owner.getByTestId("commission-row").filter({ hasText: "Alice" });
+  await coRow.getByText("Waiting for approval").waitFor();
+  assert.equal((await coRow.getByTestId("commission-amount").innerText()).trim(), `${coAmount} EUR`, "ten percent of the sale price, to the cent");
+  // The same request cannot be counted twice for the same person.
+  await coForm.getByLabel("Request", { exact: true }).selectOption((await coOption.getAttribute("value"))!);
+  await coForm.getByLabel("Rule", { exact: true }).selectOption({ label: "Ten percent of sale" });
+  await coForm.getByLabel("Earned by").selectOption({ label: "Alice Staff" });
+  await coForm.getByRole("button", { name: "Add commission" }).click();
+  await owner.getByRole("alert").getByText(/already has a commission/).waitFor();
+  assert.equal(await owner.getByTestId("commission-row").count(), 1, "still one commission");
+  await coRow.getByRole("button", { name: "Approve" }).click();
+  await coRow.getByRole("button", { name: "Confirm" }).click();
+  await coRow.getByText("Approved", { exact: true }).waitFor();
+  await coRow.getByRole("button", { name: "Mark as paid" }).click();
+  await coRow.getByText("Paid", { exact: true }).waitFor();
+  assert.equal(await coRow.getByRole("button", { name: "Cancel commission" }).count(), 0, "a paid commission cannot be cancelled");
+  await owner.screenshot({ path: `${shotDir}/94-payroll-commissions.png`, fullPage: true });
+  await a11y(owner, "payroll commissions");
+
+  await owner.getByRole("tab", { name: "Advances" }).click();
+  await owner.getByText("No advances").waitFor();
+  const adForm = owner.getByRole("form", { name: "Give an advance" });
+  await adForm.getByLabel("Person").selectOption({ label: "Alice Staff" });
+  await adForm.getByLabel("Amount").fill("100");
+  await adForm.getByLabel("What is it for?").fill("Rent help");
+  await adForm.getByRole("button", { name: "Record advance" }).click();
+  await owner.getByText("Advance recorded.").waitFor();
+  const adRow = owner.getByTestId("advance-row").filter({ hasText: "Alice" });
+  await adRow.getByTestId("advance-balance").filter({ hasText: "100.00 EUR" }).waitFor();
+  await adRow.getByRole("button", { name: "Record a repayment" }).click();
+  await adRow.getByLabel("Amount").fill("140");
+  await adRow.getByRole("button", { name: "Save repayment" }).click();
+  await owner.getByRole("alert").getByText(/more than what is still owed/).waitFor();
+  await adRow.getByLabel("Amount").fill("40");
+  await adRow.getByRole("button", { name: "Save repayment" }).click();
+  await owner.getByText("Repayment saved.").waitFor();
+  await adRow.getByTestId("advance-balance").filter({ hasText: "60.00 EUR" }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/95-payroll-advances.png`, fullPage: true });
+  await a11y(owner, "payroll advances");
+
+  await owner.getByRole("tab", { name: "Monthly payroll" }).click();
+  const st2 = owner.getByTestId("payroll-row").filter({ hasText: "Alice" });
+  const net = (600 + Number(coAmount) - 40).toFixed(2);
+  await st2.getByTestId("payroll-net").filter({ hasText: `${net} EUR` }).waitFor();
+  assert.match(await st2.innerText(), new RegExp(`${coAmount} EUR`), "the approved commission is in the month");
+  assert.match(await st2.innerText(), /40\.00 EUR/, "the advance deduction is in the month");
+  assert.equal(await st2.getByText("Paid in full").count(), 0, "paying the salary alone no longer settles the month");
+  await owner.screenshot({ path: `${shotDir}/96-payroll-statement.png`, fullPage: true });
+  await a11y(owner, "payroll statement with commission and deduction");
+
+  await owner.getByRole("tab", { name: "By person and department" }).click();
+  await owner.getByTestId("people-row").filter({ hasText: "Alice" }).first().waitFor();
+  await owner.getByTestId("department-row").first().waitFor();
+  assert.match(await owner.getByTestId("report-note").innerText(), /not a profit/);
+  await a11y(owner, "payroll people report");
+
+  // Staff see only their own commissions and advances; nothing to add or approve.
+  await alice.goto(`${BASE}/payroll`);
+  await alice.getByRole("heading", { name: "My commissions and advances" }).waitFor();
+  assert.deepEqual(await alice.getByRole("tab").allInnerTexts(), ["Commissions", "Advances"], "no payroll, rules or report tabs for staff");
+  await alice.getByTestId("commission-row").getByTestId("commission-amount").filter({ hasText: `${coAmount} EUR` }).waitFor();
+  assert.equal(await alice.getByRole("form", { name: "Add a commission to a request" }).count(), 0, "staff cannot add commissions");
+  assert.equal(await alice.getByRole("button", { name: "Approve" }).count(), 0, "staff cannot approve");
+  await alice.getByRole("tab", { name: "Advances" }).click();
+  await alice.getByTestId("advance-balance").filter({ hasText: "60.00 EUR" }).waitFor();
+  assert.equal(await alice.getByRole("button", { name: "Record a repayment" }).count(), 0, "staff cannot record repayments");
+  await a11y(alice, "my commissions and advances");
+  await bob.goto(`${BASE}/payroll`);
+  await bob.getByText("No commissions yet").waitFor();
+  assert.equal(await bob.getByTestId("commission-row").count(), 0, "bob sees nobody's commissions");
+  ok("the owner sets a commission rule, adds a commission once per request, approves and pays it, lends and recovers an advance, and the monthly statement adds up; staff see only their own");
+
+  // Arabic, right to left.
+  await owner.goto(`${BASE}/payroll`);
+  await owner.getByRole("button", { name: "العربية" }).first().click();
+  await owner.getByRole("heading", { name: "العمولات والرواتب" }).waitFor();
+  assert.equal(await owner.locator("html").getAttribute("dir"), "rtl");
+  await owner.getByTestId("payroll-row").first().waitFor();
+  await owner.screenshot({ path: `${shotDir}/97-payroll-ar.png`, fullPage: true });
+  await a11y(owner, "payroll statement (AR, RTL)");
+  await owner.getByRole("button", { name: "English" }).first().click();
+  await owner.getByRole("heading", { name: "Commissions and payroll" }).waitFor();
+  ok("the payroll screens read right to left in Arabic and pass the accessibility check");
+
   // ------------------------------------------------------------------ 27. PRINTING: agreement, receipt, invoice, company report
   await owner.goto(detailUrl);
   const pso = owner.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
@@ -1786,6 +1993,16 @@ try {
   assert.equal(await shForm.getByLabel("Hide e-mail and phone").isChecked(), true, "contacts are hidden by default");
   await shForm.getByLabel("Message (optional)").fill("Welders for March");
   await shForm.getByRole("button", { name: "Create link for 2" }).click();
+  await recordMissingConsents(alice, "Harbor Metalworks", 2);   // refused first: nobody is in a link without their consent
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  await alice.getByTestId("pick-candidate").nth(0).check();
+  await alice.getByTestId("pick-candidate").nth(1).check();
+  await alice.getByTestId("share-open").click();
+  const shForm2 = alice.getByTestId("share-form");
+  await shForm2.getByLabel("Employer", { exact: true }).selectOption({ label: "Harbor Metalworks" });
+  await shForm2.getByLabel("Message (optional)").fill("Welders for March");
+  await shForm2.getByRole("button", { name: "Create link for 2" }).click();
   const shLink = await alice.getByTestId("share-link").inputValue();
   assert.match(shLink, /\/s\/[A-Za-z0-9_-]{32}$/, "a secret link is shown once");
   await alice.screenshot({ path: `${shotDir}/56-share-link.png`, fullPage: true });
@@ -1804,9 +2021,32 @@ try {
   await a11y(emp, "employer shared page");
   ok("the employer opens the link without an account and sees profiles with photos, without e-mail or phone");
 
+  // D-45: the candidate withdraws consent; the person leaves the live link at once. Recording it again brings them back.
+  const wFile = (await emp.getByTestId("shared-candidate").first().textContent())?.match(/GB-\d{4}-\d{6}/)?.[0];
+  assert.ok(wFile, "the shared page shows the file number");
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("candidate-card").filter({ hasText: wFile }).first().click();
+  const wPanel = alice.getByTestId("consent-panel");
+  await wPanel.getByTestId("consent-row").filter({ hasText: "Harbor Metalworks" }).getByTestId("consent-withdraw").click();
+  await wPanel.getByTestId("consent-reason").fill("The candidate asked not to be shown");
+  await wPanel.getByTestId("consent-withdraw-confirm").click();
+  await wPanel.getByTestId("consent-ok").waitFor();
+  await wPanel.getByTestId("consent-row").filter({ hasText: "Harbor Metalworks" }).and(alice.locator('[data-state="withdrawn"]')).waitFor();
+  await alice.screenshot({ path: `${shotDir}/57b-consent-withdrawn.png`, fullPage: true });
+  await a11y(alice, "consent panel");
+  await emp.reload();
+  await emp.getByTestId("share-page").getByText(/1 candidate/).waitFor();
+  assert.equal(await emp.getByTestId("shared-candidate").count(), 1, "the withdrawn candidate is gone from the live link");
+  await wPanel.getByTestId("consent-employer").selectOption({ label: "Harbor Metalworks" });
+  await wPanel.getByTestId("consent-record").click();
+  await wPanel.getByTestId("consent-ok").waitFor();
+  await emp.reload();
+  await emp.getByTestId("share-page").getByText("2 candidates proposed to Harbor Metalworks").waitFor();
+  ok("withdrawing a candidate's consent removes them from the employer's live link at once; recording it again brings them back");
+
   await alice.goto(`${BASE}/shares`);
   const shRow = alice.getByTestId("share-row").filter({ hasText: "Harbor Metalworks" }).first();
-  await shRow.getByTestId("share-meta").getByText(/Opened 1 times/).waitFor();
+  await shRow.getByTestId("share-meta").getByText(/Opened 3 times/).waitFor();
   await alice.screenshot({ path: `${shotDir}/58-shares.png`, fullPage: true });
   await shRow.getByTestId("share-revoke").click();
   await alice.locator('[data-testid="share-row"][data-state="revoked"]').first().waitFor();
@@ -1909,6 +2149,14 @@ try {
   const epForm = alice.getByTestId("share-form");
   await epForm.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction" });
   await epForm.getByRole("button", { name: "Create link for 1" }).click();
+  await recordMissingConsents(alice, "Sunrise Construction", 1);
+  await alice.goto(`${BASE}/candidates`);
+  await alice.getByTestId("select-mode").click();
+  await alice.getByTestId("pick-candidate").nth(2).check();
+  await alice.getByTestId("share-open").click();
+  const epForm2 = alice.getByTestId("share-form");
+  await epForm2.getByLabel("Employer", { exact: true }).selectOption({ label: "Sunrise Construction" });
+  await epForm2.getByRole("button", { name: "Create link for 1" }).click();
   const epLink = await alice.getByTestId("share-link").inputValue();
 
   const epCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -2074,7 +2322,7 @@ try {
   assert.equal(await owner.getByLabel("Profession").inputValue(), "Welder");
   assert.equal(await owner.getByLabel(/Father's given/).inputValue(), "Ahmed");
   assert.equal(await owner.getByLabel(/Mother's given/).inputValue(), "Leila");
-  assert.equal(await owner.getByLabel("Date of birth").inputValue(), "1990-05-12");
+  assert.equal(await owner.getByLabel("Date of birth").inputValue(), "12/05/1990", "the date typed on the website arrives as 12 May 1990, shown day/month/year");
   await owner.getByRole("img", { name: /Photo of Samir/ }).first().waitFor();
   const apDocs = owner.getByTestId("documents-panel");
   await apDocs.locator("li", { hasText: "Passport (scan)" }).first().waitFor();
@@ -2357,11 +2605,14 @@ try {
   await a11y(alice, "passport reader (EN)");
   await pr.getByTestId("passport-reader-fill").click();
   await pr.getByTestId("passport-reader-done").waitFor();
+  // The comparison re-renders once the filled value has come back from the server, so wait for it (a slow machine otherwise reads the old text).
+  await pr.getByTestId("passport-reader-dateOfBirth").getByText("Same").waitFor();
   assert.match((await pr.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /Same/, "after filling, the birth date reads as the same");
+  await pr.getByTestId("passport-reader-fill").waitFor({ state: "detached" });
   assert.equal(await pr.getByTestId("passport-reader-fill").count(), 0, "nothing is left to fill");
-  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the form shows the filled value without losing the page");
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "03/02/2001", "the form shows the filled value (3 February 2001, day/month/year) without losing the page");
   await alice.reload();
-  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "2001-02-03", "the filled value was saved");
+  assert.equal(await alice.getByLabel(/Date of birth/).inputValue(), "03/02/2001", "the filled value was saved");
   // one wrong character in the expiry date breaks its check digit: it is not offered, and the reading says why
   const badZone = zoneL1 + "\n" + zoneL2.slice(0, 21) + "310916" + zoneL2.slice(27);
   await alice.getByTestId("passport-reader-input").fill(badZone);
@@ -2371,6 +2622,224 @@ try {
   await alice.getByTestId("passport-reader-input").fill("not a passport");
   assert.equal(await alice.getByTestId("passport-reader-read").isDisabled(), true, "too little text is not even sent");
   ok("the two printed passport lines are checked digit by digit, compared with the file, and only empty fields are filled (a misread date is flagged, never offered)");
+
+  // The same reading from a PICTURE, by the OCR engine on this computer; skipped (and said so) where Tesseract is not installed.
+  const { execFileSync } = await import("node:child_process");
+  const hasTesseract = (() => { try { execFileSync("tesseract", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+  if (!hasTesseract) {
+    console.log("  - SKIPPED: reading a passport photo and a document's text (Tesseract is not installed here)");
+  } else {
+    const sharp = require("../../apps/api/node_modules/sharp") as typeof import("sharp");
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const passportPng = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900"><rect width="100%" height="100%" fill="white"/>
+      <text x="60" y="120" font-family="DejaVu Sans" font-size="48" fill="black">Passport - TESTI Elira</text>
+      <text x="60" y="700" font-family="DejaVu Sans Mono" font-size="40" letter-spacing="2" fill="black">${esc(zoneL1)}</text>
+      <text x="60" y="770" font-family="DejaVu Sans Mono" font-size="40" letter-spacing="2" fill="black">${esc(zoneL2)}</text></svg>`)).png().toBuffer();
+    await alice.getByTestId("passport-reader-file").setInputFiles({ name: "passport-page.png", mimeType: "image/png", buffer: passportPng });
+    await alice.getByTestId("passport-reader-read-file").click();
+    await alice.getByTestId("passport-reader-engine").waitFor({ timeout: 60_000 });
+    assert.match((await alice.getByTestId("passport-reader-engine").textContent()) ?? "", /tesseract/i, "the screen names the engine that read it");
+    assert.match((await alice.getByTestId("passport-reader-dateOfBirth").textContent()) ?? "", /2001-02-03.*Same/, "the picture reads the same birth date as the typed lines");
+    await a11y(alice, "passport reader with OCR (EN)");
+    const certPng = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="500"><rect width="100%" height="100%" fill="white"/>
+      <text x="60" y="100" font-family="DejaVu Sans" font-size="44" fill="black">Birth certificate</text>
+      <text x="60" y="200" font-family="DejaVu Sans" font-size="44" fill="black">Father: Besnik Qemali</text>
+      <text x="60" y="300" font-family="DejaVu Sans" font-size="44" fill="black">Mother: Drita Qemali</text></svg>`)).png().toBuffer();
+    const dt = alice.getByTestId("document-text-reader");
+    await dt.getByTestId("document-text-file").setInputFiles({ name: "certificate.png", mimeType: "image/png", buffer: certPng });
+    await dt.getByTestId("document-text-read").click();
+    await dt.getByTestId("document-text-warning").waitFor({ timeout: 60_000 });
+    assert.match((await dt.getByTestId("document-text-parents").textContent()) ?? "", /Besnik/, "the father's name is offered as a hint");
+    assert.equal(await alice.getByLabel(/Father's given name/).inputValue(), "", "nothing was written into the file");
+    await alice.screenshot({ path: `${shotDir}/92-document-text.png`, fullPage: true });
+    await a11y(alice, "document text reader (EN)");
+    ok("a photo of the passport page is read on this computer and accepted only because the check digits agree; a document's text is shown as unverified and never written into the file");
+  }
+
+  // ------------------------------------------------------------------ 33. COMPANY DETAILS AND THE I-FORM TEMPLATE
+  await owner.goto(`${BASE}/company`);
+  await owner.getByRole("heading", { name: "Company and forms" }).waitFor();
+  const cpForm = owner.getByRole("form", { name: "Company details" });
+  await cpForm.getByLabel("Address").fill("Rruga Test 9");
+  await cpForm.getByLabel("City and country").fill("Tirana, Albania");
+  await cpForm.getByLabel("Registration number").fill("L12345678A");
+  await cpForm.getByLabel("E-mail").fill("not-an-email");
+  await cpForm.getByRole("button", { name: "Save details" }).click();
+  await owner.getByRole("alert").first().waitFor();
+  await cpForm.getByLabel("E-mail").fill("office@example.com");
+  await cpForm.getByRole("button", { name: "Save details" }).click();
+  await owner.getByText("Company details saved.").waitFor();
+  await owner.reload();
+  await owner.getByRole("form", { name: "Company details" }).getByLabel("Registration number").waitFor();
+  assert.equal(await owner.getByRole("form", { name: "Company details" }).getByLabel("Address").inputValue(), "Rruga Test 9", "the details are kept");
+  await owner.screenshot({ path: `${shotDir}/98-company.png`, fullPage: true });
+  await a11y(owner, "company and forms");
+  // The new address is what a printed receipt now says; the staff-only registration number is not on any public page.
+  await owner.goto(detailUrl);
+  const cpOrder = owner.getByTestId("service-orders").getByTestId("service-order").filter({ hasText: "Work Inside Albania" });
+  await cpOrder.getByTestId("print-receipt").first().click();
+  await owner.waitForURL(/\/print\/service-order\/.+doc=receipt/);
+  await owner.getByTestId("print-sheet").getByText("Rruga Test 9", { exact: true }).waitFor();
+  const pubCompany = await (await owner.request.get(`${BASE}/api/v1/public/company`)).text();
+  assert.ok(pubCompany.includes("Rruga Test 9") && !pubCompany.includes("L12345678A"), "the public lines carry the address but never the registration number");
+  ok("the owner saves the company details; the printed receipt shows the new address and the public page never carries the registration number");
+
+  // Staff cannot open the page; the I-Form template is uploaded, refused when unusable, marked official only with a note, and switched.
+  await alice.goto(`${BASE}/company`);
+  await alice.getByText("Only the owner can open this page.").waitFor();
+  assert.equal(await alice.getByRole("form", { name: "Company details" }).count(), 0, "staff see no company form");
+  await owner.goto(`${BASE}/company`);
+  const tpl = owner.getByRole("form", { name: "I-Form template" });
+  await owner.getByTestId("template-current").getByText("In use: the built-in draft template").waitFor();
+  await tpl.getByLabel(/^Word file/).setInputFiles({ name: "bad.docx", mimeType: DOCX_MIME, buffer: Buffer.from("this is not a Word file") });
+  await tpl.getByRole("button", { name: "Upload and use" }).click();
+  await owner.getByRole("alert").getByText(/cannot use this file/).waitFor();
+  const builtInDocx = await readFile(new URL("../../apps/api/src/assets/i-form-template.docx", import.meta.url));
+  await tpl.getByLabel(/^Word file/).setInputFiles({ name: "my-form.docx", mimeType: DOCX_MIME, buffer: builtInDocx });
+  await tpl.getByRole("button", { name: "Upload and use" }).click();
+  await owner.getByText("Template saved and in use.").waitFor();
+  await owner.getByTestId("template-current").getByText(/Version 1/).waitFor();
+  await owner.getByTestId("template-version").filter({ hasText: "my-form.docx" }).getByText("Draft", { exact: true }).waitFor();
+  await tpl.getByLabel("This is the official blank form supplied by the authority").check();
+  assert.equal(await tpl.getByRole("button", { name: "Upload and use" }).isDisabled(), true, "official needs a note first");
+  await tpl.getByLabel(/^Where it came from/).fill("Blank form supplied by the authority");
+  await tpl.getByLabel(/^Word file/).setInputFiles({ name: "official.docx", mimeType: DOCX_MIME, buffer: builtInDocx });
+  await tpl.getByRole("button", { name: "Upload and use" }).click();
+  await owner.getByTestId("template-current").getByText(/Version 2/).waitFor();
+  await owner.getByTestId("template-version").filter({ hasText: "official.docx" }).getByText("Official", { exact: true }).waitFor();
+  await owner.screenshot({ path: `${shotDir}/99-company-template.png`, fullPage: true });
+  await a11y(owner, "company and forms with template versions");
+  // The form downloaded now carries no DRAFT line; switching back to the built-in template puts it back.
+  const formFromDetail = async () => {
+    await owner.goto(detailUrl);
+    const [d] = await Promise.all([owner.waitForEvent("download"), owner.getByRole("button", { name: "Download I-Form (Word)" }).click()]);
+    return (await (await JSZip.loadAsync(await readFile((await d.path())!))).file("word/document.xml")!.async("string"));
+  };
+  assert.ok(!(await formFromDetail()).includes("DRAFT – NOT OFFICIAL FORM"), "an official template version leaves the DRAFT line off");
+  await owner.goto(`${BASE}/company`);
+  await owner.getByRole("button", { name: "Go back to the built-in template" }).click();
+  await owner.getByText("Template changed.").waitFor();
+  await owner.getByTestId("template-current").getByText("In use: the built-in draft template").waitFor();
+  assert.ok((await formFromDetail()).includes("DRAFT – NOT OFFICIAL FORM"), "the built-in template always says DRAFT");
+  ok("the owner uploads I-Form templates, an unusable file is refused, official needs a note, the DRAFT line follows the template in use");
+
+  // ------------------------------------------------------------------ THE CANDIDATE ASSISTANT: drop files, check the draft, create (needs the local OCR engine, like the reading above)
+  if (!hasTesseract) {
+    console.log("  - SKIPPED: the candidate assistant reading dropped files (Tesseract is not installed here)");
+  } else {
+    const sharpA = require("../../apps/api/node_modules/sharp") as typeof import("sharp");
+    const escA = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const textSvg = (w: number, h: number, rows: Array<[number, string, string]>) =>
+      sharpA(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="white"/>${rows.map(([y, font, s]) => `<text x="60" y="${y}" font-family="${font}" font-size="${font.includes("Mono") ? 40 : 44}" ${font.includes("Mono") ? 'letter-spacing="2"' : ""} fill="black">${escA(s)}</text>`).join("")}</svg>`)).png().toBuffer();
+    const aPassport = await textSvg(1500, 900, [[120, "DejaVu Sans", "Passport - TESTI Elira"], [700, "DejaVu Sans Mono", zoneL1], [770, "DejaVu Sans Mono", zoneL2]]);
+    const aCert = await textSvg(1400, 560, [[100, "DejaVu Sans", "Birth certificate"], [200, "DejaVu Sans", "Date of birth: 03/02/2001"], [300, "DejaVu Sans", "Father: Besnik Testi"], [400, "DejaVu Sans", "Mother: Drita Kola"]]);
+    const aPhoto = await sharpA(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><defs><radialGradient id="g"><stop offset="0" stop-color="#e0ac8c"/><stop offset="1" stop-color="#cfe0f2"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`)).jpeg().toBuffer();
+
+    await alice.goto(`${BASE}/candidates`);
+    await alice.getByTestId("assistant-launcher").click();
+    const ap = alice.getByRole("dialog", { name: "Candidate assistant" });
+    await ap.waitFor();
+    assert.match((await ap.textContent()) ?? "", /Nothing is sent to any outside AI service/, "the panel says where the files are read");
+    assert.match((await ap.textContent()) ?? "", /Outside AI services .* are not connected/, "and that no outside AI service is connected");
+    await ap.getByTestId("assistant-files").setInputFiles([
+      { name: "passport-page.png", mimeType: "image/png", buffer: aPassport },
+      { name: "birth-certificate.png", mimeType: "image/png", buffer: aCert },
+      { name: "me.jpg", mimeType: "image/jpeg", buffer: aPhoto },
+      { name: "work-video.mp4", mimeType: "video/mp4", buffer: Buffer.from("this is not really a video") },
+    ]);
+    const aFile = (name: string) => ap.getByTestId("assistant-file").filter({ hasText: name });
+    await aFile("work-video.mp4").getByText("Not added: videos are not supported yet.").first().waitFor();
+    await aFile("passport-page.png").getByText(/Looks like: Passport/).waitFor({ timeout: 120_000 });
+    await aFile("birth-certificate.png").getByText(/Looks like: Birth certificate/).waitFor({ timeout: 120_000 });
+    await aFile("me.jpg").getByText(/Looks like: Photo/).waitFor({ timeout: 120_000 });
+    await aFile("passport-page.png").getByText(/must be a scanned PDF/).waitFor();
+    assert.match((await aFile("birth-certificate.png").textContent()) ?? "", /Will be stored as: Birth certificate/);
+    assert.match((await aFile("me.jpg").textContent()) ?? "", /Will be stored as: Candidate photo/);
+
+    const aFound = ap.getByTestId("assistant-found");
+    const row = (label: string) => aFound.locator("li").filter({ hasText: label });
+    assert.match((await row("Date of birth").textContent()) ?? "", /03\/02\/2001.*checked by the passport digits/, "a date the passport digits confirm is labelled as checked");
+    assert.match((await row("Given names").textContent()) ?? "", /Elira.*please check/, "a name has no check digit, so it is only offered");
+    assert.match((await row("Father's given name").textContent()) ?? "", /Besnik.*please check/, "the parents from the certificate are only hints");
+    assert.equal(await ap.getByLabel(/Given names/).inputValue(), "Elira", "the draft below is filled from the passport");
+    assert.equal(await ap.getByLabel(/Family name/).inputValue(), "Testi");
+    assert.equal(await ap.getByLabel(/Father's family name/).inputValue(), "Testi", "the family name is split off a parent's name only when it is the candidate's own");
+    assert.equal(await ap.getByLabel(/Mother's given name/).inputValue(), "Drita Kola", "otherwise the whole text stays for the person to split");
+    assert.equal(await ap.getByLabel(/Date of birth/).inputValue(), "03/02/2001");
+
+    const typedBox = ap.getByRole("region", { name: "What you know" });
+    await typedBox.getByLabel("E-mail").fill("not an email");
+    await typedBox.getByText("This is not a valid e-mail address.").waitFor();
+    assert.equal(await ap.getByTestId("assistant-create").isDisabled(), true, "a bad e-mail address blocks creating");
+    await typedBox.getByLabel("E-mail").fill("elira.testi@example.com");
+    await typedBox.getByLabel("Phone number").fill("+355 68 445 1527");
+    await typedBox.getByLabel("The same number is on WhatsApp").check();
+    await typedBox.getByLabel("Profession").fill("Tailor");
+    await typedBox.getByLabel("Destination").selectOption({ label: "Albania" });
+    assert.match((await row("Profession").textContent()) ?? "", /Tailor.*typed by you/, "what is typed is marked as typed");
+    assert.equal(await ap.getByLabel("Profession", { exact: true }).last().inputValue(), "Tailor", "and fills the draft");
+    const aContacts = ap.getByTestId("assistant-contacts");
+    await aContacts.getByText("elira.testi@example.com").waitFor();
+    await aContacts.getByText("+355684451527").first().waitFor();
+    assert.equal(await aContacts.getByText("+355684451527").count(), 2, "the phone number is added as a phone and as WhatsApp");
+    assert.match((await ap.getByTestId("assistant-passport").textContent()) ?? "", /ending 4567/, "the passport record is offered, masked");
+    await alice.screenshot({ path: `${shotDir}/17a-assistant.png` });
+    await a11y(alice, "assistant panel with a draft (EN)");
+
+    // reading created nothing (the API tests prove it); the file is made only by this press
+    await ap.getByTestId("assistant-create").click();
+    const aDone = ap.getByText("The candidate file was created.");
+    await aDone.waitFor({ timeout: 60_000 });
+    assert.ok(await aDone.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), "the result of pressing Create is scrolled into view, not left below the fold");
+    const aSteps = ap.getByTestId("assistant-steps");
+    const stepRow = (label: string) => aSteps.locator("li").filter({ hasText: label });
+    for (const label of ["Candidate file", "Photo: me.jpg", "Document: birth-certificate.png", "Contact: elira.testi@example.com", "Contact: +355684451527 (WhatsApp)", "Passport record"]) {
+      assert.match((await stepRow(label).first().textContent()) ?? "", /Done/, `${label}: done`);
+    }
+    assert.match((await stepRow("passport-page.png").textContent()) ?? "", /Not stored.*must be a scanned PDF/, "the passport picture was read but honestly not stored");
+    await alice.screenshot({ path: `${shotDir}/17b-assistant-created.png` });
+    await ap.getByTestId("assistant-open-candidate").click();
+    await alice.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
+    await alice.getByRole("heading", { name: /Elira Testi/ }).first().waitFor();
+    await alice.getByText("elira.testi@example.com").first().waitFor();
+    await alice.getByTestId("documents-panel").getByText("birth-certificate.png").first().waitFor();
+    assert.equal(await alice.getByText("No photo yet").count(), 0, "the photo was stored");
+    assert.equal(await alice.getByLabel("Profession", { exact: true }).inputValue(), "Tailor");
+    await alice.getByTestId("iform-panel").waitFor(); // destination Albania: the I-Form is offered
+    ok("the assistant reads a passport picture, a certificate and a photo on this computer into a checked draft, marks every value as typed / checked / please-check, refuses to store a passport picture, says videos are not supported, and creates the candidate with photo, document, contacts and passport record only when asked");
+
+    // the same panel in Arabic, right to left, and focus returning to the button
+    const asArCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const asAr = await asArCtx.newPage();
+    await signIn(asAr, seed.users.alice.email);
+    await asAr.waitForURL(`${BASE}/`);
+    await asAr.getByRole("button", { name: "العربية" }).click();
+    await asAr.getByTestId("assistant-launcher").click();
+    const apAr = asAr.getByRole("dialog", { name: "مساعد المترشحين" });
+    await apAr.waitFor();
+    assert.equal(await asAr.locator("html").getAttribute("dir"), "rtl");
+    assert.match((await apAr.textContent()) ?? "", /لا يُرسَل شيء إلى أي خدمة ذكاء اصطناعي خارجية/);
+    await asAr.screenshot({ path: `${shotDir}/17c-assistant-ar.png` });
+    await a11y(asAr, "assistant panel (AR, RTL)");
+    await asAr.keyboard.press("Escape");
+    await apAr.waitFor({ state: "detached" });
+    assert.equal(await asAr.evaluate(() => document.activeElement?.getAttribute("data-testid")), "assistant-launcher", "closing returns the focus to the button");
+    await asArCtx.close();
+    ok("the assistant panel works right to left in Arabic and closes with Escape, returning the focus");
+
+    // on a phone the panel fills the screen and nothing scrolls sideways
+    const asMobCtx = await browser.newContext({ viewport: { width: 375, height: 700 } });
+    const asMob = await asMobCtx.newPage();
+    await signIn(asMob, seed.users.alice.email);
+    await asMob.waitForURL(`${BASE}/`);
+    await asMob.getByTestId("assistant-launcher").click();
+    await asMob.getByRole("dialog", { name: "Candidate assistant" }).waitFor();
+    assert.ok(await asMob.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scroll on a phone");
+    assert.ok((await asMob.getByTestId("assistant-panel").evaluate((el) => el.getBoundingClientRect().width)) >= 370, "the panel fills the phone screen");
+    await asMob.screenshot({ path: `${shotDir}/17d-assistant-mobile.png` });
+    await asMobCtx.close();
+    ok("the assistant panel fits a phone screen");
+  }
 
   await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);

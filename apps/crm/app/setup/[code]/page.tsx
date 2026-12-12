@@ -38,7 +38,7 @@ export default function SetupAccountPage({ params }: { params: Promise<{ code: s
     <main id="main" className="grid min-h-dvh place-items-center p-6">
       <Card className="w-full max-w-md p-6 sm:p-8">
         <div className="mb-6 flex items-center justify-between">
-          <BrandMark className="text-navy-900" label={t.appName} />
+          <BrandMark label={t.appName} />
           <button type="button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="min-h-11 rounded px-3 text-sm font-medium text-navy-900 hover:bg-brand-50">{t.common.language}</button>
         </div>
         <h1 className="text-2xl font-semibold text-navy-900">{t.tm.setupTitle}</h1>

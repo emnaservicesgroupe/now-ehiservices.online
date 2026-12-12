@@ -26,6 +26,8 @@
     "local:stop": "tsx scripts/local.ts stop",
     "local:status": "tsx scripts/local.ts status",
     "local:reset": "tsx scripts/local.ts reset",
+    "local:login": "tsx scripts/local.ts login",
+    "local:owner-password": "tsx scripts/local.ts owner-password",
     "local:mcp": "tsx scripts/local.ts mcp"
   },
   "devDependencies": {
