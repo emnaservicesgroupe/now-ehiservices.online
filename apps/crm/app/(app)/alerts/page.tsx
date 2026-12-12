@@ -129,7 +129,7 @@ export default function AlertsPage() {
           <option value="">{t.alerts.allKinds}</option>{Object.entries(t.alerts.kinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></div>
         <div className="w-56"><Field label={t.alerts.filterPriority} htmlFor="alert-priority"><Select id="alert-priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
           <option value="">{t.alerts.allPriorities}</option>{Object.entries(t.alerts.priority).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></div>
-        <div className="flex flex-wrap gap-2" aria-label={t.alerts.filterPriority}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t.alerts.count.replace("{n}", String(counts.high + counts.medium + counts.low))}>
           {(["high", "medium", "low"] as const).map((p) => <StatusChip key={p} tone={TONE[p]}>{t.alerts.priority[p]}: {counts[p]}</StatusChip>)}
         </div>
         {snoozedCount > 0 && <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} className="size-4" />{f(t.alerts.showHidden, { n: snoozedCount })}</label>}

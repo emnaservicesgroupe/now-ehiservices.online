@@ -37,7 +37,7 @@ export function FinanceBlock() {
       <div><h2 className="text-base font-semibold text-navy-900">{f.title}</h2><p className="text-xs text-slate-600">{f.hint}</p></div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
-          <Link key={c.id} href={c.href} className="block" data-testid={`fin-${c.id}`} aria-label={`${c.label}. ${f.open}`}>
+          <Link key={c.id} href={c.href} className="block" data-testid={`fin-${c.id}`}>
             <Card className="h-full p-4 transition hover:border-gold-500">
               <p className="text-sm text-slate-600">{c.label}</p>
               {c.money === undefined ? <Skeleton className="mt-2 h-6 w-24" /> : c.money.length === 0 ? <p className="mt-1 text-lg font-semibold text-slate-500">{f.none}</p> : (

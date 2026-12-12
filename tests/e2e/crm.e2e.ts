@@ -2076,9 +2076,81 @@ try {
   assert.equal(await arD.locator("html").getAttribute("dir"), "rtl");
   await arD.screenshot({ path: `${shotDir}/75-dashboard-ar.png`, fullPage: true });
   await a11y(arD, "dashboard (AR)");
-  await arDCtx.close();
   ok("the dashboard greets in Arabic, right to left, with the clocks and numbers");
 
+  // ------------------------------------------------------------------ alerts, the assistant and the money block
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("finance-block").waitFor();
+  const owed = owner.getByTestId("fin-owedToUs");
+  await owed.click();
+  await owner.waitForURL(/\/finance\?tab=documents&side=receivable&status=unpaid$/);
+  await owner.waitForFunction(() => document.querySelector<HTMLSelectElement>('select[id$="-side"]')?.value === "receivable");
+  await owner.waitForFunction(() => [...document.querySelectorAll<HTMLSelectElement>("select")].some((x) => x.value === "unpaid"));
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("fin-collectedToday").click();
+  await owner.waitForURL(/\/finance\?tab=payments&side=receivable&direction=received&period=today$/);
+  await owner.getByRole("button", { name: "Payments" }).waitFor();
+  assert.equal(await owner.getByRole("button", { name: "Payments" }).getAttribute("aria-pressed"), "true");
+  await owner.goto(`${BASE}/`);
+  await owner.getByTestId("finance-block").waitFor();
+  await a11y(owner, "dashboard with the money block");
+  const bobMoneyCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bobMoney = await bobMoneyCtx.newPage();
+  await signIn(bobMoney, seed.users.bob.email);                            // Bob has no accounting access in this set-up
+  await bobMoney.waitForURL(`${BASE}/`);
+  await bobMoney.getByTestId("greeting").waitFor();
+  await bobMoney.getByTestId("ops-counter").first().waitFor();
+  assert.equal(await bobMoney.getByTestId("finance-block").count(), 0);   // no accounting permission: not even an empty block
+  await bobMoneyCtx.close();
+  ok("the money block shows one line per currency and each card opens the list it counts; a person without accounting access sees no block");
+
+  await owner.getByRole("link", { name: "Alerts" }).first().click();
+  await owner.waitForURL(`${BASE}/alerts`);
+  await owner.getByRole("heading", { name: "Alerts and assistant" }).waitFor();
+  await owner.getByTestId("alert-row").first().waitFor();
+  // Which alerts exist depends on the data of the run; whichever the first one is, the screen must show it in a sentence and filter by it.
+  const known = ["passport_expired", "passport_expiring", "application_stalled", "documents_missing", "payment_overdue", "interview_soon"];
+  const kinds = await owner.locator('[data-testid="alert-row"]').evaluateAll((rows) => rows.map((r) => r.getAttribute("data-kind")));
+  assert.ok(kinds.length >= 1 && kinds.every((k) => known.includes(k ?? "")), `alert kinds: ${kinds.join(",")}`);
+  const firstKind = kinds[0]!;
+  const firstPriority = (await owner.getByTestId("alert-row").first().getAttribute("data-priority"))!;
+  assert.match(await owner.getByTestId("alert-row").first().innerText(), /\w+ .*\w/);   // a readable sentence, not raw codes
+  assert.doesNotMatch(await owner.getByTestId("alert-list").innerText(), /\{[a-zA-Z]+\}|passport_expir|application_stalled/);   // no unfilled placeholder, no raw kind code
+  await owner.screenshot({ path: `${shotDir}/76-alerts.png`, fullPage: true });
+  await a11y(owner, "alerts");
+  await owner.getByLabel("Type", { exact: true }).selectOption(firstKind);
+  await owner.waitForFunction((k) => document.querySelectorAll('[data-testid="alert-row"]').length > 0 && [...document.querySelectorAll('[data-testid="alert-row"]')].every((r) => r.getAttribute("data-kind") === k), firstKind);
+  await owner.getByLabel("Priority", { exact: true }).selectOption(firstPriority);
+  await owner.waitForFunction((pr) => [...document.querySelectorAll('[data-testid="alert-row"]')].every((r) => r.getAttribute("data-priority") === pr), firstPriority);
+  await owner.getByLabel("Priority", { exact: true }).selectOption("");
+  await owner.getByLabel("Type", { exact: true }).selectOption("");
+  await owner.waitForFunction((n) => document.querySelectorAll('[data-testid="alert-row"]').length === n, kinds.length);
+  const rowsBefore = await owner.getByTestId("alert-row").count();
+  await owner.getByTestId("alert-row").first().getByRole("button", { name: "Hide for 7 days" }).click();
+  await owner.waitForFunction((n) => document.querySelectorAll('[data-testid="alert-row"]').length === n - 1, rowsBefore);
+  await owner.getByLabel(/Show hidden alerts \(1\)/).check();
+  await owner.waitForFunction((n) => document.querySelectorAll('[data-testid="alert-row"]').length === n, rowsBefore);
+  await owner.getByTestId("alert-list").getByText("Hidden", { exact: true }).waitFor();
+  ok("alerts read as sentences, filter by type and priority, can be hidden for a week, and come back when hidden ones are shown");
+
+  await owner.getByLabel("Ask the assistant").fill("Which passports are expiring?");
+  await owner.getByRole("button", { name: "Ask", exact: true }).click();
+  await owner.getByTestId("ask-answer").waitFor();
+  assert.match(await owner.getByTestId("ask-answer").innerText(), /Answer from: alerts/);
+  await owner.getByLabel("Ask the assistant").fill("what is the weather");
+  await owner.getByRole("button", { name: "Ask", exact: true }).click();
+  await owner.getByText("I could not match that question to a report.").waitFor();
+  assert.equal(await owner.getByTestId("ask-answer").count(), 0);
+  ok("the assistant answers from the same records as the alerts, and says so when it cannot match a question");
+
+  await arD.goto(`${BASE}/alerts`);
+  await arD.getByRole("heading", { name: "التنبيهات والمساعد" }).waitFor();
+  assert.equal(await arD.locator("html").getAttribute("dir"), "rtl");
+  await arD.screenshot({ path: `${shotDir}/77-alerts-ar.png`, fullPage: true });
+  await a11y(arD, "alerts (AR)");
+  ok("the alerts screen reads right to left in Arabic");
+
+  await arDCtx.close();
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);
