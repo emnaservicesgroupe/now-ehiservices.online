@@ -7,7 +7,7 @@
 - PostgreSQL 16 أو أحدث (على macOS: `brew install postgresql@16`).
 - **لقراءة صور الجوازات والوثائق (OCR):** `brew install tesseract tesseract-lang poppler` (على Linux: `sudo apt install tesseract-ocr tesseract-ocr-ara poppler-utils`). بدونها يعمل كل شيء عدا زر «اقرأ الملف» الذي يُظهر رسالة تطلب التثبيت. القراءة تتم على جهازك ولا يخرج منها شيء.
 
-## التشغيل (أربعة أوامر)
+## التشغيل (بالترتيب)
 ```bash
 pnpm install
 pnpm build:apps
@@ -22,6 +22,9 @@ pnpm local:start     # يشغّل الـAPI والـCRM والموقع
 - **API:** http://127.0.0.1:4000
 
 ## حساب Super Admin
+- **لعرض بيانات الدخول في الطرفية:** `pnpm local:login` (تطبع المالك والموظفَين التجريبيين). الملفات نفسها في `.local-only/` وهو مجلد مخفي في Finder.
+- **«Email or password is incorrect» وأنت متأكد من كلمة المرور؟** بعد 5 محاولات خاطئة يُقفَل الدخول مؤقتًا (نحو 15 دقيقة) **وتبقى الرسالة نفسها حتى لو كانت كلمة المرور الصحيحة**؛ هكذا صُمِّم النظام كي لا يكشف وجود الحساب. حلّ فوري: `pnpm local:owner-password` يضع كلمة مرور جديدة ويلغي القفل ويطبعها لك (وإن ضاع جهاز المصادقة فاكتب `pnpm local:owner-password --reset-mfa` لتعيد إعداده عند الدخول التالي).
+- **تأكد من البريد:** بريد المالك المحلي هو `owner@globebridge.local`. البريد `owner@demo.test` يخص مجموعة الاختبار المؤقتة فقط وليس له كلمة مرور ثابتة. إن ملأ Safari الحقلين باللون الأصفر فامسحهما واكتب يدويًا.
 - التفاصيل في `.local-only/OWNER_LOGIN.txt` (بريد `owner@globebridge.local` وكلمة مرور قوية عشوائية).
 - أول دخول: النظام **يفرض التحقق بخطوتين**. امسح رمز QR بتطبيق مصادقة (Google Authenticator أو 1Password أو Authy).
 - لتغيير كلمة المرور بعد الدخول: من إعدادات الحساب داخل CRM.
@@ -49,6 +52,8 @@ pnpm local:reset --yes   # يحذف قاعدة gb_local المحلية وملف�
 
 ## إن لم يعمل شيء
 - السجلات في `.local-only/logs/` (`api.log` و`crm.log` و`web.log` و`postgres.log`).
+- **تظهر لك نسخة قديمة (الشعار القديم أو بريد غريب)؟** غالبًا برنامج آخر، مثل نسخة قديمة أو بقايا `pnpm e2e`، يحتل المنفذ 3000 أو 4000 فيجيب بدلًا من هذه النسخة. الأمر `pnpm local:start` صار يرفض البدء ويسمّي المنفذ المشغول، و`pnpm local:status` يكتب «PORT USED BY ANOTHER PROGRAM». ابحث عنه بـ`lsof -nP -iTCP:3000 -iTCP:3001 -iTCP:4000 -sTCP:LISTEN` ثم `kill <PID>`.
+- **تأكد أنك على آخر نسخة:** `git checkout claude/pensive-cori-ftdm86 && git pull && pnpm install && pnpm build:apps`، ثم `pnpm local:stop` و`pnpm local:start`.
 - المنفذ مشغول؟ أوقف الخدمات بـ`pnpm local:stop` أو أغلق ما يستخدم 3000/3001/4000/54329.
 - «PostgreSQL was not found»: ثبّته أولًا، أو وجّه `LOCAL_ADMIN_URL` إلى PostgreSQL محلي لديك (مستخدم superuser).
 
