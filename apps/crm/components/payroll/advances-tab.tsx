@@ -8,6 +8,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { money } from "@/lib/prices";
 import { thisMonth, tiranaToday } from "@/lib/spending";
 import { CURRENCIES, type Advance } from "@/lib/payroll";
+import { DateInput } from "@/components/date-input";
 
 type Opt = { id: string; name: string };
 
@@ -77,7 +78,7 @@ export function AdvancesTab({ entityId, isOwner }: { entityId: string; isOwner: 
             <Field label={t.pay.person} htmlFor={`${uid}-u`}><Select id={`${uid}-u`} value={form.userId} onChange={(e) => setForm(patch({ userId: e.target.value }))}>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
             <Field label={t.pay.adAmount} htmlFor={`${uid}-a`} error={errors["amount"]}><Input id={`${uid}-a`} dir="ltr" inputMode="decimal" value={form.amount} onChange={(e) => setForm(patch({ amount: e.target.value }))} /></Field>
             <Field label={t.pay.currency} htmlFor={`${uid}-c`}><Select id={`${uid}-c`} value={form.currency} onChange={(e) => setForm(patch({ currency: e.target.value }))}>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select></Field>
-            <Field label={t.pay.adGivenOn} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={form.givenOn} onChange={(e) => setForm(patch({ givenOn: e.target.value }))} /></Field>
+            <Field label={t.pay.adGivenOn} htmlFor={`${uid}-d`}><DateInput id={`${uid}-d`} value={form.givenOn} onChange={(e) => setForm(patch({ givenOn: e.target.value }))} /></Field>
             <Field label={t.pay.adReason} htmlFor={`${uid}-r`} error={errors["reason"]}><Input id={`${uid}-r`} value={form.reason} maxLength={300} onChange={(e) => setForm(patch({ reason: e.target.value }))} /></Field>
             <div className="flex items-end"><Button type="submit" loading={busy} disabled={!form.userId || !form.amount.trim() || form.reason.trim().length < 3}>{t.pay.adGive}</Button></div>
           </form>
@@ -118,7 +119,7 @@ export function AdvancesTab({ entityId, isOwner }: { entityId: string; isOwner: 
                           <option value="payroll">{t.pay.adMethods.payroll}</option><option value="cash">{t.pay.adMethods.cash}</option>
                         </Select>
                       </Field>
-                      {rep.method === "payroll" && <Field label={t.pay.month} htmlFor={`${uid}-rp-${a.id}`}><Input id={`${uid}-rp-${a.id}`} type="month" value={rep.payrollMonth} onChange={(e) => setRep(patch({ payrollMonth: e.target.value || thisMonth() }))} /></Field>}
+                      {rep.method === "payroll" && <Field label={t.pay.month} htmlFor={`${uid}-rp-${a.id}`}><DateInput id={`${uid}-rp-${a.id}`} mode="month" value={rep.payrollMonth} onChange={(e) => setRep(patch({ payrollMonth: e.target.value || thisMonth() }))} /></Field>}
                       <div className="flex items-end gap-2">
                         <Button loading={busy} disabled={!rep.amount.trim()} onClick={() => void repay(a)}>{t.pay.adRepayBtn}</Button>
                         <Button variant="ghost" onClick={() => setOpen(null)}>{t.pay.cancel}</Button>

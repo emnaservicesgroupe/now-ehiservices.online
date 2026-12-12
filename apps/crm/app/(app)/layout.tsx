@@ -66,31 +66,31 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/alerts", label: t.nav.alerts, icon: BellRing, group: t.nav.groupOverview, show: true },
     { href: "/chat", label: t.nav.chat, icon: MessageSquare, group: t.nav.groupOverview, show: can("chat:use") },
     { href: "/candidates", label: t.nav.candidates, icon: Users, group: t.nav.groupRecruitment, show: can("candidate:view") },
-    { href: "/employers", label: t.nav.employers, icon: Building2, group: t.nav.groupRecruitment, show: can("employer:view") },
-    { href: "/jobs", label: t.nav.jobs, icon: Briefcase, group: t.nav.groupRecruitment, show: can("job:view") },
-    { href: "/requests", label: t.nav.requests, icon: Handshake, group: t.nav.groupRecruitment, show: can("employer_request:view") },
-    { href: "/agencies", label: t.nav.agencies, icon: Network, group: t.nav.groupRecruitment, show: can("agency:view") },
     { href: "/missing-documents", label: t.nav.missingDocs, icon: FileWarning, group: t.nav.groupRecruitment, show: can("candidate:view") },
     { href: "/shares", label: t.nav.shares, icon: Share2, group: t.nav.groupRecruitment, show: can("candidate:share") },
-    { href: "/services", label: t.nav.services, icon: BadgeEuro, group: t.nav.groupRecruitment, show: me.isOwner || can("candidate:view") },
-    { href: "/recruiters", label: t.nav.recruiters, icon: UserPlus, group: t.nav.groupRecruitment, show: me.isOwner || can("recruiter:view") },
-    { href: "/prices", label: t.nav.prices, icon: Tags, group: t.nav.groupRecruitment, show: me.isOwner || can("price:view_sale") || can("price:view_cost") },
-    { href: "/ledger", label: t.nav.ledger, icon: BookOpen, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:view") },
-    { href: "/finance", label: t.nav.finance, icon: Receipt, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:view") },
-    { href: "/spending", label: t.nav.spending, icon: Wallet, group: t.nav.groupRecruitment, show: me.isOwner || can("ledger:create") || can("ledger:view") },
-    { href: "/salaries", label: t.nav.salaries, icon: HandCoins, group: t.nav.groupRecruitment, show: me.isOwner || can("salary:view") },
-    // Everyone on staff reads their own commissions and advances here; the owner and salary:view also get payroll, rules and reports.
-    { href: "/company", label: t.nav.company, icon: Landmark, group: t.nav.groupOverview, show: me.isOwner },
-    { href: "/payroll", label: t.nav.payroll, icon: BadgePercent, group: t.nav.groupRecruitment, show: agency === null },
-    { href: "/reports", label: t.nav.reports, icon: BarChart3, group: t.nav.groupRecruitment, show: me.isOwner || can("report:view") },
     { href: "/inquiries", label: t.nav.inquiries, icon: Inbox, group: t.nav.groupRecruitment, show: can("inquiry:view") },
     { href: "/duplicates", label: t.nav.duplicates, icon: CopyCheck, group: t.nav.groupRecruitment, show: can("duplicate:review") },
-    { href: "/team", label: t.nav.team, icon: KeyRound, group: t.nav.groupOverview, show: me.isOwner },
+    { href: "/employers", label: t.nav.employers, icon: Building2, group: t.nav.groupPartners, show: can("employer:view") },
+    { href: "/jobs", label: t.nav.jobs, icon: Briefcase, group: t.nav.groupPartners, show: can("job:view") },
+    { href: "/requests", label: t.nav.requests, icon: Handshake, group: t.nav.groupPartners, show: can("employer_request:view") },
+    { href: "/agencies", label: t.nav.agencies, icon: Network, group: t.nav.groupPartners, show: can("agency:view") },
+    { href: "/recruiters", label: t.nav.recruiters, icon: UserPlus, group: t.nav.groupPartners, show: me.isOwner || can("recruiter:view") },
+    { href: "/services", label: t.nav.services, icon: BadgeEuro, group: t.nav.groupFinance, show: me.isOwner || can("candidate:view") },
+    { href: "/prices", label: t.nav.prices, icon: Tags, group: t.nav.groupFinance, show: me.isOwner || can("price:view_sale") || can("price:view_cost") },
+    { href: "/finance", label: t.nav.finance, icon: Receipt, group: t.nav.groupFinance, show: me.isOwner || can("ledger:view") },
+    { href: "/ledger", label: t.nav.ledger, icon: BookOpen, group: t.nav.groupFinance, show: me.isOwner || can("ledger:view") },
+    { href: "/spending", label: t.nav.spending, icon: Wallet, group: t.nav.groupFinance, show: me.isOwner || can("ledger:create") || can("ledger:view") },
+    { href: "/salaries", label: t.nav.salaries, icon: HandCoins, group: t.nav.groupFinance, show: me.isOwner || can("salary:view") },
+    // Everyone on staff reads their own commissions and advances here; the owner and salary:view also get payroll, rules and reports.
+    { href: "/payroll", label: t.nav.payroll, icon: BadgePercent, group: t.nav.groupFinance, show: agency === null },
+    { href: "/reports", label: t.nav.reports, icon: BarChart3, group: t.nav.groupFinance, show: me.isOwner || can("report:view") },
+    { href: "/team", label: t.nav.team, icon: KeyRound, group: t.nav.groupAdmin, show: me.isOwner },
+    { href: "/company", label: t.nav.company, icon: Landmark, group: t.nav.groupAdmin, show: me.isOwner },
   ].filter((i) => i.show);
   const groups = [...new Set(items.map((i) => i.group))];
 
   const nav = (
-    <nav aria-label="Primary" className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+    <nav aria-label="Primary" className="gb-scroll flex-1 space-y-5 overflow-y-auto px-3 py-4">
       {groups.map((g) => (
         <div key={g}>
           <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-navy-100/70">{g}</p>
@@ -124,7 +124,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_1fr] print:!block">
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col bg-navy-900 lg:flex print:!hidden">
-        <div className="flex h-16 items-center px-5">{companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark className="text-white" label={t.appName} />}</div>
+        <div className="flex h-16 items-center px-5">{companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark label={t.appName} />}</div>
         {nav}
       </aside>
 
@@ -132,7 +132,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {open && <div className="fixed inset-0 z-40 bg-navy-950/60 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
       <aside id="drawer" inert={!open} className={cn("print:hidden fixed inset-y-0 start-0 z-50 flex w-72 flex-col bg-navy-900 transition-transform lg:hidden", open ? "translate-x-0" : "-translate-x-full rtl:translate-x-full")}>
         <div className="flex h-16 items-center justify-between px-5">
-          {companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark className="text-white" label={t.appName} />}
+          {companyLogo ? <span className="flex items-center gap-3"><span className="grid h-10 max-w-[6.5rem] place-items-center rounded bg-white px-2"><img src={companyLogo} alt={t.lo.company} className="max-h-8 max-w-full object-contain" data-testid="company-logo" /></span><span className="text-sm font-semibold text-white">{t.appName}</span></span> : <BrandMark label={t.appName} />}
           <button type="button" onClick={() => setOpen(false)} className="grid size-11 place-items-center rounded text-white hover:bg-white/10" aria-label={t.common.close}><X className="size-5" aria-hidden /></button>
         </div>
         {nav}

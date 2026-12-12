@@ -356,6 +356,48 @@ try {
   assert.equal(await panel.getByText("Father's name", { exact: true }).count(), 0);
   ok("setting the destination to Albania shows the I-Form and lists only what is still missing (the photo)");
 
+  // ---- the date field: typed day/month/year, an honest placeholder and a real calendar (the browser's own control looked pre-filled and typed in US order)
+  await alice.reload();
+  const dobField = alice.getByLabel("Date of birth");
+  await dobField.waitFor();
+  assert.equal(await dobField.inputValue(), "01/01/1990", "the saved birth date comes back as day/month/year");
+  await dobField.fill("");
+  assert.equal(await dobField.getAttribute("placeholder"), "DD/MM/YYYY", "an empty date box is really empty: the grey text is only a placeholder");
+  await dobField.pressSequentially("12051990");
+  assert.equal(await dobField.inputValue(), "12/05/1990", "typing digits adds the slashes");
+  await dobField.blur();
+  assert.equal(await dobField.getAttribute("aria-invalid"), null);
+  await dobField.fill("");
+  await dobField.pressSequentially("31022020");
+  await dobField.blur();
+  await alice.getByText("Enter a real date as DD/MM/YYYY").waitFor();
+  assert.equal(await dobField.getAttribute("aria-invalid"), "true");
+  await dobField.fill("");
+  await dobField.pressSequentially("01012099");
+  await dobField.blur();
+  await alice.getByText(/The date cannot be after/).waitFor();
+  await dobField.fill("١٢/٠٥/١٩٩٠");
+  assert.equal(await dobField.inputValue(), "12/05/1990", "Arabic digits are understood");
+  const dobCalendar = dobField.locator("xpath=..").getByRole("button", { name: "Open calendar" });
+  await dobCalendar.click();
+  const cal = alice.getByRole("dialog", { name: "Choose a date" });
+  await cal.waitFor();
+  await alice.screenshot({ path: `${shotDir}/16a-date-picker.png` });
+  await a11y(alice, "date picker open");
+  await cal.getByLabel("Year", { exact: true }).selectOption("1985");
+  await cal.getByLabel("Month", { exact: true }).selectOption({ label: "March" });
+  await cal.getByRole("button", { name: "14 March 1985" }).click();
+  await cal.waitFor({ state: "detached" });
+  assert.equal(await dobField.inputValue(), "14/03/1985", "picking a day from the calendar fills the box");
+  await dobCalendar.click();
+  await cal.waitFor();
+  await alice.keyboard.press("Escape");
+  await cal.waitFor({ state: "detached" });
+  await alice.reload();
+  await dobField.waitFor();
+  assert.equal(await dobField.inputValue(), "01/01/1990", "nothing was saved by trying the field out");
+  ok("date field: honest placeholder, digits get slashes, Arabic digits work, a non-existent or future date is explained, the calendar picks a day and closes with Escape");
+
   const b64 = await alice.evaluate(() => {
     const c = document.createElement("canvas"); c.width = 360; c.height = 470;
     const x = c.getContext("2d")!;
@@ -833,7 +875,7 @@ try {
   await alice.getByLabel(/^Passport number/).fill("BN7654321");
   // Issue 11/10/2026: the expiry is suggested as 11/10/2031 and flagged as a suggestion to check.
   await alice.getByLabel(/^Date of issue/).fill("2026-10-11");
-  assert.equal(await alice.getByLabel(/^Date of expiry/).inputValue(), "2031-10-11", "issue + 5 calendar years is suggested");
+  assert.equal(await alice.getByLabel(/^Date of expiry/).inputValue(), "11/10/2031", "issue + 5 calendar years is suggested");
   await pass.getByTestId("expiry-suggested").getByText("Please check it against the passport").waitFor();
   await pass.getByRole("button", { name: "Add", exact: true }).click();
   await pass.getByText("Previous passport").waitFor();
@@ -841,8 +883,8 @@ try {
   await pass.getByTestId("expiry-unconfirmed").waitFor();
   await pass.getByRole("button", { name: "Expiry matches passport" }).click();
   await pass.getByTestId("expiry-unconfirmed").waitFor({ state: "detached" });
-  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "2031-10-11"; i++) await alice.waitForTimeout(100);
-  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "2031-10-11", "the current passport's expiry is shown on the profile");
+  for (let i = 0; i < 50 && (await alice.getByLabel("Passport expiry date").inputValue()) !== "11/10/2031"; i++) await alice.waitForTimeout(100);
+  assert.equal(await alice.getByLabel("Passport expiry date").inputValue(), "11/10/2031", "the current passport's expiry is shown on the profile");
   ok("a renewal becomes the current passport; issue 11/10/2026 suggests expiry 11/10/2031, flagged until confirmed; the profile shows the saved expiry");
 
   const fam = alice.getByTestId("family");

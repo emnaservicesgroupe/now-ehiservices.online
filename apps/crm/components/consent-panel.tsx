@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage } from "@/lib/errors";
 import type { Employer } from "@/lib/applications";
+import { DateInput } from "@/components/date-input";
 
 type Method = "signed_form" | "recorded_call" | "written_message" | "in_person";
 interface Consent {
@@ -125,10 +126,10 @@ export function ConsentPanel({ candidateId, canEdit }: { candidateId: string; ca
               </Select>
             </Field>
             <Field label={x.givenOn} htmlFor={`${uid}-d`}>
-              <Input id={`${uid}-d`} type="date" max={todayIso()} value={f.givenOn} onChange={(e) => setF({ ...f, givenOn: e.target.value })} required data-testid="consent-date" />
+              <DateInput id={`${uid}-d`} max={todayIso()} value={f.givenOn} onChange={(e) => setF({ ...f, givenOn: e.target.value })} required data-testid="consent-date" />
             </Field>
             <Field label={x.expiresOn} htmlFor={`${uid}-x`}>
-              <Input id={`${uid}-x`} type="date" min={todayIso()} value={f.expiresOn} onChange={(e) => setF({ ...f, expiresOn: e.target.value })} />
+              <DateInput id={`${uid}-x`} min={todayIso()} value={f.expiresOn} onChange={(e) => setF({ ...f, expiresOn: e.target.value })} />
             </Field>
           </div>
           <fieldset className="space-y-1">

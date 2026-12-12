@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { ConfirmButton } from "@/components/confirm-button";
+import { DateInput } from "@/components/date-input";
 import {
   countryName, RELATIONS,
   addYears, age, passportCountries, passportTone, PASSPORT_SUGGESTED_YEARS,
@@ -225,10 +226,10 @@ function PassportsCard({ base, items, can, reload }: { base: string; items: Pass
               </Select>
             </Field>
             <Field label={t.det.issueDate} htmlFor="pp-issue" error={a.errors["issueDate"]}>
-              <Input id="pp-issue" type="date" value={form.issueDate} onChange={(e) => setIssue(e.target.value)} />
+              <DateInput id="pp-issue" value={form.issueDate} onChange={(e) => setIssue(e.target.value)} />
             </Field>
             <Field label={t.det.expiryDate} htmlFor="pp-expiry" hint={t.det.expiryHint} error={a.errors["expiryDate"]}>
-              <Input id="pp-expiry" type="date" required value={form.expiryDate}
+              <DateInput id="pp-expiry" required value={form.expiryDate}
                 onChange={(e) => setForm(patch({ expiryDate: e.target.value, expirySuggested: false, expiryChecked: false, recheck: false }))} />
             </Field>
             {form.expirySuggested && form.expiryDate && (
@@ -340,7 +341,7 @@ function FamilyCard({ base, items, canEdit, reload }: { base: string; items: Fam
               <Input id="fm-family" dir="auto" maxLength={120} value={form.familyName} onChange={(e) => setForm(patch({ familyName: e.target.value }))} />
             </Field>
             <Field label={t.det.dob} htmlFor="fm-dob" error={a.errors["dob"]}>
-              <Input id="fm-dob" type="date" value={form.dob} onChange={(e) => setForm(patch({ dob: e.target.value }))} />
+              <DateInput id="fm-dob" value={form.dob} onChange={(e) => setForm(patch({ dob: e.target.value }))} />
             </Field>
             <Field label={t.det.birthPlace} htmlFor="fm-place">
               <Input id="fm-place" dir="auto" maxLength={120} value={form.birthPlace} onChange={(e) => setForm(patch({ birthPlace: e.target.value }))} />

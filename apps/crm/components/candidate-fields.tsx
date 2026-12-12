@@ -2,6 +2,7 @@
 import { Field, Input, Select } from "@globe-bridge/ui";
 import { useI18n } from "@/lib/i18n-context";
 import type { Draft, Sex } from "@/lib/candidates";
+import { DateInput } from "@/components/date-input";
 
 export type { Draft };
 
@@ -34,7 +35,7 @@ export function CandidateFields({ value, onChange, errors, disabled }: { value: 
       <fieldset className="space-y-4 border-t border-slate-200 pt-4">
         <legend className="mb-1 text-sm font-semibold text-navy-900">{t.person.title}</legend>
         <Field label={t.person.dob} htmlFor="dateOfBirth" error={errors["dateOfBirth"]} hint={t.person.dobHint}>
-          <Input id="dateOfBirth" type="date" min="1900-01-01" max={today()} disabled={disabled} value={value.dateOfBirth} aria-invalid={Boolean(errors["dateOfBirth"])} onChange={set("dateOfBirth")} />
+          <DateInput id="dateOfBirth" min="1900-01-01" max={today()} disabled={disabled} value={value.dateOfBirth} aria-invalid={Boolean(errors["dateOfBirth"])} onChange={set("dateOfBirth")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           {text("fatherGivenNames", t.person.fatherGiven)}
@@ -53,7 +54,7 @@ export function CandidateFields({ value, onChange, errors, disabled }: { value: 
             </Select>
           </Field>
           <Field label={t.person.passportExpiry} htmlFor="passportExpiry" error={errors["passportExpiry"]} hint={t.person.passportExpiryHint}>
-            <Input id="passportExpiry" type="date" min="1950-01-01" max="2100-12-31" disabled={disabled} value={value.passportExpiry} aria-invalid={Boolean(errors["passportExpiry"])} onChange={set("passportExpiry")} />
+            <DateInput id="passportExpiry" min="1950-01-01" max="2100-12-31" disabled={disabled} value={value.passportExpiry} aria-invalid={Boolean(errors["passportExpiry"])} onChange={set("passportExpiry")} />
           </Field>
         </div>
         <Field label={t.person.destination} htmlFor="destinationCountry" error={errors["destinationCountry"]} hint={t.person.destinationHint}>

@@ -8,6 +8,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { money } from "@/lib/prices";
 import { thisMonth } from "@/lib/spending";
 import type { Commission, CommissionStatus, OrderOption, Rule } from "@/lib/payroll";
+import { DateInput } from "@/components/date-input";
 
 type Opt = { id: string; name: string };
 const TONE: Record<CommissionStatus, "warning" | "info" | "success" | "neutral"> = { pending: "warning", approved: "info", paid: "success", cancelled: "neutral" };
@@ -146,7 +147,7 @@ export function CommissionsTab({ entityId, isOwner }: { entityId: string; isOwne
                   </div>
                   {open?.id === c.id && open.kind === "approve" && (
                     <div className="flex flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-3">
-                      <Field label={t.pay.coPayrollMonth} htmlFor={`${uid}-pm-${c.id}`}><Input id={`${uid}-pm-${c.id}`} type="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
+                      <Field label={t.pay.coPayrollMonth} htmlFor={`${uid}-pm-${c.id}`}><DateInput id={`${uid}-pm-${c.id}`} mode="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
                       <Button loading={busy} onClick={() => void act(c, "approve")}>{t.pay.coConfirm}</Button>
                       <Button variant="ghost" onClick={() => setOpen(null)}>{t.pay.cancel}</Button>
                     </div>

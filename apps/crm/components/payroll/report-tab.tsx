@@ -7,6 +7,7 @@ import { errorMessage } from "@/lib/errors";
 import { money } from "@/lib/prices";
 import { thisMonth, tiranaToday } from "@/lib/spending";
 import type { PeopleReport } from "@/lib/payroll";
+import { DateInput } from "@/components/date-input";
 
 // Per person and per department: sale value, money collected, commissions and what is left of the collected money after them.
 // It is not a profit: supplier costs are not held on requests. Currencies are never added together.
@@ -45,8 +46,8 @@ export function ReportTab({ entityId }: { entityId: string }) {
       {error && <Alert tone="danger">{error}</Alert>}
       <Card>
         <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
-          <Field label={t.pay.rpFrom} htmlFor={`${uid}-f`}><Input id={`${uid}-f`} type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-          <Field label={t.pay.rpTo} htmlFor={`${uid}-t`}><Input id={`${uid}-t`} type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label={t.pay.rpFrom} htmlFor={`${uid}-f`}><DateInput id={`${uid}-f`} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label={t.pay.rpTo} htmlFor={`${uid}-t`}><DateInput id={`${uid}-t`} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
         </div>
         <p className="px-4 pt-3 text-sm text-slate-600" data-testid="report-note">{t.pay.rpNote}</p>
         {data === null ? <div className="space-y-3 p-4" role="status" aria-label={t.common.loading}>{[0, 1].map((i) => <Skeleton key={i} className="h-10" />)}</div>

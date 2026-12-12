@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n-context";
 import { errorMessage, fieldErrors } from "@/lib/errors";
 import { money } from "@/lib/prices";
 import { thisMonth, type SalarySheet } from "@/lib/spending";
+import { DateInput } from "@/components/date-input";
 
 // Staff salaries (item 6). The owner sets each person's monthly salary; the sheet shows, per month, what is
 // due, what was paid (confirmed salary spending) and what is waiting. Paying is a salary spending line.
@@ -60,7 +61,7 @@ export default function SalariesPage() {
             <Field label={t.sa.person} htmlFor={`${uid}-u`}><Select id={`${uid}-u`} value={form.userId} onChange={(e) => setForm(patch({ userId: e.target.value }))}>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
             <Field label={t.sa.monthly} htmlFor={`${uid}-a`} error={errors["monthlyAmount"]}><Input id={`${uid}-a`} dir="ltr" inputMode="decimal" value={form.monthlyAmount} onChange={(e) => setForm(patch({ monthlyAmount: e.target.value }))} /></Field>
             <Field label={t.sp.currency} htmlFor={`${uid}-c`} error={errors["currency"]}><Input id={`${uid}-c`} dir="ltr" maxLength={3} value={form.currency} onChange={(e) => setForm(patch({ currency: e.target.value }))} /></Field>
-            <Field label={t.sa.from} htmlFor={`${uid}-f`}><Input id={`${uid}-f`} type="month" value={form.validFrom} onChange={(e) => setForm(patch({ validFrom: e.target.value }))} /></Field>
+            <Field label={t.sa.from} htmlFor={`${uid}-f`}><DateInput id={`${uid}-f`} mode="month" value={form.validFrom} onChange={(e) => setForm(patch({ validFrom: e.target.value }))} /></Field>
             <div className="flex items-end"><Button type="submit" loading={busy} disabled={!form.userId || !form.monthlyAmount.trim()}>{t.sa.save}</Button></div>
           </form>
         </Card>
@@ -68,7 +69,7 @@ export default function SalariesPage() {
 
       <Card>
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 p-4">
-          <Field label={t.sp.month} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} type="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
+          <Field label={t.sp.month} htmlFor={`${uid}-m`}><DateInput id={`${uid}-m`} mode="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
           {isOwner && <Link href="/spending" className="text-sm font-medium text-navy-700 underline">{t.sa.payHint}</Link>}
         </div>
         {sheet === null ? <div className="space-y-3 p-4" role="status" aria-label={t.common.loading}>{[0, 1].map((i) => <Skeleton key={i} className="h-10" />)}</div>

@@ -93,6 +93,9 @@ importers:
 
   apps/crm:
     dependencies:
+      '@globe-bridge/normalize':
+        specifier: workspace:*
+        version: link:../../packages/normalize
       '@globe-bridge/ui':
         specifier: workspace:*
         version: link:../../packages/ui

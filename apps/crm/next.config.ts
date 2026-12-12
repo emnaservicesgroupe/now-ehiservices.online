@@ -5,7 +5,7 @@ const API_URL = process.env.API_URL ?? "http://127.0.0.1:4000";
 const isProd = process.env.NODE_ENV === "production";
 
 const config: NextConfig = {
-  transpilePackages: ["@globe-bridge/ui"],
+  transpilePackages: ["@globe-bridge/ui", "@globe-bridge/normalize"],
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."), // monorepo root: makes the standalone layout deterministic
   poweredByHeader: false,
   ...(process.env.BUILD_STANDALONE ? { output: "standalone" as const } : {}), // Docker image build only

@@ -12,6 +12,7 @@ import { newKey, type Employer } from "@/lib/applications";
 import type { Agency } from "@/lib/agencies";
 import { day, money } from "@/lib/prices";
 import { cents, fromCents, type LedgerAccount } from "@/lib/ledger";
+import { DateInput } from "@/components/date-input";
 import {
   settles, sideOf, type DocKind, type DocStatus, type FinanceDocument, type FinanceSettings, type Party, type PartyKind, type Payment,
   type PaymentStatus, type Supplier,
@@ -294,8 +295,8 @@ function DocForm({ entityId, draft, setDraft, parties, accounts, onDone, onCance
             </Select>
           </Field>
           <Field label={t.lg.currency} htmlFor={`${uid}-c`}><Input id={`${uid}-c`} dir="ltr" maxLength={3} value={draft.currency} disabled={!!draft.creditFor} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} required /></Field>
-          <Field label={t.lg.date} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={draft.docDate} onChange={(e) => setDraft({ ...draft, docDate: e.target.value })} required /></Field>
-          <Field label={t.fi.dueDate} htmlFor={`${uid}-due`}><Input id={`${uid}-due`} type="date" value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} /></Field>
+          <Field label={t.lg.date} htmlFor={`${uid}-d`}><DateInput id={`${uid}-d`} value={draft.docDate} onChange={(e) => setDraft({ ...draft, docDate: e.target.value })} required /></Field>
+          <Field label={t.fi.dueDate} htmlFor={`${uid}-due`}><DateInput id={`${uid}-due`} value={draft.dueDate} onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })} /></Field>
           <Field label={t.fi.memo} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} value={draft.memo} onChange={(e) => setDraft({ ...draft, memo: e.target.value })} maxLength={500} required /></Field>
           {!sales && <Field label={t.fi.externalRef} htmlFor={`${uid}-x`}><Input id={`${uid}-x`} dir="auto" value={draft.externalRef} onChange={(e) => setDraft({ ...draft, externalRef: e.target.value })} maxLength={120} /></Field>}
         </div>
@@ -361,7 +362,7 @@ function PaymentForm({ entityId, parties, cashAccounts, onDone, onCancel }: { en
           </Field>
           <Field label={t.lg.amount} htmlFor={`${uid}-a`}><Input id={`${uid}-a`} dir="ltr" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required /></Field>
           <Field label={t.lg.currency} htmlFor={`${uid}-c`}><Input id={`${uid}-c`} dir="ltr" maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} required /></Field>
-          <Field label={t.lg.date} htmlFor={`${uid}-d`}><Input id={`${uid}-d`} type="date" value={f.payDate} onChange={(e) => setF({ ...f, payDate: e.target.value })} required /></Field>
+          <Field label={t.lg.date} htmlFor={`${uid}-d`}><DateInput id={`${uid}-d`} value={f.payDate} onChange={(e) => setF({ ...f, payDate: e.target.value })} required /></Field>
           <Field label={t.fi.cashAccount} htmlFor={`${uid}-b`}>
             <Select id={`${uid}-b`} value={f.cashAccountId} onChange={(e) => setF({ ...f, cashAccountId: e.target.value })} required>
               {cashAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}

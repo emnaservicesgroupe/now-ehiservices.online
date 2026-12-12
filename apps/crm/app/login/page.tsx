@@ -40,7 +40,7 @@ export default function LoginPage() {
   return (
     <main id="main" className="grid min-h-dvh lg:grid-cols-2">
       <section className="relative hidden overflow-hidden bg-navy-900 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <BrandMark className="text-lg text-white" label={t.appName} />
+        <BrandMark size="lg" className="self-start" label={t.appName} />
         <div>
           <ShieldCheck className="mb-4 size-10 text-gold-500" aria-hidden />
           <p className="max-w-md text-3xl font-semibold leading-snug">{t.login.subtitle}</p>
@@ -52,7 +52,7 @@ export default function LoginPage() {
       <section className="flex items-center justify-center p-6">
         <Card className="w-full max-w-md p-6 sm:p-8">
           <div className="mb-6 flex items-center justify-between">
-            <BrandMark className="text-navy-900 lg:hidden" label={t.appName} />
+            <BrandMark className="lg:hidden" label={t.appName} />
             <button type="button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="ms-auto min-h-11 rounded px-3 text-sm font-medium text-navy-900 hover:bg-brand-50">
               {t.common.language}
             </button>

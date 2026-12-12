@@ -11,6 +11,7 @@ import { errorMessage, fieldErrors } from "@/lib/errors";
 import { newKey, type Employer, type Job } from "@/lib/applications";
 import type { Agency } from "@/lib/agencies";
 import { day, money, type PriceRule } from "@/lib/prices";
+import { DateInput } from "@/components/date-input";
 
 type Entity = { id: string; name: string };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -181,8 +182,8 @@ export default function PricesPage() {
                 <Field label={t.pr.profession} htmlFor={`${uid}-pr`} error={errors["profession"]}><Input id={`${uid}-pr`} value={form.profession} onChange={set("profession")} maxLength={120} /></Field>
               </>
             )}
-            <Field label={t.pr.validFrom} htmlFor={`${uid}-f`} error={errors["validFrom"]}><Input id={`${uid}-f`} type="date" value={form.validFrom || today()} onChange={set("validFrom")} /></Field>
-            <Field label={t.pr.validTo} htmlFor={`${uid}-t`} error={errors["validTo"]}><Input id={`${uid}-t`} type="date" value={form.validTo} onChange={set("validTo")} /></Field>
+            <Field label={t.pr.validFrom} htmlFor={`${uid}-f`} error={errors["validFrom"]}><DateInput id={`${uid}-f`} value={form.validFrom || today()} onChange={set("validFrom")} /></Field>
+            <Field label={t.pr.validTo} htmlFor={`${uid}-t`} error={errors["validTo"]}><DateInput id={`${uid}-t`} value={form.validTo} onChange={set("validTo")} /></Field>
             <Field label={t.pr.agreementRef} htmlFor={`${uid}-r`}><Input id={`${uid}-r`} value={form.agreementRef} onChange={set("agreementRef")} maxLength={120} /></Field>
             <Field label={t.pr.notes} htmlFor={`${uid}-n`}><Input id={`${uid}-n`} value={form.notes} onChange={set("notes")} maxLength={1000} /></Field>
             <div className="flex gap-2 sm:col-span-2">

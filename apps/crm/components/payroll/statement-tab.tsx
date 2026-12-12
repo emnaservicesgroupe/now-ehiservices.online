@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/errors";
 import { money } from "@/lib/prices";
 import { thisMonth } from "@/lib/spending";
 import type { PayrollLine } from "@/lib/payroll";
+import { DateInput } from "@/components/date-input";
 
 // The monthly payroll statement: per person and currency, base salary + approved commissions − advance deductions = net payable,
 // against the salary spending lines that were actually confirmed. Visible to the owner and to whoever holds salary:view.
@@ -28,7 +29,7 @@ export function StatementTab({ entityId, isOwner }: { entityId: string; isOwner:
   return (
     <Card>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 p-4">
-        <Field label={t.pay.month} htmlFor={`${uid}-m`}><Input id={`${uid}-m`} type="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
+        <Field label={t.pay.month} htmlFor={`${uid}-m`}><DateInput id={`${uid}-m`} mode="month" value={month} onChange={(e) => setMonth(e.target.value || thisMonth())} /></Field>
         {isOwner && <Link href="/spending" className="text-sm font-medium text-navy-700 underline">{t.pay.stPay}</Link>}
       </div>
       <p className="px-4 pt-3 text-sm text-slate-600">{t.pay.stHint}</p>

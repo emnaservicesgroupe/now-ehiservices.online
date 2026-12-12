@@ -9,7 +9,7 @@ export function SiteFooter({ locale, d }: { locale: Locale; d: Dict }) {
     <footer className="bg-navy-900 text-navy-100">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr]">
         <div className="space-y-3">
-          <BrandMark className="text-white" label={d.brand} />
+          <BrandMark label={d.brand} />
           <p className="max-w-sm text-sm">{d.tagline}</p>
           <p className="max-w-sm text-xs text-navy-100/80">{d.footer.disclaimer}</p>
         </div>
