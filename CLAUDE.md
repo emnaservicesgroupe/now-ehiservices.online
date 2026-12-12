@@ -6,29 +6,16 @@
 **Branch:** claude/pensive-cori-ftdm86
 
 **Recent commits:**
-- b5045ce Real logo, a proper date field, grouped menu and consistent selects (browser suite re-run pending)
-- dbe4472 Record the verified totals: 503 tests and 271 browser checks
-- 0195abc Browser suite: wait for the passport comparison to update after filling
-- 4fb913f Phase G (3/3): company details, replaceable I-Form template, documents
-- 9ced595 Phase G (2/3): commissions, advances and payroll screens in English and Arabic
-
-**In-progress files (11):**
-- apps/api/src/server.ts
-- apps/crm/app/(app)/candidates/[id]/page.tsx
-- apps/crm/app/(app)/layout.tsx
-- apps/crm/lib/i18n.ts
-- packages/ui/src/index.tsx
-- tests/e2e/crm.e2e.ts
-- CLAUDE.md
-- apps/api/src/assistant.test.ts
-- apps/api/src/assistant.ts
-- apps/crm/components/global-search.tsx
-- apps/crm/components/section-bar.tsx
+- 9ea9c89 Local run: let the owner choose a normal password (pnpm local:owner-password --choose)
+- 955093a Local run: a one-command owner password reset, a login viewer, and an honest port check
+- 3c21218 Track the session-recovery file the recovery hook generates
+- 2b000a3 Fix a CI race in the accessibility check; hide the assistant and quick find while two-factor setup is pending
+- acbb11b Record the assistant in the delivery documents: 550 tests, 282 browser checks, runbook, acceptance rows
 
 **Project reminders:**
 - Verify the file content before claiming an edit is done
 - Run tests before declaring task complete
 - Re-read CLAUDE.md if you're unsure of project conventions
 
-**Hook generated:** 2026-12-12 10:33:30 UTC
+**Hook generated:** 2026-12-12 12:02:32 UTC
 <!-- post-compact-recovery-end -->
