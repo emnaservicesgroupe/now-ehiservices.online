@@ -1482,6 +1482,8 @@ try {
   const sf = alice.getByRole("form", { name: "Add agency" });
   await sf.getByLabel("Name", { exact: true }).fill("Butwal Sub-agent");
   await sf.getByLabel(/^Country code/).fill("NP");
+  // The parent comes from the link at once, but the select only shows it after the list of main agencies has loaded; wait for that, then check.
+  await alice.waitForFunction(() => [...document.querySelectorAll("select")].some((el) => el.id.endsWith("-par") && el.value !== ""));
   assert.notEqual(await sf.getByLabel("Sub-agency of (optional)").inputValue(), "", "the main agency is preselected");
   await sf.getByRole("button", { name: "Create agency" }).click();
   await alice.getByText("Agency created.").waitFor();
