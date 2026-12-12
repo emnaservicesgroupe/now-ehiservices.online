@@ -15,8 +15,8 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 ## Summary
 | Suite | Files | Tests / checks | Passed | Failed | Skipped |
 |---|---|---|---|---|---|
-| Unit + API + database (`pnpm vitest run`) | 48 | 503 | 503 | 0 | 0 |
-| Browser (`pnpm e2e`) | 1 | 271 checks | 271 | 0 | 0 |
+| Unit + API + database (`pnpm vitest run`) | 51 | 550 | 550 | 0 | 0 |
+| Browser (`pnpm e2e`) | 1 | 282 checks | 282 | 0 | 0 |
 | Type check (`pnpm typecheck`, strict) | all packages | — | clean | — | — |
 | Dependency audit (`pnpm audit --prod`) | — | — | no known vulnerabilities | — | — |
 
@@ -28,6 +28,7 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 | apps/api/src/agent.test.ts | 13 |
 | apps/api/src/api.test.ts | 49 |
 | apps/api/src/assignments.test.ts | 4 |
+| apps/api/src/assistant.test.ts | 11 |
 | apps/api/src/calendar.test.ts | 5 |
 | apps/api/src/candidate-details.test.ts | 13 |
 | apps/api/src/candidate-consent.test.ts | 8 |
@@ -69,8 +70,10 @@ Run date: 2026-12-12. Local run only; nothing was deployed and no production sys
 | packages/permissions/src/permissions.test.ts | 27 |
 | packages/workflows/src/application.test.ts | 7 |
 | packages/workflows/src/mrz.test.ts | 14 |
+| tests/unit/assistant.test.ts | 20 |
 | tests/unit/clocks.test.ts | 8 |
 | tests/unit/countries.test.ts | 2 |
+| tests/unit/date-input.test.ts | 16 |
 | **Total** | **48 files** | **503** | | | |
 
 ## How the tests were made trustworthy
