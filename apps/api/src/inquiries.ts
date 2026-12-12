@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { withActor } from "@globe-bridge/database";
 import { HttpError, forbidden, notFound, parse } from "./errors";
+import { importApplicationPhoto } from "./application-import";
 import type { AuthContext } from "./auth";
 
 export const CONSENT_VERSION = "privacy-2026-12-draft"; // bump when the privacy notice text changes (legal review pending, docs/10)
@@ -177,9 +178,14 @@ export function registerInquiryRoutes(
     const { id } = parse(idParam, req.params);
     const b = parse(convertBody, req.body ?? {});
     return withActor(deps.appPool, ctx.userId, async (db) => {
+      const before = (await db.query("SELECT approval_state, (application_id IS NOT NULL) AS has_application FROM inquiries WHERE id=$1", [id])).rows[0] as Row | undefined;
       const candidateId = (await db.query("SELECT gb.convert_inquiry($1,$2) AS c", [id, b.candidateId ?? null]).catch(mapDbError)).rows[0].c as string;
       const row = (await db.query(`SELECT ${COLS} FROM inquiries WHERE id=$1`, [id])).rows[0];
-      return { candidateId, inquiry: toInquiry(row) };
+      // A NEW candidate made from a website application: the database function has filled in the details and copied the files;
+      // the photo needs picture processing, so it is imported here. A second approval of the same enquiry changes nothing.
+      const fromApplication = !b.candidateId && before?.has_application === true && before.approval_state === "pending";
+      const photo = fromApplication ? await importApplicationPhoto(db, id, candidateId, ctx.userId, req.id) : null;
+      return { candidateId, inquiry: toInquiry(row), fromApplication, photo };
     });
   });
 

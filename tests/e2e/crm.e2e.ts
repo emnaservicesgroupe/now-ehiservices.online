@@ -1985,6 +1985,28 @@ try {
   await a11y(owner, "CRM inquiries with an application panel");
   ok("staff see the application's answers and files in the inbox and can download the passport PDF");
 
+  // approving the application makes the candidate from it (C2): details, files, photo; the I-Form is ready straight away
+  await apCard.getByRole("button", { name: "Approve and create candidate" }).click();
+  await apCard.getByText("Candidate created from the website application.", { exact: false }).waitFor();
+  await apCard.getByText("The photo was added as the candidate's photo.").waitFor();
+  await a11y(owner, "CRM inquiries after approving an application");
+  await apCard.getByRole("link", { name: "Open candidate" }).click();
+  await owner.waitForURL(/\/candidates\/[0-9a-f-]{36}$/);
+  await owner.getByLabel("Profession").waitFor();
+  assert.equal(await owner.getByLabel("Profession").inputValue(), "Welder");
+  assert.equal(await owner.getByLabel(/Father's given/).inputValue(), "Ahmed");
+  assert.equal(await owner.getByLabel(/Mother's given/).inputValue(), "Leila");
+  assert.equal(await owner.getByLabel("Date of birth").inputValue(), "1990-05-12");
+  await owner.getByRole("img", { name: /Photo of Samir/ }).first().waitFor();
+  const apDocs = owner.getByTestId("documents-panel");
+  await apDocs.locator("li", { hasText: "Passport (scan)" }).first().waitFor();
+  await apDocs.locator("li", { hasText: "CV" }).first().waitFor();
+  await owner.getByTestId("iform-panel").getByRole("button", { name: "Download I-Form (Word)" }).waitFor();
+  assert.equal(await owner.getByTestId("iform-panel").getByText("Photo", { exact: true }).count(), 0, "nothing is missing for the I-Form");
+  await owner.screenshot({ path: `${shotDir}/74-candidate-from-application.png`, fullPage: true });
+  await a11y(owner, "candidate created from a website application");
+  ok("approving a website application creates the candidate with its details, files and photo; the I-Form is ready");
+
   console.log(`\nE2E PASSED: ${results.length} checks`);
 } catch (e) {
   console.error("\nE2E FAILED:", e);

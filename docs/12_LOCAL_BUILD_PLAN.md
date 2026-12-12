@@ -18,7 +18,7 @@ The prompt was written for a **different** codebase (`emna-gb-source`: Express 5
 |---|---|---|
 | A — safe sharing with employers (cancel mid-send, withdrawn consent, hidden name/phone/e-mail everywhere) | **Done for links; two gaps found and fixed (0035).** Safety suite added. Not applicable yet: queued e-mail (no mail adapter). **Not built: consent withdrawal (D-45)** | Decide D-45; when a mail adapter exists, add the queued-message cases |
 | B — AI candidate intake (OCR, review screen, no overwriting human text) | Not started (INT-01…05) | Intake service with a mock provider first; real providers only with owner consent per document type |
-| C — public application form (draft, server-side completeness, passport as PDF, dynamic checklist per job and country) | **Slice C1 built** (WEB-03): draft → submit flow on the public site, server re-checks every required field and document, passport = PDF only, files land in the staff inbox. **C2 not built**: turning an application into a candidate (data, documents, photo thumbnail) when staff press *Approve and create candidate*; the checklist is a fixed default per route, not yet the admin-managed one from 0030; no e-mail OTP (no mail adapter, D-27) | Draft → submit flow, with the server rechecking every required field and document |
+| C — public application form (draft, server-side completeness, passport as PDF, dynamic checklist per job and country) | **Slice C1 built** (WEB-03): draft → submit flow on the public site, server re-checks every required field and document, passport = PDF only, files land in the staff inbox. **Slice C2 built** (`0037`): *Approve and create candidate* now builds the candidate from the application (details, parents' names, destination by path, files as version 1 of each document, photo + thumbnail). Still open: the checklist is a fixed default per route, not the admin-managed one from 0030; no e-mail OTP (no mail adapter, D-27); linking an existing candidate copies nothing (a possible later option: offer the files as new versions) | Draft → submit flow, with the server rechecking every required field and document |
 | D — Albania I-Form | Filled from the owner's own template, tested (FRM-01). **Marked `DRAFT – NOT OFFICIAL FORM`** (D-44, decided) | Replace the label only when the official blank form is supplied and approved |
 | E — jobs and offers on the website | Jobs, public job pages and apply link exist (JOB-00, WEB-02) | Add the Draft → Review → Approved → Published → Closed → Archived lifecycle and the tailor / women-only-when-the-employer-states rule |
 | F — agencies, recruitment companies, employers | Agencies, recruiters, per-deal prices exist (0018, 0026, 0027) | Check the three entities stay separate; sub-agency tree is not built |
@@ -53,7 +53,7 @@ Not covered, and why: messages waiting in a queue (no mail adapter yet, D-27) an
 ## Proposed order (each slice local, tested, its own pull request)
 
 1. ~~Sharing regression suite (phase A)~~ — done, see "Phase A results"; consent withdrawal waits on D-45.
-2. ~~Public application form with server-side completeness (phase C)~~ — slice C1 done (see WEB-03); **C2 next**: approving an application creates the candidate with its data and files.
+2. ~~Public application form with server-side completeness (phase C)~~ — slices C1 and C2 done (see WEB-03).
 3. Dashboard greeting and world clocks (phase K).
 4. Internal chat (phase L).
 5. AI intake with a mock provider, then the read-only local MCP (phases B and J).

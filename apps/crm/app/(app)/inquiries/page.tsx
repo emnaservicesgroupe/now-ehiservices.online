@@ -29,7 +29,7 @@ export default function InquiriesPage() {
   const [status, setStatus] = useState("");
   const [route, setRoute] = useState("");
   const [assignment, setAssignment] = useState("");
-  const [notes, setNotes] = useState<Record<string, { tone: "success" | "danger"; text: string }>>({});
+  const [notes, setNotes] = useState<Record<string, { tone: "success" | "danger" | "info"; text: string }>>({});
   const [histories, setHistories] = useState<Record<string, HistoryRow[]>>({});
   const [items, setItems] = useState<Inquiry[]>([]);
   const [total, setTotal] = useState<number | null>(null);
@@ -78,8 +78,12 @@ export default function InquiriesPage() {
   async function approve(i: Inquiry) {
     setBusyId(i.id); setError(null);
     try {
-      const r = await api<{ candidateId: string; inquiry: Inquiry }>(`/api/v1/inquiries/${i.id}/convert`, { method: "POST", body: {} });
+      const r = await api<{ candidateId: string; inquiry: Inquiry; fromApplication: boolean; photo: string | null }>(`/api/v1/inquiries/${i.id}/convert`, { method: "POST", body: {} });
       replace(r.inquiry);
+      if (r.fromApplication) {
+        const photoOk = r.photo === "imported" || r.photo === "none";
+        setNotes((n) => ({ ...n, [i.id]: { tone: photoOk ? "success" : "info", text: `${t.app.converted} ${t.app.photoResult[r.photo ?? "none"] ?? ""}`.trim() } }));
+      }
     } catch (e) { setError(errorMessage(t, e)); } finally { setBusyId(null); }
   }
   async function showHistory(id: string) {

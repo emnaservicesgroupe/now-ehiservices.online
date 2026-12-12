@@ -245,6 +245,14 @@ const en = {
     docs: "Documents", noDocs: "No documents were uploaded.", download: "Download", loading: "Loading the application…", failed: "The application could not be loaded.",
     kinds: { passport_scan: "Passport (scanned PDF)", cv: "CV", photo: "Photo", birth_certificate: "Birth certificate", diploma: "Diploma", experience_certificate: "Experience certificate", professional_certificate: "Professional certificate", residence_permit: "Residence permit" } as Record<string, string>,
     notScanned: "Files are checked by type and content. A virus scan runs only when the scanner service is connected.",
+    converted: "Candidate created from the website application. The applicant's files were copied into the candidate's documents, unreviewed.",
+    photoResult: {
+      imported: "The photo was added as the candidate's photo.", none: "No photo was sent with the application.",
+      too_large: "The photo is over 3 MB, so it was not added. It is still on the application.",
+      too_small: "The photo is smaller than 100×100 px, so it was not added. It is still on the application.",
+      invalid: "The photo could not be read as a picture, so it was not added. It is still on the application.",
+      not_allowed: "You may not change this candidate, so the photo was not added. It is still on the application.",
+    } as Record<string, string>,
   },
   cand: {
     title: "Candidates", add: "Add candidate", fileNo: "File no.", name: "Name", sex: "Sex", created: "Added", version: "Version",
@@ -963,6 +971,14 @@ const ar: Dict = {
     docs: "المستندات", noDocs: "لم تُرفع مستندات.", download: "تنزيل", loading: "جارٍ تحميل الطلب…", failed: "تعذّر تحميل الطلب.",
     kinds: { passport_scan: "جواز السفر (PDF ممسوح)", cv: "السيرة الذاتية", photo: "الصورة", birth_certificate: "شهادة الميلاد", diploma: "الدبلوم", experience_certificate: "شهادة خبرة", professional_certificate: "شهادة مهنية", residence_permit: "بطاقة الإقامة" },
     notScanned: "تُفحص الملفات بنوعها ومحتواها. لا يعمل فحص الفيروسات إلا عند توصيل خدمة الفحص.",
+    converted: "أُنشئ المرشح من طلب الموقع، ونُسخت ملفات المتقدم إلى مستندات المرشح دون مراجعة.",
+    photoResult: {
+      imported: "أُضيفت الصورة كصورة للمرشح.", none: "لم تُرسل صورة مع الطلب.",
+      too_large: "حجم الصورة أكبر من 3 ميجابايت فلم تُضف. ما زالت على الطلب.",
+      too_small: "الصورة أصغر من 100×100 بكسل فلم تُضف. ما زالت على الطلب.",
+      invalid: "تعذّرت قراءة الصورة فلم تُضف. ما زالت على الطلب.",
+      not_allowed: "لا تملك صلاحية تعديل هذا المرشح فلم تُضف الصورة. ما زالت على الطلب.",
+    },
   },
   cand: {
     title: "المترشحون", add: "إضافة مترشح", fileNo: "رقم الملف", name: "الاسم", sex: "الجنس", created: "تاريخ الإضافة", version: "الإصدار",
