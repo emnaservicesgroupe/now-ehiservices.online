@@ -2790,7 +2790,7 @@ try {
     assert.ok(await aDone.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), "the result of pressing Create is scrolled into view, not left below the fold");
     const aSteps = ap.getByTestId("assistant-steps");
     const stepRow = (label: string) => aSteps.locator("li").filter({ hasText: label });
-    for (const label of ["Candidate file", "Photo: me.jpg", "Document: birth-certificate.png", "Contact: elira.testi@example.com", "Passport record"]) {
+    for (const label of ["Candidate file", "Photo: me.jpg", "Document: birth-certificate.png", "Contact: elira.testi@example.com", "Contact: +355684451527 (WhatsApp)", "Passport record"]) {
       assert.match((await stepRow(label).first().textContent()) ?? "", /Done/, `${label}: done`);
     }
     assert.match((await stepRow("passport-page.png").textContent()) ?? "", /Not stored.*must be a scanned PDF/, "the passport picture was read but honestly not stored");

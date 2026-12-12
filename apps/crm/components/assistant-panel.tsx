@@ -171,7 +171,8 @@ export function AssistantPanel() {
       else if (s.as === "document") plan.push({ key: `doc:${it.id}`, label: f(t.asst.step.document, { name: it.file.name }), state: "pending" });
       else if (s.reason !== "user_skipped") plan.push({ key: `skip:${it.id}`, label: it.file.name, state: "skipped", message: t.asst.notStored[s.reason] });
     });
-    for (const c of wanted) plan.push({ key: `contact:${c.id}`, label: f(t.asst.step.contact, { value: c.value }), state: "pending" });
+    // The same number can be added as a phone and as WhatsApp: the two lines must not read alike.
+    for (const c of wanted) plan.push({ key: `contact:${c.id}`, label: f(t.asst.step.contact, { value: c.kind === "whatsapp" ? `${c.value} (WhatsApp)` : c.value }), state: "pending" });
     if (built.passport) plan.push({ key: "passport", label: t.asst.step.passport, state: "pending" });
     setSteps(plan);
     const mark = (key: string, state: StepState, message?: string) => setSteps((cur) => cur.map((s) => (s.key === key ? { ...s, state, ...(message ? { message } : {}) } : s)));
