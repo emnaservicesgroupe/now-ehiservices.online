@@ -100,7 +100,9 @@ export function GlobalSearch({ pages, canCandidates }: { pages: { href: string; 
                 ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey}
                 role="combobox" aria-expanded={hits.length > 0} aria-controls={hits.length > 0 ? listId : undefined} aria-autocomplete="list" aria-activedescendant={hits[active] ? optId(active) : undefined}
                 aria-label={t.gs.placeholder} placeholder={t.gs.placeholder} autoComplete="off" spellCheck={false} maxLength={100}
-                className="min-h-14 w-full bg-transparent text-base text-slate-900 placeholder:text-slate-500 focus:outline-none"
+                // The focus ring is drawn inside the box: the dialog clips (overflow-hidden), so a ring outside would lose its top edge.
+                style={{ outlineOffset: -3 }}
+                className="min-h-14 w-full bg-transparent text-base text-slate-900 placeholder:text-slate-500"
               />
             </div>
             {hits.length > 0 ? (

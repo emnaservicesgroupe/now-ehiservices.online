@@ -2785,7 +2785,9 @@ try {
 
     // reading created nothing (the API tests prove it); the file is made only by this press
     await ap.getByTestId("assistant-create").click();
-    await ap.getByText("The candidate file was created.").waitFor({ timeout: 60_000 });
+    const aDone = ap.getByText("The candidate file was created.");
+    await aDone.waitFor({ timeout: 60_000 });
+    assert.ok(await aDone.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), "the result of pressing Create is scrolled into view, not left below the fold");
     const aSteps = ap.getByTestId("assistant-steps");
     const stepRow = (label: string) => aSteps.locator("li").filter({ hasText: label });
     for (const label of ["Candidate file", "Photo: me.jpg", "Document: birth-certificate.png", "Contact: elira.testi@example.com", "Passport record"]) {

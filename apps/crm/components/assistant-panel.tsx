@@ -66,6 +66,9 @@ export function AssistantPanel() {
   const panel = useRef<HTMLElement>(null);
   const reading = useRef(false);
   const idemKey = useRef(uid());
+  const stepsRef = useRef<HTMLElement>(null);
+  // The results of pressing Create sit at the end of a long panel: bring them into view so success or a failed step is never out of sight.
+  useEffect(() => { if (steps.length > 0) stepsRef.current?.scrollIntoView({ block: "nearest" }); }, [steps, createdId]);
 
   // ---- what is known about the reader and the companies (once, when the panel is first opened)
   useEffect(() => {
@@ -381,7 +384,7 @@ export function AssistantPanel() {
 
           {/* the result of pressing Create */}
           {steps.length > 0 && (
-            <section aria-label={t.asst.create} className="space-y-2" aria-live="polite" data-testid="assistant-steps">
+            <section ref={stepsRef} aria-label={t.asst.create} className="space-y-2" aria-live="polite" data-testid="assistant-steps">
               <ul className="space-y-1.5">
                 {steps.map((s) => (
                   <li key={s.key} className="flex flex-wrap items-center gap-2 text-sm">
@@ -396,7 +399,7 @@ export function AssistantPanel() {
           )}
         </div>
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-slate-200 p-4 sm:flex-row sm:justify-end">
+        <footer className="flex flex-row-reverse gap-2 border-t border-slate-200 p-3 sm:justify-start sm:p-4">
           {createdId ? (
             <>
               <Button variant="ghost" onClick={reset} className="w-full sm:w-auto">{t.asst.another}</Button>
